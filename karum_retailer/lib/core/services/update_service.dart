@@ -1,6 +1,6 @@
 class UpdateService {
   Future<bool> isUpdateRequired() async {
-    // TODO: Call GET /api/version
+    // Dummy implementation for now
     return false;
   }
 }

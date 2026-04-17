@@ -10,37 +10,33 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  final UpdateService _updateService = UpdateService();
+  final _updateService = UpdateService();
 
   @override
   void initState() {
     super.initState();
-    _checkUpdate();
+    _checkAppStart();
   }
 
-  Future<void> _checkUpdate() async {
-    bool isUpdateRequired = await _updateService.isUpdateRequired();
-    if (mounted) {
-      if (isUpdateRequired) {
-        context.go('/update');
-      } else {
-        context.go('/home');
-      }
+  Future<void> _checkAppStart() async {
+    // Small delay for the splash screen
+    await Future.delayed(const Duration(seconds: 2));
+    
+    if (!mounted) return;
+    
+    final updateRequired = await _updateService.isUpdateRequired();
+    if (updateRequired) {
+      context.go('/update');
+    } else {
+      context.go('/home');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Kārum - Loading...'),
-          ],
-        ),
+        child: CircularProgressIndicator(),
       ),
     );
   }

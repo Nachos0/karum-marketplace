@@ -7,10 +7,10 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Karum Home'),
+        title: const Text('Kārum Retailer'),
       ),
       body: const Center(
-        child: Text('Welcome to Karum Home!'),
+        child: Text('Home Screen (Dummy)'),
       ),
     );
   }
