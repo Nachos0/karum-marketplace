@@ -14,6 +14,7 @@ namespace Karum.Api.Data
         public DbSet<Merchant> Merchants { get; set; }
         public DbSet<Retailer> Retailers { get; set; }
         public DbSet<Product> Products { get; set; }
+        public DbSet<SystemSetting> SystemSettings { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
 
@@ -26,6 +27,10 @@ namespace Karum.Api.Data
                 .HasValue<SuperAdmin>(UserRole.SuperAdmin)
                 .HasValue<Merchant>(UserRole.Merchant)
                 .HasValue<Retailer>(UserRole.Retailer);
+
+            modelBuilder.Entity<SystemSetting>()
+                .Property(s => s.CurrentExchangeRate)
+                .HasColumnType("decimal(18,2)");
 
             modelBuilder.Entity<Product>()
                 .Property(p => p.BasePriceUSD)
