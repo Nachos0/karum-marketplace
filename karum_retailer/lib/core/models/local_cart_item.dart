@@ -5,7 +5,7 @@ part 'local_cart_item.g.dart';
 @HiveType(typeId: 0)
 class LocalCartItem {
   @HiveField(0)
-  final int productId;
+  final String productId;
 
   @HiveField(1)
   final String name;
@@ -14,7 +14,7 @@ class LocalCartItem {
   final double basePriceUSD;
 
   @HiveField(3)
-  final int merchantId;
+  final String merchantId;
 
   @HiveField(4)
   int quantity;

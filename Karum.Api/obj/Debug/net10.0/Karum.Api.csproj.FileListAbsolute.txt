@@ -130,3 +130,5 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/Karum.Api.pdb
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/Karum.Api.genruntimeconfig.cache
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/ref/Karum.Api.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Karum.Api.staticwebassets.runtime.json
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/8mid0pik1d-{0}-ldslszd1lb-ldslszd1lb.gz

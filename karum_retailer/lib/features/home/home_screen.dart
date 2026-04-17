@@ -52,8 +52,8 @@ class HomeScreen extends ConsumerWidget {
               final product = products[index];
               final basePriceUSD = (product['basePriceUSD'] as num?)?.toDouble() ?? 0.0;
               final iqdPrice = basePriceUSD * 1310;
-              final productId = product['id'] as int? ?? 0;
-              final merchantId = product['merchantId'] as int? ?? 0;
+              final productId = product['id'] as String? ?? '';
+              final merchantId = product['merchantId'] as String? ?? '';
               final name = product['name'] as String? ?? 'Unknown Product';
               
               return Card(

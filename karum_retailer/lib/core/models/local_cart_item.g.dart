@@ -17,10 +17,10 @@ class LocalCartItemAdapter extends TypeAdapter<LocalCartItem> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return LocalCartItem(
-      productId: fields[0] as int,
+      productId: fields[0] as String,
       name: fields[1] as String,
       basePriceUSD: fields[2] as double,
-      merchantId: fields[3] as int,
+      merchantId: fields[3] as String,
       quantity: fields[4] as int,
     );
   }

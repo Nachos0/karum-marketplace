@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/local_cart_item.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:5000/api/retailer';
+  static const String baseUrl = 'http://localhost:5091/api/retailer';
 
   Future<List<dynamic>> fetchCatalog() async {
     try {
@@ -17,9 +17,10 @@ class ApiService {
     }
   }
 
-  Future<bool> checkout(int merchantId, List<LocalCartItem> items) async {
+  Future<bool> checkout(String merchantId, List<LocalCartItem> items) async {
     try {
       final payload = {
+        'retailerId': '00000000-0000-0000-0000-000000000003',
         'merchantId': merchantId,
         'items': items.map((i) => {
           'productId': i.productId,

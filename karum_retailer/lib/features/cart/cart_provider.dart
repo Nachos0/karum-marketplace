@@ -1,14 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/local_cart_item.dart';
 
-class CartNotifier extends StateNotifier<Map<int, List<LocalCartItem>>> {
+class CartNotifier extends StateNotifier<Map<String, List<LocalCartItem>>> {
   CartNotifier() : super({});
 
   void addItem(LocalCartItem item) {
     if (item.quantity <= 0) return;
 
     final merchantId = item.merchantId;
-    final currentMap = Map<int, List<LocalCartItem>>.from(state);
+    final currentMap = Map<String, List<LocalCartItem>>.from(state);
 
     if (!currentMap.containsKey(merchantId)) {
       currentMap[merchantId] = [];
@@ -34,8 +34,8 @@ class CartNotifier extends StateNotifier<Map<int, List<LocalCartItem>>> {
     state = currentMap;
   }
 
-  void removeItem(int merchantId, int productId) {
-    final currentMap = Map<int, List<LocalCartItem>>.from(state);
+  void removeItem(String merchantId, String productId) {
+    final currentMap = Map<String, List<LocalCartItem>>.from(state);
     
     if (currentMap.containsKey(merchantId)) {
       final merchantItems = currentMap[merchantId]!;
@@ -49,13 +49,13 @@ class CartNotifier extends StateNotifier<Map<int, List<LocalCartItem>>> {
     }
   }
 
-  void clearCartForMerchant(int merchantId) {
-    final currentMap = Map<int, List<LocalCartItem>>.from(state);
+  void clearCartForMerchant(String merchantId) {
+    final currentMap = Map<String, List<LocalCartItem>>.from(state);
     currentMap.remove(merchantId);
     state = currentMap;
   }
 
-  double calculateTotalUSD(int merchantId) {
+  double calculateTotalUSD(String merchantId) {
     if (!state.containsKey(merchantId)) return 0.0;
     
     final items = state[merchantId]!;
@@ -63,6 +63,6 @@ class CartNotifier extends StateNotifier<Map<int, List<LocalCartItem>>> {
   }
 }
 
-final cartProvider = StateNotifierProvider<CartNotifier, Map<int, List<LocalCartItem>>>(
+final cartProvider = StateNotifierProvider<CartNotifier, Map<String, List<LocalCartItem>>>(
   (ref) => CartNotifier(),
 );
