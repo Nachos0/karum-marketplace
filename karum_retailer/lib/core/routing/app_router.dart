@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/splash/splash_screen.dart';
 import '../../features/update/force_update_screen.dart';
 import '../../features/home/home_screen.dart';
+import '../../features/root/root_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -16,7 +17,7 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/home',
-      builder: (context, state) => const HomeScreen(),
+      builder: (context, state) => const RootScreen(),
     ),
   ],
 );

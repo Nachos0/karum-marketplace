@@ -1,137 +1,208 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/services/api_service.dart';
-import '../../core/models/local_cart_item.dart';
-import '../cart/cart_provider.dart';
-import '../cart/cart_screen.dart';
+import '../../shared/widgets/custom_header.dart';
+import '../../core/widgets/product_card.dart';
+import '../../core/widgets/merchant_card.dart';
+import '../category/category_screen.dart';
+import 'dart:async';
 
-final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
-
-final catalogProvider = FutureProvider<List<dynamic>>((ref) async {
-  return ref.read(apiServiceProvider).fetchCatalog();
-});
-
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final catalogAsync = ref.watch(catalogProvider);
+  State<HomeScreen> createState() => _HomeScreenState();
+}
 
+class _HomeScreenState extends State<HomeScreen> {
+  final PageController _pageController = PageController();
+  Timer? _timer;
+  int _currentPage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 3), (Timer timer) {
+      if (_currentPage < 2) {
+        _currentPage++;
+      } else {
+        _currentPage = 0;
+      }
+
+      if (_pageController.hasClients) {
+        _pageController.animateToPage(
+          _currentPage,
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeInOut,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kārum Retailer'),
-        backgroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.shopping_cart, color: Color(0xFFB87333)),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CartScreen()),
-              );
-            },
-          )
-        ],
-      ),
-      body: catalogAsync.when(
-        data: (products) {
-          if (products.isEmpty) {
-            return const Center(child: Text('No products available currently.'));
-          }
-          return GridView.builder(
-            padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 0.65,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-            ),
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              final product = products[index];
-              final basePriceUSD = (product['basePriceUSD'] as num?)?.toDouble() ?? 0.0;
-              final iqdPrice = basePriceUSD * 1310;
-              final productId = product['id'] as String? ?? '';
-              final merchantId = product['merchantId'] as String? ?? '';
-              final name = product['name'] as String? ?? 'Unknown Product';
-              
-              return Card(
-                elevation: 4,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFFDE8D7), // Copper light tint
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-                        ),
-                        child: const Icon(Icons.inventory, size: 50, color: Color(0xFFB87333)),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
+      body: CustomScrollView(
+        slivers: [
+          const SliverToBoxAdapter(child: CustomHeader(showBackButton: false)),
+          
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 110,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                itemCount: 5,
+                itemBuilder: (context, index) {
+                  final titles = ['الكل', 'مطاعم', 'ماركات', 'لحوم', 'خضار'];
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoryScreen()));
+                      },
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            name,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '\$${basePriceUSD.toStringAsFixed(2)}',
-                            style: const TextStyle(color: Colors.grey, fontSize: 12),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${iqdPrice.toStringAsFixed(0)} IQD',
-                            style: const TextStyle(
-                              color: Color(0xFFB87333),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
+                          Container(
+                            width: 65,
+                            height: 65,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF4F6F8),
+                              borderRadius: BorderRadius.zero,
                             ),
+                            child: const Icon(Icons.image, color: Colors.grey),
                           ),
                           const SizedBox(height: 8),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFB87333),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            onPressed: () {
-                              ref.read(cartProvider.notifier).addItem(
-                                LocalCartItem(
-                                  productId: productId,
-                                  name: name,
-                                  basePriceUSD: basePriceUSD,
-                                  merchantId: merchantId,
-                                  quantity: 1,
-                                ),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('$name added to cart')),
-                              );
-                            },
-                            child: const Text('Add to Cart'),
-                          ),
+                          Text(titles[index], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFFB87333))),
-        error: (err, stack) => Center(child: Text('Error: $err')),
+                  );
+                },
+              ),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 150,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: 3,
+                itemBuilder: (context, index) {
+                  final titles = ['خصومات الجملة', 'عروض الموسم', 'شحن مجاني'];
+                  return Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFB87333), Color(0xFFDCA77C)],
+                        begin: Alignment.centerRight,
+                        end: Alignment.centerLeft,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      titles[index], 
+                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 100,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                itemCount: 5,
+                itemBuilder: (context, index) {
+                  final subTitles = ['ألبان', 'مخبوزات', 'سكاكر', 'مشروبات', 'منظفات'];
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 60,
+                          height: 60,
+                          color: const Color(0xFFF4F6F8),
+                          child: const Icon(Icons.fastfood, color: Colors.grey),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(subTitles[index], style: const TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text('المنتجات المشهورة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 260,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: 16),
+                itemCount: 5,
+                itemBuilder: (context, index) => ProductCard(product: const {'name': 'منتج مشهور جداً', 'basePriceUSD': 11.45, 'id': '1', 'merchantId': '1'}),
+              ),
+            ),
+          ),
+          
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text('المنتجات المختارة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 260,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: 16),
+                itemCount: 5,
+                itemBuilder: (context, index) => ProductCard(product: const {'name': 'منتج مختار مميز', 'basePriceUSD': 19.08, 'id': '2', 'merchantId': '1'}),
+              ),
+            ),
+          ),
+
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text('أفضل التجار', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          SliverList(
+            delegate: SliverChildListDelegate([
+              const MerchantCard(name: 'شركة الأغذية الوطنية', imageUrl: 'https://via.placeholder.com/600x300', rating: 4.8, id: 1),
+              const MerchantCard(name: 'مخازن المنظفات الكبرى', imageUrl: 'https://via.placeholder.com/600x300', rating: 4.5, id: 2),
+              const MerchantCard(name: 'أسواق التجزئة الذهبية', imageUrl: 'https://via.placeholder.com/600x300', rating: 4.2, id: 3),
+              const SizedBox(height: 40),
+            ]),
+          ),
+        ],
       ),
     );
   }
