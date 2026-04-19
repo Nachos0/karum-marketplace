@@ -1,32 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'home_screen.dart';
 import '../search/search_screen.dart';
 import '../profile/profile_screen.dart';
 
-class MainWrapper extends StatefulWidget {
+// Provides global control over bottom navigation tabs
+final bottomNavProvider = StateProvider<int>((ref) => 0);
+
+class MainWrapper extends ConsumerWidget {
   const MainWrapper({super.key});
 
-  @override
-  State<MainWrapper> createState() => _MainWrapperState();
-}
-
-class _MainWrapperState extends State<MainWrapper> {
-  int _currentIndex = 0;
-
-  final List<Widget> _screens = [
-    const HomeScreen(),
-    const SearchScreen(),
-    const Scaffold(body: Center(child: Text('طلباتي'))),
-    const ProfileScreen(),
+  final List<Widget> _screens = const [
+    HomeScreen(),
+    SearchScreen(),
+    Scaffold(body: Center(child: Text('طلباتي'))),
+    ProfileScreen(),
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentIndex = ref.watch(bottomNavProvider);
+    
     return Scaffold(
-      body: _screens[_currentIndex],
+      body: _screens[currentIndex],
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        currentIndex: currentIndex,
+        onTap: (index) => ref.read(bottomNavProvider.notifier).state = index,
         type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFFB87333),
         unselectedItemColor: Colors.grey,

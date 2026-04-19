@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
 using Karum.Api.Models;
 using System;
+using ClosedXML.Excel;
 
 namespace Karum.Api.Controllers
 {
@@ -94,6 +95,117 @@ namespace Karum.Api.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(order);
+        }
+
+        public class ProductCreateDto
+        {
+            public string Name { get; set; } = string.Empty;
+            public decimal BasePriceUSD { get; set; }
+            public string Category { get; set; } = "عام";
+            public string ImageUrl { get; set; } = string.Empty;
+        }
+
+        [HttpGet("/api/merchant/{merchantId}/products")]
+        public async Task<IActionResult> GetProducts(string merchantId)
+        {
+            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+            if (mId == Guid.Empty)
+            {
+                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                if (firstMerchant != null) mId = firstMerchant.Id;
+            }
+
+            var products = await _context.Products.Where(p => p.MerchantId == mId && p.IsActive).ToListAsync();
+            return Ok(products);
+        }
+
+        [HttpPost("/api/merchant/{merchantId}/products")]
+        public async Task<IActionResult> CreateProduct(string merchantId, [FromBody] ProductCreateDto request)
+        {
+            if (request == null) return BadRequest("Invalid Data");
+
+            // Look up a valid merchant since frontend uses fake ID
+            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+            
+            // CRITICAL FIX: If ID is empty/invalid, fallback to the first active merchant to satisfy the Foreign Key constraint.
+            if (mId == Guid.Empty)
+            {
+                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                if (firstMerchant != null)
+                {
+                    mId = firstMerchant.Id;
+                }
+            }
+
+            var product = new Product
+            {
+                Id = Guid.NewGuid(), // CRITICAL: Reset ID to safely generate
+                Name = request.Name,
+                BasePriceUSD = request.BasePriceUSD,
+                Category = request.Category,
+                ImageUrl = request.ImageUrl,
+                MerchantId = mId
+            };
+            
+            _context.Products.Add(product);
+            await _context.SaveChangesAsync();
+
+            return Ok(product);
+        }
+
+        [HttpPost("/api/merchant/{merchantId}/products/upload")]
+        public async Task<IActionResult> UploadProductsExcel(string merchantId, IFormFile file)
+        {
+            if (file == null || !file.FileName.EndsWith(".xlsx"))
+                return BadRequest("Invalid Excel file.");
+
+            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+            if (mId == Guid.Empty)
+            {
+                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                if (firstMerchant != null) mId = firstMerchant.Id;
+            }
+
+            var products = new List<Product>();
+
+            using (var stream = new MemoryStream())
+            {
+                await file.CopyToAsync(stream);
+                using (var workbook = new XLWorkbook(stream))
+                {
+                    var worksheet = workbook.Worksheets.First();
+                    var rowCount = worksheet.RowsUsed().Count();
+
+                    // Skip row 1 (header)
+                    for (int row = 2; row <= rowCount; row++)
+                    {
+                        var name = worksheet.Cell(row, 1).GetString();
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        
+                        // Parse Price safely
+                        decimal price = 0;
+                        if (worksheet.Cell(row, 2).TryGetValue<decimal>(out var parsedPrice)) price = parsedPrice;
+
+                        var category = worksheet.Cell(row, 3).GetString();
+                        var imageUrl = worksheet.Cell(row, 4).GetString();
+
+                        products.Add(new Product
+                        {
+                            Id = Guid.NewGuid(),
+                            MerchantId = mId,
+                            Name = name,
+                            BasePriceUSD = price,
+                            Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
+                            ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? "" : imageUrl
+                        });
+                    }
+                }
+            }
+
+            await _context.Products.AddRangeAsync(products);
+            await _context.SaveChangesAsync();
+
+            return Ok(new { count = products.Count });
         }
     }
 }

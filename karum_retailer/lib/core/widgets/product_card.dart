@@ -2,19 +2,21 @@ import 'package:flutter/material.dart';
 import '../../core/models/local_cart_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/cart/cart_provider.dart';
+import '../../features/products/product_model.dart';
 
 class ProductCard extends ConsumerWidget {
-  final dynamic product;
+  final Product product;
 
   const ProductCard({super.key, required this.product});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final basePriceUSD = (product['basePriceUSD'] as num?)?.toDouble() ?? 0.0;
+    final basePriceUSD = product.basePriceUSD;
     final iqdPrice = basePriceUSD * 1310;
-    final productId = product['id']?.toString() ?? '1';
-    final merchantId = product['merchantId']?.toString() ?? '1';
-    final name = product['name'] as String? ?? 'منتج';
+    final productId = product.id;
+    final merchantId = product.merchantId;
+    final name = product.name;
+    final imageUrl = product.imageUrl;
 
     return Container(
       width: 150,
@@ -33,7 +35,7 @@ class ProductCard extends ConsumerWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Image.network(
-                    'https://via.placeholder.com/300x400/FFFFFF/CCCCCC?text=Snack',
+                    imageUrl.isNotEmpty ? imageUrl : 'https://via.placeholder.com/300x400/FFFFFF/CCCCCC?text=Snack',
                     fit: BoxFit.contain,
                     errorBuilder: (c, e, s) => const Icon(Icons.fastfood, color: Colors.grey, size: 40),
                   ),

@@ -1,160 +1,185 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kārum Wholesale Dashboard</title>
-    <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background-color: #f4f6f8; color: #333; }
-        .dashboard { display: flex; height: 100vh; }
-        .left-pane { width: 35%; background: white; border-right: 1px solid #ddd; overflow-y: auto; padding: 20px; }
-        .right-pane { width: 65%; padding: 20px; overflow-y: auto; }
-        .order-card { padding: 15px; border: 1px solid #ddd; margin-bottom: 15px; border-radius: 8px; cursor: pointer; transition: 0.2s; }
-        .order-card:hover { background: #f9f9f9; border-color: #B87333; }
-        .order-card.selected { background: #FDE8D7; border-color: #B87333; }
-        h2 { color: #B87333; }
-        .btn { background: #B87333; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 20px;}
-        .btn:hover { background: #9c602a; }
-        
-        .item-row { display: flex; justify-content: space-between; margin-bottom: 10px; align-items: center; background: white; padding: 10px; border-radius: 5px; border: 1px solid #eee;}
-        .qty-input { width: 60px; padding: 5px; }
-
-        /* Print Logic */
-        #printable-receipt { display: none; }
-        @media print {
-            body * { visibility: hidden; }
-            #printable-receipt, #printable-receipt * { visibility: visible; }
-            #printable-receipt { display: block; position: absolute; left: 0; top: 0; width: 100%; font-family: monospace; }
-            .receipt-header { text-align: center; font-size: 24px; font-weight: bold; margin-bottom: 20px; }
-            .receipt-item { display: flex; justify-content: space-between; border-bottom: 1px dashed #ccc; padding: 5px 0; }
-            .receipt-total { text-align: right; font-size: 20px; font-weight: bold; margin-top: 20px; }
-        }
-    </style>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
 
-<div class="dashboard">
-    <div class="left-pane" id="orderList">
-        <h2>Incoming Orders</h2>
-        <div id="ordersContainer">Loading...</div>
-    </div>
-    
-    <div class="right-pane" id="orderDetails">
-        <h2>Order Details</h2>
-        <p>Select an order to view and edit fulfillment quantities.</p>
-        <div id="detailsContainer"></div>
-    </div>
+<div class="dashboard-wrapper">
+    <!-- Sidebar -->
+    <nav class="sidebar">
+        <div class="brand">
+            <h2>Kārum</h2>
+            <p>لوحة تحكم التاجر</p>
+        </div>
+        <ul class="nav-links">
+            <li><a href="#" data-target="active-orders" class="active"><i class="fa-solid fa-box"></i> الطلبات الحالية</a></li>
+            <li><a href="#" data-target="past-orders"><i class="fa-solid fa-clock-rotate-left"></i> الطلبات السابقة</a></li>
+            <li><a href="#" data-target="products-mgmt"><i class="fa-solid fa-tags"></i> إدارة المنتجات</a></li>
+            <li><a href="#" data-target="finances"><i class="fa-solid fa-chart-line"></i> المراقبة المالية</a></li>
+            <li><a href="#" data-target="settings"><i class="fa-solid fa-gear"></i> الإعدادات</a></li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="content-area">
+        <!-- Section 1: Active Orders -->
+        <section id="active-orders" class="content-section active">
+            <h1 class="section-title">الطلبات الحالية</h1>
+            <div class="split-pane">
+                <div class="left-pane" id="orderList">
+                    <div id="ordersContainer">جاري التحميل...</div>
+                </div>
+                <div class="right-pane" id="orderDetails">
+                    <div class="empty-state">اختر طلباً لعرض التفاصيل وتحديد الكميات</div>
+                    <div id="detailsContainer"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2: Past Orders -->
+        <section id="past-orders" class="content-section">
+            <h1 class="section-title">الطلبات السابقة</h1>
+            <div class="card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>رقم الطلب (Order ID)</th>
+                            <th>التاجر (Retailer)</th>
+                            <th>التاريخ (Date)</th>
+                            <th>الإجمالي (Total IQD)</th>
+                            <th>الحالة (Status)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>#10045</td><td>أسواق بغداد</td><td>2026-04-18</td><td>1,250,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
+                        <tr><td>#10044</td><td>مخازن البصرة</td><td>2026-04-17</td><td>450,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
+                        <tr><td>#10041</td><td>شركة التجزئة</td><td>2026-04-16</td><td>950,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 3: Products Management -->
+        <section id="products-mgmt" class="content-section">
+            <h1 class="section-title">إدارة المنتجات</h1>
+            <div class="product-addition-grid">
+                <!-- Card 1: Excel Upload -->
+                <div class="upload-zone" id="upload-zone-container">
+                    <i class="fa-solid fa-cloud-arrow-up fa-3x" style="color: #B87333; margin-bottom: 15px;"></i>
+                    <p>رفع ملف إكسل (اسحب وأفلت)</p>
+                    <input type="file" id="excelFileInput" accept=".xlsx" style="display:none;" />
+                    <button class="btn primary-btn" onclick="document.getElementById('excelFileInput').click()">رفع الملف (Upload Excel)</button>
+                </div>
+
+                <!-- Card 2: Manual Addition -->
+                <div class="card form-container">
+                    <h3 style="margin-top:0; color: #B87333;">إضافة منتج يدوياً</h3>
+                    <form id="add-product-form">
+                        <div class="form-group">
+                            <label>اسم المنتج (Product Name)</label>
+                            <input type="text" id="manual-prod-name" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label>السعر الأساسي بالدولار (Base Price USD)</label>
+                            <input type="number" step="0.01" id="manual-prod-price" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label>القسم (Category)</label>
+                            <select id="manual-prod-cat" class="form-control" required>
+                                <option value="منتجات الألبان">منتجات الألبان</option>
+                                <option value="المعلبات">المعلبات</option>
+                                <option value="المشروبات">المشروبات</option>
+                                <option value="السكاكر والحلويات">السكاكر والحلويات</option>
+                                <option value="الاجباس والمكسرات">الاجباس والمكسرات</option>
+                                <option value="الزيوت">الزيوت</option>
+                                <option value="ايسكريم">ايسكريم</option>
+                                <option value="صلصات وتتبيلات">صلصات وتتبيلات</option>
+                                <option value="المنتجات المثلجة">المنتجات المثلجة</option>
+                                <option value="المنضفات">المنضفات</option>
+                                <option value="الكوزمتك">الكوزمتك</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>صورة المنتج (Image URL)</label>
+                            <input type="text" id="manual-prod-img" class="form-control" placeholder="https://...">
+                        </div>
+                        <button type="submit" class="btn primary-btn" style="width: 100%;">إضافة المنتج</button>
+                    </form>
+                </div>
+            </div>
+            
+            <div class="card" style="margin-top: 20px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>اسم المنتج</th>
+                            <th>القسم</th>
+                            <th>السعر الأساسي (USD)</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="products-tbody">
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 4: Finances -->
+        <section id="finances" class="content-section">
+            <h1 class="section-title">المراقبة المالية</h1>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>إجمالي المبيعات</h3>
+                    <p class="stat-value">2,650,000 د.ع</p>
+                </div>
+                <div class="stat-card">
+                    <h3>عمولة التطبيق (5%)</h3>
+                    <p class="stat-value text-danger">- 132,500 د.ع</p>
+                </div>
+                <div class="stat-card">
+                    <h3>الصافي</h3>
+                    <p class="stat-value text-success">2,517,500 د.ع</p>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 20px; height: 300px; display: flex; align-items: center; justify-content: center; background: #fafafa;">
+                <p style="color: #888;">[Chart Placeholder: Revenue over Time]</p>
+            </div>
+        </section>
+
+        <!-- Section 5: Settings -->
+        <section id="settings" class="content-section">
+            <h1 class="section-title">الإعدادات</h1>
+            <div class="card form-container">
+                <div class="form-group">
+                    <label>Store Name (اسم المتجر)</label>
+                    <input type="text" class="form-control" value="شركة الأغذية الوطنية">
+                </div>
+                <div class="form-group">
+                    <label>Phone Number (رقم الهاتف)</label>
+                    <input type="text" class="form-control" value="+964 780 123 4567">
+                </div>
+                <div class="form-group">
+                    <label>Address (العنوان)</label>
+                    <input type="text" class="form-control" value="بغداد، الكرادة">
+                </div>
+                <button class="btn primary-btn">Save Changes</button>
+            </div>
+        </section>
+    </main>
 </div>
 
+<!-- Print Receipt Hidden Area -->
 <div id="printable-receipt" class="receipt-format">
     <div class="receipt-header">KĀRUM Wholesale</div>
     <div id="receiptContent"></div>
     <div class="receipt-total" id="receiptTotal"></div>
 </div>
 
-<script>
-    const API_BASE = '/api/merchant';
-    let currentOrder = null;
-
-    async function loadOrders() {
-        try {
-            // Fetch all pending orders for MVP testing
-            const res = await fetch(`${API_BASE}/all/orders`);
-            const orders = await res.json();
-            const container = document.getElementById('ordersContainer');
-            container.innerHTML = '';
-            
-            if(orders.length === 0) {
-                container.innerHTML = '<p>No pending orders.</p>';
-            }
-
-            orders.forEach(order => {
-                const div = document.createElement('div');
-                div.className = 'order-card';
-                div.innerHTML = `<strong>Order #${order.id}</strong><br/>Retailer ID: ${order.retailerId}<br/>Items: ${order.orderItems.length}`;
-                div.onclick = () => selectOrder(order, div);
-                container.appendChild(div);
-            });
-        } catch (e) {
-            console.error(e);
-        }
-    }
-
-    function selectOrder(order, element) {
-        document.querySelectorAll('.order-card').forEach(c => c.classList.remove('selected'));
-        if(element) element.classList.add('selected');
-        
-        currentOrder = order;
-        const container = document.getElementById('detailsContainer');
-        
-        let html = `<h3>Order #${order.id}</h3>`;
-        html += `<p>Exchange Rate (USD->IQD): ${order.exchangeRateAtCheckout}</p>`;
-        
-        html += `<div id="itemsContainer">`;
-        order.orderItems.forEach(item => {
-            html += `
-            <div class="item-row">
-                <span><strong>${item.product?.name || `Product #${item.productId}`}</strong><br/>$${item.lockedPriceUSD.toFixed(2)} ea</span>
-                <span>
-                    Requested: ${item.requestedQuantity} | 
-                    Fulfill: <input type="number" class="qty-input" id="qty_${item.id}" value="${item.requestedQuantity}" min="0">
-                </span>
-            </div>`;
-        });
-        html += `</div>`;
-        html += `<button class="btn" onclick="acceptAndPrint()">Accept & Print</button>`;
-        container.innerHTML = html;
-    }
-
-    async function acceptAndPrint() {
-        if(!currentOrder) return;
-        
-        // 1. Gather updates
-        const updates = [];
-        currentOrder.orderItems.forEach(item => {
-            const val = document.getElementById(`qty_${item.id}`).value;
-            updates.push({ orderItemId: item.id, newQuantity: parseInt(val) || 0 });
-        });
-
-        // 2. Put updates
-        const resUpdate = await fetch(`${API_BASE}/order/${currentOrder.id}/update`, {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(updates)
-        });
-        
-        const updatedOrder = await resUpdate.json();
-
-        // 3. Post accept
-        const resAccept = await fetch(`${API_BASE}/order/${updatedOrder.id}/accept`, {
-            method: 'POST'
-        });
-        const finalOrder = await resAccept.json();
-
-        // 4. Update printable receipt
-        let receiptHtml = `<p>Order #${finalOrder.id}</p>`;
-        finalOrder.orderItems.forEach(item => {
-            if(item.fulfilledQuantity > 0) {
-                receiptHtml += `<div class="receipt-item">
-                    <span>${item.fulfilledQuantity}x ${item.product?.name || `Product #${item.productId}`}</span>
-                    <span>$${(item.lockedPriceUSD * item.fulfilledQuantity).toFixed(2)}</span>
-                </div>`;
-            }
-        });
-        document.getElementById('receiptContent').innerHTML = receiptHtml;
-        document.getElementById('receiptTotal').innerText = `TOTAL: ${finalOrder.finalTotalIQD.toLocaleString()} IQD`;
-
-        // 5. Print
-        window.print();
-        
-        // 6. Reload 
-        loadOrders();
-        document.getElementById('detailsContainer').innerHTML = '';
-        currentOrder = null;
-    }
-
-    // Init
-    loadOrders();
-</script>
+<script src="js/app.js"></script>
 </body>
 </html>

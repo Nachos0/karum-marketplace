@@ -94,11 +94,16 @@ namespace Karum.Api.Migrations
                     b.Property<decimal>("BasePriceUSD")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("ImageUrl")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<bool>("IsActive")
@@ -125,7 +130,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000101"),
                             BasePriceUSD = 16.80m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
                             Name = "أرز السفير 50 كغم",
@@ -135,7 +142,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000102"),
                             BasePriceUSD = 22.50m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
                             Name = "زيت التونسا كارتون",
@@ -145,7 +154,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000103"),
                             BasePriceUSD = 8.00m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
                             Name = "سكر الأسرة 10 كغم",
@@ -155,7 +166,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000201"),
                             BasePriceUSD = 12.00m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
                             Name = "مسحوق غسيل بونكس",
@@ -165,7 +178,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000202"),
                             BasePriceUSD = 5.50m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
                             Name = "قاصر زاهي",
@@ -175,7 +190,9 @@ namespace Karum.Api.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000203"),
                             BasePriceUSD = 19.99m,
+                            Category = "عام",
                             Description = "",
+                            ImageUrl = "",
                             IsActive = true,
                             MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
                             Name = "شامبو بانتين درزن",
@@ -215,7 +232,15 @@ namespace Karum.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PhotoUrl")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -253,7 +278,9 @@ namespace Karum.Api.Migrations
                             Id = new Guid("00000000-0000-0000-0000-000000000001"),
                             CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Email = "merchant1@karum.iq",
+                            FullName = "",
                             PasswordHash = "hash",
+                            PhotoUrl = "",
                             Role = 1,
                             BusinessName = "شركة الأغذية الوطنية",
                             IsActive = true,
@@ -264,7 +291,9 @@ namespace Karum.Api.Migrations
                             Id = new Guid("00000000-0000-0000-0000-000000000002"),
                             CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Email = "merchant2@karum.iq",
+                            FullName = "",
                             PasswordHash = "hash",
+                            PhotoUrl = "",
                             Role = 1,
                             BusinessName = "مخازن المنظفات الكبرى",
                             IsActive = true,
@@ -299,7 +328,9 @@ namespace Karum.Api.Migrations
                             Id = new Guid("00000000-0000-0000-0000-000000000003"),
                             CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Email = "retailer1@karum.iq",
+                            FullName = "",
                             PasswordHash = "hash",
+                            PhotoUrl = "",
                             Role = 2,
                             Address = "",
                             IsVerified = true,

@@ -1,21 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/widgets/custom_header.dart';
 import '../../core/widgets/product_card.dart';
 import '../../core/widgets/merchant_card.dart';
 import '../category/category_screen.dart';
+import '../products/product_provider.dart';
+import '../products/category_provider.dart';
 import 'dart:async';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   final PageController _pageController = PageController();
   Timer? _timer;
   int _currentPage = 0;
+  
+  final List<String> mainCategories = ['الكل', 'الشركات', 'عروض'];
+  final List<String> subCategories = ['الكل', 'منتجات الألبان', 'المعلبات', 'المشروبات', 'السكاكر والحلويات', 'الاجباس والمكسرات', 'الزيوت', 'ايسكريم', 'صلصات وتتبيلات', 'المنتجات المثلجة', 'المنضفات', 'الكوزمتك'];
 
   @override
   void initState() {
@@ -54,35 +60,48 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverToBoxAdapter(
             child: SizedBox(
               height: 110,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                itemCount: 5,
-                itemBuilder: (context, index) {
-                  final titles = ['الكل', 'مطاعم', 'ماركات', 'لحوم', 'خضار'];
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CategoryScreen()));
-                      },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 65,
-                            height: 65,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFF4F6F8),
-                              borderRadius: BorderRadius.zero,
-                            ),
-                            child: const Icon(Icons.image, color: Colors.grey),
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final categories = ref.watch(categoryListProvider);
+                  final selected = ref.watch(selectedCategoryProvider);
+                  
+                  return ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    itemCount: mainCategories.length,
+                    itemBuilder: (context, index) {
+                      final title = mainCategories[index];
+                      final isSelected = index == 0;
+                      
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: GestureDetector(
+                          onTap: () {
+                            if (index == 1) { // الشركات -> Merchants
+                              // TODO: Route to full merchants list or scroll
+                            }
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 65, height: 65,
+                                decoration: BoxDecoration(
+                                  color: isSelected ? const Color(0xFFB87333) : const Color(0xFFF4F6F8),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Icon(
+                                  index == 1 ? Icons.storefront : (index == 2 ? Icons.local_offer : Icons.category), 
+                                  color: isSelected ? Colors.white : Colors.grey
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(title, style: TextStyle(fontWeight: isSelected ? FontWeight.w900 : FontWeight.bold, fontSize: 13, color: isSelected ? const Color(0xFFB87333) : Colors.black)),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(titles[index], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -124,23 +143,28 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                itemCount: 5,
+                itemCount: subCategories.length,
                 itemBuilder: (context, index) {
-                  final subTitles = ['ألبان', 'مخبوزات', 'سكاكر', 'مشروبات', 'منظفات'];
+                  final title = subCategories[index];
                   return Padding(
                     padding: const EdgeInsets.only(left: 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          color: const Color(0xFFF4F6F8),
-                          child: const Icon(Icons.fastfood, color: Colors.grey),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(subTitles[index], style: const TextStyle(fontSize: 12)),
-                      ],
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryScreen(initialSubCategory: title == 'الكل' ? null : title)));
+                      },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            color: const Color(0xFFF4F6F8),
+                            child: const Icon(Icons.fastfood, color: Colors.grey),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(title, style: const TextStyle(fontSize: 12)),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -155,14 +179,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 260,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(right: 16),
-                itemCount: 5,
-                itemBuilder: (context, index) => ProductCard(product: const {'name': 'منتج مشهور جداً', 'basePriceUSD': 11.45, 'id': '1', 'merchantId': '1'}),
+            child: ref.watch(filteredProductsProvider).when(
+              data: (products) => products.isEmpty ? const SizedBox(height: 260, child: Center(child: Text('عفوا، لا توجد منتجات لهذ القسم'))) : SizedBox(
+                height: 260,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 16),
+                  itemCount: products.length,
+                  itemBuilder: (context, index) => ProductCard(product: products[index]),
+                ),
               ),
+              loading: () => const SizedBox(height: 260, child: Center(child: CircularProgressIndicator())),
+              error: (e, s) => const SizedBox(height: 260, child: Center(child: Text('خطأ في الاتصال'))),
             ),
           ),
           
@@ -175,14 +203,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 260,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(right: 16),
-                itemCount: 5,
-                itemBuilder: (context, index) => ProductCard(product: const {'name': 'منتج مختار مميز', 'basePriceUSD': 19.08, 'id': '2', 'merchantId': '1'}),
+            child: ref.watch(filteredProductsProvider).when(
+              data: (products) => products.isEmpty ? const SizedBox(height: 260, child: Center(child: Text('عفوا، لا توجد منتجات لهذ القسم'))) : SizedBox(
+                height: 260,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 16),
+                  itemCount: products.length,
+                  // Reverse list just for visual variety in the second block
+                  itemBuilder: (context, index) => ProductCard(product: products[products.length - 1 - index]),
+                ),
               ),
+              loading: () => const SizedBox(height: 260, child: Center(child: CircularProgressIndicator())),
+              error: (e, s) => const SizedBox(height: 260, child: Center(child: Text('خطأ في الاتصال'))),
             ),
           ),
 

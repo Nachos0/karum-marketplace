@@ -3,11 +3,11 @@ import 'package:http/http.dart' as http;
 import '../models/local_cart_item.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:5091/api/retailer';
+  static const String baseUrl = 'http://192.168.10.176:5091/api';
 
   Future<List<dynamic>> fetchCatalog() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/catalog'));
+      final response = await http.get(Uri.parse('$baseUrl/products'));
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as List<dynamic>;
       }
@@ -20,16 +20,17 @@ class ApiService {
   Future<bool> checkout(String merchantId, List<LocalCartItem> items) async {
     try {
       final payload = {
-        'retailerId': '00000000-0000-0000-0000-000000000003',
+        'retailerName': 'بقاليات البصرة',
         'merchantId': merchantId,
         'items': items.map((i) => {
           'productId': i.productId,
+          'productName': i.name,
           'quantity': i.quantity,
         }).toList(),
       };
       
       final response = await http.post(
-        Uri.parse('$baseUrl/checkout'),
+        Uri.parse('$baseUrl/orders'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(payload),
       );

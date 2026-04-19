@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/cart/cart_provider.dart';
 import '../../features/cart/cart_screen.dart';
+import '../../features/search/search_provider.dart';
+import '../../features/root/root_screen.dart';
 
 class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
   final bool showBackButton;
@@ -36,12 +38,30 @@ class CustomHeader extends ConsumerWidget implements PreferredSizeWidget {
                   color: const Color(0xFFF4F6F8),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const TextField(
+                child: TextField(
+                  readOnly: false,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (val) {
+                    if (val.trim().isNotEmpty) {
+                      ref.read(searchQueryProvider.notifier).state = val;
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      ref.read(rootNavProvider.notifier).state = 1; // Tab 1 is Search
+                    }
+                  },
                   decoration: InputDecoration(
                     hintText: 'البحث عن متجر أو عنصر...',
-                    prefixIcon: Icon(Icons.search, color: Colors.grey),
+                    prefixIcon: IconButton(
+                      icon: const Icon(Icons.search, color: Colors.grey),
+                      onPressed: () {
+                         final val = ref.read(searchQueryProvider);
+                         if (val.trim().isNotEmpty) {
+                           Navigator.of(context).popUntil((route) => route.isFirst);
+                           ref.read(rootNavProvider.notifier).state = 1;
+                         }
+                      },
+                    ),
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),

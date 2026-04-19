@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../home/home_screen.dart';
 import '../search/search_screen.dart';
 import '../orders/orders_screen.dart';
 import '../profile/profile_screen.dart';
 
-class RootScreen extends StatefulWidget {
+final rootNavProvider = StateProvider<int>((ref) => 0);
+
+class RootScreen extends ConsumerWidget {
   const RootScreen({super.key});
 
-  @override
-  State<RootScreen> createState() => _RootScreenState();
-}
-
-class _RootScreenState extends State<RootScreen> {
-  int _currentIndex = 0;
-
-  final List<Widget> _screens = [
+  final List<Widget> _screens = const [
     const HomeScreen(),
     const SearchScreen(),
     const OrdersScreen(),
@@ -22,15 +18,17 @@ class _RootScreenState extends State<RootScreen> {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentIndex = ref.watch(rootNavProvider);
+    
     return Scaffold(
       body: IndexedStack(
-        index: _currentIndex,
+        index: currentIndex,
         children: _screens,
       ),
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        currentIndex: currentIndex,
+        onTap: (index) => ref.read(rootNavProvider.notifier).state = index,
         type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFFB87333),
         unselectedItemColor: Colors.grey,
