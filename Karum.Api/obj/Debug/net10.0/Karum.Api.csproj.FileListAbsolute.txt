@@ -131,7 +131,6 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/Karum.Api.genruntimeconfig.cache
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/ref/Karum.Api.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Karum.Api.staticwebassets.runtime.json
-/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/1bxr90qr31-{0}-037vv66seo-037vv66seo.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/ClosedXML.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/ClosedXML.Parser.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/DocumentFormat.OpenXml.dll
@@ -140,5 +139,6 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/RBush.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/SixLabors.Fonts.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/System.IO.Packaging.dll
-/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/5qiwlljq6s-{0}-qyitpp67ri-qyitpp67ri.gz
-/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/8mid0pik1d-{0}-vf5n1nqnh2-vf5n1nqnh2.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/1bxr90qr31-{0}-te7v0i1z9c-te7v0i1z9c.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/8mid0pik1d-{0}-wg1qrp8rx2-wg1qrp8rx2.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/5qiwlljq6s-{0}-smqvna7gim-smqvna7gim.gz

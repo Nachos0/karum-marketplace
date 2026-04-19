@@ -97,6 +97,26 @@ namespace Karum.Api.Controllers
             return Ok(order);
         }
 
+        public class OrderStatusUpdateDto
+        {
+            public string Status { get; set; } = string.Empty;
+        }
+
+        [HttpPut("order/{orderId}/status")]
+        public async Task<IActionResult> UpdateOrderStatus(Guid orderId, [FromBody] OrderStatusUpdateDto request)
+        {
+            var order = await _context.Orders.FindAsync(orderId);
+            if (order == null) return NotFound("Order not found.");
+
+            if (!Enum.TryParse<OrderStatus>(request.Status, true, out var newStatus))
+                return BadRequest($"Invalid status: {request.Status}. Valid values: Pending, Processing, Completed, Cancelled");
+
+            order.Status = newStatus;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { order.Id, Status = order.Status.ToString() });
+        }
+
         public class ProductCreateDto
         {
             public string Name { get; set; } = string.Empty;

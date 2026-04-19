@@ -30,6 +30,9 @@ namespace Karum.Api.Models
         public string BusinessName { get; set; } = string.Empty;
         public decimal MinimumOrderValueIQD { get; set; }
         public bool IsActive { get; set; } = true;
+        public string LogoUrl { get; set; } = string.Empty;
+        public string BannerUrl { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
 
         public System.Collections.Generic.ICollection<Product> Products { get; set; } = new System.Collections.Generic.List<Product>();
     }

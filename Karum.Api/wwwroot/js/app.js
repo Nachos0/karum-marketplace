@@ -1,26 +1,138 @@
+// ── Session management ─────────────────────────────────────────────────────────
+let MERCHANT_ID = localStorage.getItem('merchant_id');
+let MERCHANT_NAME = localStorage.getItem('merchant_name') || 'التاجر';
+
+const API_BASE = '/api/merchant';
+let currentOrder = null;
+let refreshInterval = null;
+
+// ── Auth Guard ─────────────────────────────────────────────────────────────────
+function checkAuth() {
+    const overlay = document.getElementById('login-overlay');
+    const main = document.getElementById('dashboard-main');
+    if (!MERCHANT_ID) {
+        overlay.style.display = 'flex';
+        main.style.display = 'none';
+    } else {
+        overlay.style.display = 'none';
+        main.style.display = 'flex';
+        document.getElementById('merchant-name-display').textContent = MERCHANT_NAME;
+        initDashboard();
+    }
+}
+
+function initDashboard() {
+    loadOrders();
+    loadProducts();
+    loadStats();
+    loadPastOrders();
+    document.getElementById('settings-business-name').value = MERCHANT_NAME;
+    // Auto-refresh orders every 30 seconds for live notifications
+    if (refreshInterval) clearInterval(refreshInterval);
+    refreshInterval = setInterval(() => { loadOrders(); loadStats(); }, 30000);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Sidebar Navigation Logic
+    // ── Sidebar Navigation ─────────────────────────────────────────────────────
     const navLinks = document.querySelectorAll('.nav-links a');
     const sections = document.querySelectorAll('.content-section');
-
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
-            
-            // Remove active from all links and sections
             navLinks.forEach(l => l.classList.remove('active'));
             sections.forEach(s => s.classList.remove('active'));
-
-            // Add active to clicked link
             link.classList.add('active');
-            
-            // Show corresponding section
             const targetId = link.getAttribute('data-target');
             document.getElementById(targetId).classList.add('active');
         });
     });
 
-    // 2. Manual Product Addition Logic
+    // ── Login Form ─────────────────────────────────────────────────────────────
+    const loginForm = document.getElementById('login-form');
+    if (loginForm) {
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            const errEl = document.getElementById('login-error');
+            errEl.textContent = '';
+            try {
+                const res = await fetch('/api/merchants/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email, password })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    MERCHANT_ID = data.merchant.id;
+                    MERCHANT_NAME = data.merchant.businessName;
+                    localStorage.setItem('merchant_id', MERCHANT_ID);
+                    localStorage.setItem('merchant_name', MERCHANT_NAME);
+                    checkAuth();
+                } else {
+                    errEl.textContent = 'بيانات الدخول غير صحيحة';
+                }
+            } catch(err) {
+                errEl.textContent = 'تعذر الاتصال بالخادم';
+            }
+        });
+    }
+
+    // ── Register Form ──────────────────────────────────────────────────────────
+    const registerForm = document.getElementById('register-form');
+    if (registerForm) {
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('reg-email').value;
+            const password = document.getElementById('reg-password').value;
+            const ownerName = document.getElementById('reg-owner').value;
+            const businessName = document.getElementById('reg-business').value;
+            const errEl = document.getElementById('register-error');
+            errEl.textContent = '';
+            try {
+                const res = await fetch('/api/merchants/register', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email, password, ownerName, businessName })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    MERCHANT_ID = data.merchant.id;
+                    MERCHANT_NAME = data.merchant.businessName;
+                    localStorage.setItem('merchant_id', MERCHANT_ID);
+                    localStorage.setItem('merchant_name', MERCHANT_NAME);
+                    checkAuth();
+                } else {
+                    const text = await res.text();
+                    errEl.textContent = text || 'حدث خطأ أثناء التسجيل';
+                }
+            } catch(err) {
+                errEl.textContent = 'تعذر الاتصال بالخادم';
+            }
+        });
+    }
+
+    // ── Auth tab toggles ────────────────────────────────────────────────────── 
+    document.getElementById('show-register')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('login-panel').style.display = 'none';
+        document.getElementById('register-panel').style.display = 'block';
+    });
+    document.getElementById('show-login')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('register-panel').style.display = 'none';
+        document.getElementById('login-panel').style.display = 'block';
+    });
+
+    // ── Logout ─────────────────────────────────────────────────────────────────
+    document.getElementById('logout-btn')?.addEventListener('click', () => {
+        localStorage.removeItem('merchant_id');
+        localStorage.removeItem('merchant_name');
+        MERCHANT_ID = null;
+        checkAuth();
+    });
+
+    // ── Manual Product Addition ────────────────────────────────────────────────
     const addProductForm = document.getElementById('add-product-form');
     if (addProductForm) {
         addProductForm.addEventListener('submit', async (e) => {
@@ -29,90 +141,88 @@ document.addEventListener('DOMContentLoaded', () => {
             const price = parseFloat(document.getElementById('manual-prod-price').value);
             const category = document.getElementById('manual-prod-cat').value;
             const imageUrl = document.getElementById('manual-prod-img').value || '';
-            
             try {
-                const response = await fetch('/api/merchant/1/products', {
+                const response = await fetch(`/api/merchant/${MERCHANT_ID}/products`, {
                     method: 'POST',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    },
+                    headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
                     body: JSON.stringify({ name, basePriceUSD: price, category, imageUrl })
                 });
-
                 if (response.ok) {
-                    const tbody = document.getElementById('products-tbody');
-                    const tr = document.createElement('tr');
-                    tr.innerHTML = `<td>${name}</td><td>${category}</td><td>$${price.toFixed(2)}</td><td><button class="btn-small"><i class="fa-solid fa-pen"></i></button> <button class="btn-small danger"><i class="fa-solid fa-trash"></i></button></td>`;
-                    
-                    // Prepend new row
-                    tbody.insertBefore(tr, tbody.firstChild);
-                    
-                    // Reset form
                     addProductForm.reset();
-                    alert("تم إضافة المنتج بنجاح!");
+                    alert('تم إضافة المنتج بنجاح!');
+                    loadProducts();
                 } else {
-                    alert("فشل في اضافة المنتج Backend Error");
+                    alert('فشل في إضافة المنتج');
                 }
             } catch (err) {
-                console.error(err);
-                alert("تعذر الاتصال بالخادم");
+                alert('تعذر الاتصال بالخادم');
             }
         });
     }
 
-    // 3. Excel Bulk Upload Logic
+    // ── Excel Upload ───────────────────────────────────────────────────────────
     const excelInput = document.getElementById('excelFileInput');
     if (excelInput) {
         excelInput.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (!file) return;
-            
             const formData = new FormData();
             formData.append('file', file);
-            
             try {
-                const response = await fetch('/api/merchant/1/products/upload', {
-                    method: 'POST',
-                    body: formData
+                const response = await fetch(`/api/merchant/${MERCHANT_ID}/products/upload`, {
+                    method: 'POST', body: formData
                 });
-
                 if (response.ok) {
                     const result = await response.json();
                     alert(`تم رفع المنتجات بنجاح! إجمالي المضاف: ${result.count}`);
-                    loadProducts(); // Refresh natively
+                    loadProducts();
                 } else {
-                    alert('فشل رفع الملف Backend Error');
+                    alert('فشل رفع الملف');
                 }
             } catch (err) {
-                console.error(err);
                 alert('تعذر الاتصال بخادم الرفع');
             }
             excelInput.value = '';
         });
     }
 
-    // Initialize Loaders
-    loadOrders();
-    loadProducts();
+    checkAuth();
 });
 
-const API_BASE = '/api/merchant';
-let currentOrder = null;
-
-async function loadProducts() {
+// ── Load Stats (Finances) ──────────────────────────────────────────────────────
+async function loadStats() {
+    if (!MERCHANT_ID) return;
     try {
-        const res = await fetch(`${API_BASE}/1/products`);
+        const res = await fetch(`/api/merchants/${MERCHANT_ID}/stats`);
+        if (!res.ok) return;
+        const stats = await res.json();
+
+        const fmt = (n) => Number(n).toLocaleString('ar-IQ') + ' د.ع';
+        const el = (id, val) => { const e = document.getElementById(id); if(e) e.textContent = val; };
+
+        el('stat-active-orders', stats.activeOrders ?? 0);
+        el('stat-products', stats.productCount ?? 0);
+        el('stat-revenue', fmt(stats.totalRevenueIQD ?? 0));
+        el('stat-commission', '- ' + fmt(stats.commission ?? 0));
+        el('stat-net', fmt(stats.netRevenue ?? 0));
+    } catch(e) {
+        console.error('Failed to load stats', e);
+    }
+}
+
+// ── Load Products ──────────────────────────────────────────────────────────────
+async function loadProducts() {
+    if (!MERCHANT_ID) return;
+    try {
+        const res = await fetch(`${API_BASE}/${MERCHANT_ID}/products`);
         const products = await res.json();
         const tbody = document.getElementById('products-tbody');
         if(!tbody) return;
-        tbody.innerHTML = ''; // Clear default mocks
-        
+        tbody.innerHTML = '';
         products.forEach(p => {
             const tr = document.createElement('tr');
             const price = parseFloat(p.basePriceUSD).toFixed(2);
             tr.innerHTML = `<td>${p.name}</td><td>${p.category || 'عام'}</td><td>$${price}</td><td><button class="btn-small"><i class="fa-solid fa-pen"></i></button> <button class="btn-small danger"><i class="fa-solid fa-trash"></i></button></td>`;
-            // Append to table
             tbody.appendChild(tr);
         });
     } catch(e) {
@@ -120,98 +230,182 @@ async function loadProducts() {
     }
 }
 
+// ── Load Orders ────────────────────────────────────────────────────────────────
 async function loadOrders() {
+    if (!MERCHANT_ID) return;
     try {
-        const res = await fetch(`${API_BASE}/all/orders`);
+        const res = await fetch(`${API_BASE}/${MERCHANT_ID}/orders`);
         const orders = await res.json();
         const container = document.getElementById('ordersContainer');
+        if (!container) return;
         container.innerHTML = '';
-        
         if(orders.length === 0) {
             container.innerHTML = '<p style="color: #888;">لا توجد طلبات جارية حالياً.</p>';
             return;
         }
-
         orders.forEach(order => {
             const div = document.createElement('div');
             div.className = 'order-card';
-            div.innerHTML = `<strong>الطلب #${order.id}</strong><br/><span style="color:#666; font-size:14px;">معرف المتجر: ${order.retailerId}<br/>المنتجات: ${order.orderItems.length}</span>`;
+            const date = new Date(order.orderDate).toLocaleDateString('ar-IQ');
+            const shortId = order.id.slice(-6).toUpperCase();
+            div.innerHTML = `<strong>#${shortId}</strong><br/><span style="color:#666;font-size:13px;">${date} | ${order.orderItems.length} منتجات</span>`;
             div.onclick = () => selectOrder(order, div);
             container.appendChild(div);
         });
     } catch (e) {
         console.error(e);
-        document.getElementById('ordersContainer').innerHTML = '<p class="text-danger">Failed to load orders API.</p>';
+        const container = document.getElementById('ordersContainer');
+        if (container) container.innerHTML = '<p class="text-danger">Failed to load orders.</p>';
     }
 }
 
+// ── Select & Display Order Detail ─────────────────────────────────────────────
 function selectOrder(order, element) {
     document.querySelectorAll('.order-card').forEach(c => c.classList.remove('selected'));
     if(element) element.classList.add('selected');
-    
     currentOrder = order;
     const container = document.getElementById('detailsContainer');
-    
-    let html = `<h2 style="color: #B87333; margin-top:0;">الطلب #${order.id}</h2>`;
-    html += `<p style="color: #666;">سعر الصرف وقت الطلب: ${order.exchangeRateAtCheckout}</p>`;
-    
-    html += `<div id="itemsContainer" style="margin-top: 20px;">`;
+    const date = new Date(order.orderDate).toLocaleString('ar-IQ');
+    const shortId = order.id.slice(-6).toUpperCase();
+    let html = `<h2 style="color:#B87333;margin-top:0;">الطلب #${shortId}</h2>`;
+    html += `<p style="color:#666;">التاريخ: ${date} | سعر الصرف: ${order.exchangeRateAtCheckout} د.ع/$</p>`;
+    html += `<div id="itemsContainer" style="margin-top:20px;">`;
     order.orderItems.forEach(item => {
-        html += `
-        <div class="item-row">
-            <span><strong>${item.product?.name || `Product #${item.productId}`}</strong><br/><span style="color:#888;">$${item.lockedPriceUSD.toFixed(2)} للوحدة</span></span>
-            <div style="display:flex; align-items:center; gap: 10px;">
-                <span style="font-size:14px; color:#666;">الكمية المطلوبة: <b>${item.requestedQuantity}</b></span>
+        html += `<div class="item-row">
+            <span><strong>${item.product?.name || 'منتج #' + item.productId}</strong><br/><span style="color:#888;">$${item.lockedPriceUSD.toFixed(2)} للوحدة</span></span>
+            <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-size:13px;color:#666;">مطلوب: <b>${item.requestedQuantity}</b></span>
                 <input type="number" class="qty-input" id="qty_${item.id}" value="${item.requestedQuantity}" min="0">
             </div>
         </div>`;
     });
     html += `</div>`;
-    html += `<button class="btn primary-btn" style="margin-top: 20px;" onclick="acceptAndPrint()">Accept & Print (قبول وطباعة)</button>`;
+    html += `<button class="btn primary-btn" style="margin-top:20px;" onclick="acceptAndPrint()">قبول وطباعة</button>`;
     container.innerHTML = html;
 }
 
+// ── Accept & Print ─────────────────────────────────────────────────────────────
 async function acceptAndPrint() {
     if(!currentOrder) return;
-    
-    const updates = [];
-    currentOrder.orderItems.forEach(item => {
-        const val = document.getElementById(`qty_${item.id}`).value;
-        updates.push({ orderItemId: item.id, newQuantity: parseInt(val) || 0 });
-    });
-
+    const updates = currentOrder.orderItems.map(item => ({
+        orderItemId: item.id,
+        newQuantity: parseInt(document.getElementById(`qty_${item.id}`).value) || 0
+    }));
     try {
         const resUpdate = await fetch(`${API_BASE}/order/${currentOrder.id}/update`, {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(updates)
+            method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updates)
         });
         const updatedOrder = await resUpdate.json();
-
-        const resAccept = await fetch(`${API_BASE}/order/${updatedOrder.id}/accept`, {
-            method: 'POST'
-        });
+        const resAccept = await fetch(`${API_BASE}/order/${updatedOrder.id}/accept`, { method: 'POST' });
         const finalOrder = await resAccept.json();
 
-        // Print Receipt
         let receiptHtml = `<p>Order #${finalOrder.id}</p>`;
         finalOrder.orderItems.forEach(item => {
             if(item.fulfilledQuantity > 0) {
-                receiptHtml += `<div class="receipt-item">
-                    <span>${item.fulfilledQuantity}x ${item.product?.name || `Product #${item.productId}`}</span>
-                    <span>$${(item.lockedPriceUSD * item.fulfilledQuantity).toFixed(2)}</span>
-                </div>`;
+                receiptHtml += `<div class="receipt-item"><span>${item.fulfilledQuantity}x ${item.product?.name || 'Product'}</span><span>$${(item.lockedPriceUSD * item.fulfilledQuantity).toFixed(2)}</span></div>`;
             }
         });
         document.getElementById('receiptContent').innerHTML = receiptHtml;
         document.getElementById('receiptTotal').innerText = `TOTAL: ${finalOrder.finalTotalIQD.toLocaleString()} IQD`;
-
         window.print();
-        
         loadOrders();
+        loadStats();
         document.getElementById('detailsContainer').innerHTML = '<div class="empty-state">اختر طلباً لعرض التفاصيل وتحديد الكميات</div>';
         currentOrder = null;
     } catch(e) {
-        alert("Error accepting order.");
+        alert('Error accepting order.');
     }
 }
+
+// ── Past Orders (web dashboard) ────────────────────────────────────────────────
+async function loadPastOrders() {
+    if (!MERCHANT_ID) return;
+    try {
+        const res = await fetch(`/api/merchants/${MERCHANT_ID}/orders/past`);
+        if (!res.ok) return;
+        const orders = await res.json();
+        const tbody = document.getElementById('past-orders-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        if (orders.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#aaa;">لا توجد طلبات مكتملة بعد</td></tr>';
+            return;
+        }
+        const statusMap = { 'Processing': 'جاري التجهيز', 'Completed': 'مكتمل', 'Pending': 'معلق', 'Cancelled': 'ملغي' };
+        const statusColor = { 'Processing': '#1565c0', 'Completed': '#2e7d32', 'Pending': '#e65100', 'Cancelled': '#c62828' };
+        orders.forEach(o => {
+            const date = new Date(o.orderDate).toLocaleDateString('ar-IQ');
+            const total = Number(o.finalTotalIQD).toLocaleString('ar-IQ') + ' د.ع';
+            const shortId = o.id.slice(-6).toUpperCase();
+            const label = statusMap[o.status] || o.status;
+            const color = statusColor[o.status] || '#888';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong style="font-family:monospace;">#${shortId}</strong></td>
+                <td>${date}</td>
+                <td><strong>${total}</strong></td>
+                <td>
+                    <select class="status-select" data-order-id="${o.id}" style="border:1.5px solid ${color};color:${color};border-radius:8px;padding:4px 10px;font-weight:700;font-family:inherit;background:#fff;cursor:pointer;">
+                        <option value="Pending" ${o.status==='Pending'?'selected':''}>معلق</option>
+                        <option value="Processing" ${o.status==='Processing'?'selected':''}>جاري التجهيز</option>
+                        <option value="Completed" ${o.status==='Completed'?'selected':''}>مكتمل ✓</option>
+                        <option value="Cancelled" ${o.status==='Cancelled'?'selected':''}>ملغي ✗</option>
+                    </select>
+                </td>`;
+            tbody.appendChild(tr);
+        });
+        // Wire up status dropdowns
+        tbody.querySelectorAll('.status-select').forEach(sel => {
+            sel.addEventListener('change', async (e) => {
+                const orderId = e.target.getAttribute('data-order-id');
+                const newStatus = e.target.value;
+                const colorMap = { 'Processing': '#1565c0', 'Completed': '#2e7d32', 'Pending': '#e65100', 'Cancelled': '#c62828' };
+                try {
+                    const res = await fetch(`${API_BASE}/order/${orderId}/status`, {
+                        method: 'PUT',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ status: newStatus })
+                    });
+                    if (res.ok) {
+                        e.target.style.borderColor = colorMap[newStatus] || '#888';
+                        e.target.style.color = colorMap[newStatus] || '#888';
+                        loadStats();
+                    } else {
+                        alert('فشل تحديث الحالة');
+                        loadPastOrders();
+                    }
+                } catch(err) {
+                    alert('تعذر الاتصال');
+                    loadPastOrders();
+                }
+            });
+        });
+    } catch(e) { console.error('Past orders load failed', e); }
+}
+
+// ── Settings Save ──────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
+        const businessName = document.getElementById('settings-business-name')?.value;
+        const logoUrl = document.getElementById('settings-logo-url')?.value;
+        const bannerUrl = document.getElementById('settings-banner-url')?.value;
+        const phoneNumber = document.getElementById('settings-phone')?.value;
+        try {
+            const res = await fetch(`/api/merchants/${MERCHANT_ID}/settings`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ businessName, logoUrl, bannerUrl, phoneNumber })
+            });
+            if (res.ok) {
+                if (businessName) {
+                    MERCHANT_NAME = businessName;
+                    localStorage.setItem('merchant_name', MERCHANT_NAME);
+                    document.getElementById('merchant-name-display').textContent = MERCHANT_NAME;
+                }
+                alert('تم حفظ الإعدادات بنجاح!');
+            } else {
+                alert('فشل الحفظ');
+            }
+        } catch(e) { alert('تعذر الاتصال'); }
+    });
+});

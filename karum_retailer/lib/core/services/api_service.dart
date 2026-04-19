@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/local_cart_item.dart';
 
 class ApiService {
@@ -19,8 +20,13 @@ class ApiService {
 
   Future<bool> checkout(String merchantId, List<LocalCartItem> items) async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final retailerId = prefs.getString('user_id') ?? '';
+      final retailerName = prefs.getString('user_name') ?? 'زبون';
+
       final payload = {
-        'retailerName': 'بقاليات البصرة',
+        'retailerId': retailerId,
+        'retailerName': retailerName,
         'merchantId': merchantId,
         'items': items.map((i) => {
           'productId': i.productId,

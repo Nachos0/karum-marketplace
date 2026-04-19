@@ -3,13 +3,122 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kārum Wholesale Dashboard</title>
+    <title>Kārum — لوحة تحكم التاجر</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* ── Auth Overlay ──────────────────────────────────────────── */
+        #login-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .auth-card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 48px 40px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+        }
+        .auth-logo { text-align: center; margin-bottom: 8px; }
+        .auth-logo h1 { font-size: 36px; color: #B87333; margin: 0; }
+        .auth-logo p { color: #888; font-size: 14px; margin: 4px 0 32px; }
+        .auth-card .form-group { margin-bottom: 16px; }
+        .auth-card label { display: block; font-size: 13px; color: #555; margin-bottom: 6px; font-weight: 600; }
+        .auth-card input { width: 100%; padding: 12px 14px; border: 1.5px solid #e0e0e0; border-radius: 10px; font-size: 15px; box-sizing: border-box; font-family: inherit; transition: border-color .2s; }
+        .auth-card input:focus { outline: none; border-color: #B87333; }
+        .auth-submit { width: 100%; padding: 14px; background: #B87333; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 8px; }
+        .auth-submit:hover { background: #a06828; }
+        .auth-toggle { text-align: center; margin-top: 20px; font-size: 14px; color: #666; }
+        .auth-toggle a { color: #B87333; font-weight: 700; cursor: pointer; text-decoration: none; }
+        .auth-error { color: #e53935; font-size: 13px; text-align: center; min-height: 18px; margin-top: 4px; }
+        #register-panel { display: none; }
+
+        /* ── Top Bar ──────────────────────────────────────────────── */
+        .top-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: #fff; border-bottom: 1px solid #eee; height: 56px; box-sizing: border-box; }
+        .top-bar-title { font-size: 18px; font-weight: 700; color: #B87333; }
+        .top-bar-right { display: flex; align-items: center; gap: 16px; font-size: 14px; color: #555; }
+        #logout-btn { background: none; border: 1px solid #ddd; border-radius: 8px; padding: 6px 14px; cursor: pointer; color: #555; font-family: inherit; font-size: 13px; }
+        #logout-btn:hover { background: #fdf3ec; color: #B87333; }
+
+        /* ── Stat Cards (finances) ────────────────────────────────── */
+        .stat-card { background: #fff; border-radius: 12px; padding: 20px; border: 1px solid #f0e6da; }
+        .stat-card h3 { margin: 0 0 8px; font-size: 13px; color: #888; font-weight: 600; }
+        .stat-value { font-size: 22px; font-weight: 800; color: #1a1a2e; margin: 0; }
+        .text-danger { color: #e53935 !important; }
+        .text-success { color: #2e7d32 !important; }
+    </style>
 </head>
 <body>
 
-<div class="dashboard-wrapper">
+<!-- ── Auth Overlay ──────────────────────────────────────────────────────── -->
+<div id="login-overlay">
+    <div class="auth-card">
+        <div class="auth-logo">
+            <h1>Kārum</h1>
+            <p>بوابة الشركات والموردين</p>
+        </div>
+
+        <!-- Login Panel -->
+        <div id="login-panel">
+            <form id="login-form">
+                <div class="form-group">
+                    <label>البريد الإلكتروني</label>
+                    <input type="email" id="login-email" placeholder="business@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label>كلمة المرور</label>
+                    <input type="password" id="login-password" placeholder="••••••••" required>
+                </div>
+                <div class="auth-error" id="login-error"></div>
+                <button type="submit" class="auth-submit">تسجيل الدخول</button>
+            </form>
+            <div class="auth-toggle">ليس لديك حساب؟ <a id="show-register">إنشاء حساب شركة</a></div>
+        </div>
+
+        <!-- Register Panel -->
+        <div id="register-panel">
+            <form id="register-form">
+                <div class="form-group">
+                    <label>اسم الشركة / المتجر</label>
+                    <input type="text" id="reg-business" placeholder="شركة الأغذية الوطنية" required>
+                </div>
+                <div class="form-group">
+                    <label>اسم المسؤول</label>
+                    <input type="text" id="reg-owner" placeholder="أحمد محمد" required>
+                </div>
+                <div class="form-group">
+                    <label>البريد الإلكتروني</label>
+                    <input type="email" id="reg-email" placeholder="business@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label>كلمة المرور</label>
+                    <input type="password" id="reg-password" placeholder="••••••••" required>
+                </div>
+                <div class="auth-error" id="register-error"></div>
+                <button type="submit" class="auth-submit">إنشاء الحساب</button>
+            </form>
+            <div class="auth-toggle">لديك حساب بالفعل؟ <a id="show-login">تسجيل الدخول</a></div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Main Dashboard ─────────────────────────────────────────────────────── -->
+<div id="dashboard-main" class="dashboard-wrapper" style="display:none; flex-direction:column;">
+    <!-- Top Bar -->
+    <header class="top-bar">
+        <span class="top-bar-title">Kārum — لوحة تحكم التاجر</span>
+        <div class="top-bar-right">
+            <span>مرحباً، <strong id="merchant-name-display">التاجر</strong></span>
+            <button id="logout-btn"><i class="fa-solid fa-right-from-bracket"></i> خروج</button>
+        </div>
+    </header>
+
+    <div style="display:flex; flex:1; overflow:hidden;">
     <!-- Sidebar -->
     <nav class="sidebar">
         <div class="brand">
@@ -29,7 +138,7 @@
     <main class="content-area">
         <!-- Section 1: Active Orders -->
         <section id="active-orders" class="content-section active">
-            <h1 class="section-title">الطلبات الحالية</h1>
+            <h1 class="section-title">الطلبات الحالية (<span id="stat-active-orders">0</span>)</h1>
             <div class="split-pane">
                 <div class="left-pane" id="orderList">
                     <div id="ordersContainer">جاري التحميل...</div>
@@ -48,17 +157,11 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>رقم الطلب (Order ID)</th>
-                            <th>التاجر (Retailer)</th>
-                            <th>التاريخ (Date)</th>
-                            <th>الإجمالي (Total IQD)</th>
-                            <th>الحالة (Status)</th>
+                            <th>رقم الطلب</th><th>التاريخ</th><th>الإجمالي</th><th>الحالة</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <tr><td>#10045</td><td>أسواق بغداد</td><td>2026-04-18</td><td>1,250,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
-                        <tr><td>#10044</td><td>مخازن البصرة</td><td>2026-04-17</td><td>450,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
-                        <tr><td>#10041</td><td>شركة التجزئة</td><td>2026-04-16</td><td>950,000 د.ع</td><td><span class="badge success">مكتمل (Delivered)</span></td></tr>
+                    <tbody id="past-orders-tbody">
+                        <tr><td colspan="4" style="text-align:center;color:#aaa;">سيتم تحميل الطلبات المكتملة هنا</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -66,30 +169,29 @@
 
         <!-- Section 3: Products Management -->
         <section id="products-mgmt" class="content-section">
-            <h1 class="section-title">إدارة المنتجات</h1>
+            <h1 class="section-title">إدارة المنتجات (<span id="stat-products">0</span>)</h1>
             <div class="product-addition-grid">
-                <!-- Card 1: Excel Upload -->
+                <!-- Excel Upload -->
                 <div class="upload-zone" id="upload-zone-container">
-                    <i class="fa-solid fa-cloud-arrow-up fa-3x" style="color: #B87333; margin-bottom: 15px;"></i>
+                    <i class="fa-solid fa-cloud-arrow-up fa-3x" style="color:#B87333;margin-bottom:15px;"></i>
                     <p>رفع ملف إكسل (اسحب وأفلت)</p>
                     <input type="file" id="excelFileInput" accept=".xlsx" style="display:none;" />
                     <button class="btn primary-btn" onclick="document.getElementById('excelFileInput').click()">رفع الملف (Upload Excel)</button>
                 </div>
-
-                <!-- Card 2: Manual Addition -->
+                <!-- Manual Addition -->
                 <div class="card form-container">
-                    <h3 style="margin-top:0; color: #B87333;">إضافة منتج يدوياً</h3>
+                    <h3 style="margin-top:0;color:#B87333;">إضافة منتج يدوياً</h3>
                     <form id="add-product-form">
                         <div class="form-group">
-                            <label>اسم المنتج (Product Name)</label>
+                            <label>اسم المنتج</label>
                             <input type="text" id="manual-prod-name" class="form-control" required>
                         </div>
                         <div class="form-group">
-                            <label>السعر الأساسي بالدولار (Base Price USD)</label>
+                            <label>السعر الأساسي بالدولار (USD)</label>
                             <input type="number" step="0.01" id="manual-prod-price" class="form-control" required>
                         </div>
                         <div class="form-group">
-                            <label>القسم (Category)</label>
+                            <label>القسم</label>
                             <select id="manual-prod-cat" class="form-control" required>
                                 <option value="منتجات الألبان">منتجات الألبان</option>
                                 <option value="المعلبات">المعلبات</option>
@@ -108,46 +210,37 @@
                             <label>صورة المنتج (Image URL)</label>
                             <input type="text" id="manual-prod-img" class="form-control" placeholder="https://...">
                         </div>
-                        <button type="submit" class="btn primary-btn" style="width: 100%;">إضافة المنتج</button>
+                        <button type="submit" class="btn primary-btn" style="width:100%;">إضافة المنتج</button>
                     </form>
                 </div>
             </div>
-            
-            <div class="card" style="margin-top: 20px;">
+
+            <div class="card" style="margin-top:20px;">
                 <table class="data-table">
                     <thead>
-                        <tr>
-                            <th>اسم المنتج</th>
-                            <th>القسم</th>
-                            <th>السعر الأساسي (USD)</th>
-                            <th>الإجراءات</th>
-                        </tr>
+                        <tr><th>اسم المنتج</th><th>القسم</th><th>السعر (USD)</th><th>الإجراءات</th></tr>
                     </thead>
-                    <tbody id="products-tbody">
-                    </tbody>
+                    <tbody id="products-tbody"></tbody>
                 </table>
             </div>
         </section>
 
-        <!-- Section 4: Finances -->
+        <!-- Section 4: Finances (Live) -->
         <section id="finances" class="content-section">
             <h1 class="section-title">المراقبة المالية</h1>
             <div class="stats-grid">
                 <div class="stat-card">
                     <h3>إجمالي المبيعات</h3>
-                    <p class="stat-value">2,650,000 د.ع</p>
+                    <p class="stat-value" id="stat-revenue">0 د.ع</p>
                 </div>
                 <div class="stat-card">
-                    <h3>عمولة التطبيق (5%)</h3>
-                    <p class="stat-value text-danger">- 132,500 د.ع</p>
+                    <h3>عمولة المنصة (2%)</h3>
+                    <p class="stat-value text-danger" id="stat-commission">0 د.ع</p>
                 </div>
                 <div class="stat-card">
-                    <h3>الصافي</h3>
-                    <p class="stat-value text-success">2,517,500 د.ع</p>
+                    <h3>الصافي المستحق</h3>
+                    <p class="stat-value text-success" id="stat-net">0 د.ع</p>
                 </div>
-            </div>
-            <div class="card" style="margin-top: 20px; height: 300px; display: flex; align-items: center; justify-content: center; background: #fafafa;">
-                <p style="color: #888;">[Chart Placeholder: Revenue over Time]</p>
             </div>
         </section>
 
@@ -156,24 +249,30 @@
             <h1 class="section-title">الإعدادات</h1>
             <div class="card form-container">
                 <div class="form-group">
-                    <label>Store Name (اسم المتجر)</label>
-                    <input type="text" class="form-control" value="شركة الأغذية الوطنية">
+                    <label>اسم الشركة</label>
+                    <input type="text" class="form-control" id="settings-business-name">
                 </div>
                 <div class="form-group">
-                    <label>Phone Number (رقم الهاتف)</label>
-                    <input type="text" class="form-control" value="+964 780 123 4567">
+                    <label>رقم الهاتف</label>
+                    <input type="text" class="form-control" id="settings-phone" placeholder="+964 780 000 0000">
                 </div>
                 <div class="form-group">
-                    <label>Address (العنوان)</label>
-                    <input type="text" class="form-control" value="بغداد، الكرادة">
+                    <label>رابط شعار الشركة (Logo URL)</label>
+                    <input type="url" class="form-control" id="settings-logo-url" placeholder="https://...">
                 </div>
-                <button class="btn primary-btn">Save Changes</button>
+                <div class="form-group">
+                    <label>رابط صورة الغلاف (Banner URL)</label>
+                    <input type="url" class="form-control" id="settings-banner-url" placeholder="https://...">
+                    <small style="color:#888;display:block;margin-top:4px;">تظهر هذه الصورة على بطاقة المتجر في تطبيق كاروم</small>
+                </div>
+                <button class="btn primary-btn" id="save-settings-btn">حفظ التغييرات</button>
             </div>
         </section>
     </main>
+    </div>
 </div>
 
-<!-- Print Receipt Hidden Area -->
+<!-- Print Receipt -->
 <div id="printable-receipt" class="receipt-format">
     <div class="receipt-header">KĀRUM Wholesale</div>
     <div id="receiptContent"></div>

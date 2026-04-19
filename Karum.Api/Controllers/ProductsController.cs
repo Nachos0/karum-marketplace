@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Karum.Api.Controllers
@@ -19,7 +20,21 @@ namespace Karum.Api.Controllers
         [HttpGet]
         public async Task<IActionResult> GetProducts()
         {
-            return Ok(await _context.Products.ToListAsync());
+            var products = await _context.Products
+                .Where(p => p.IsActive)
+                .Include(p => p.Merchant)
+                .Select(p => new {
+                    p.Id,
+                    p.Name,
+                    p.Description,
+                    p.Category,
+                    p.BasePriceUSD,
+                    p.ImageUrl,
+                    p.MerchantId,
+                    MerchantName = p.Merchant != null ? p.Merchant.BusinessName : ""
+                })
+                .ToListAsync();
+            return Ok(products);
         }
     }
 }

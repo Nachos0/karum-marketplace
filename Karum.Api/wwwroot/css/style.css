@@ -15,9 +15,11 @@ body {
     color: var(--text-dark);
 }
 
+html, body { height: 100%; }
+
 .dashboard-wrapper {
-    display: flex;
     height: 100vh;
+    overflow: hidden;
 }
 
 /* Sidebar */

@@ -1,0 +1,171 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Karum.Api.Data;
+using Karum.Api.Models;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Karum.Api.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class MerchantsController : ControllerBase
+    {
+        private readonly KarumDbContext _context;
+        private const decimal CommissionRate = 0.02m;
+
+        public MerchantsController(KarumDbContext context) { _context = context; }
+
+        // GET /api/merchants — only real registered merchants (no seed/mock filtering needed since they're all real)
+        [HttpGet]
+        public async Task<IActionResult> GetMerchants()
+        {
+            var merchants = await _context.Merchants
+                .Where(m => m.IsActive)
+                .Select(m => new {
+                    m.Id, m.BusinessName, m.Email,
+                    m.MinimumOrderValueIQD, m.PhotoUrl,
+                    m.LogoUrl, m.BannerUrl
+                })
+                .ToListAsync();
+            return Ok(merchants);
+        }
+
+        // GET /api/merchants/{id}/products — merchant-scoped products only
+        [HttpGet("{merchantId}/products")]
+        public async Task<IActionResult> GetMerchantProducts(Guid merchantId)
+        {
+            var products = await _context.Products
+                .Where(p => p.MerchantId == merchantId && p.IsActive)
+                .Select(p => new {
+                    p.Id, p.Name, p.Description,
+                    p.Category, p.BasePriceUSD,
+                    p.ImageUrl, p.MerchantId
+                })
+                .ToListAsync();
+            return Ok(products);
+        }
+
+        // GET /api/merchants/{id}/stats
+        [HttpGet("{merchantId}/stats")]
+        public async Task<IActionResult> GetStats(Guid merchantId)
+        {
+            var orders = await _context.Orders
+                .Where(o => o.MerchantId == merchantId)
+                .Include(o => o.OrderItems)
+                .ToListAsync();
+
+            var activeOrders = orders.Count(o => o.Status == OrderStatus.Pending);
+            var totalRevenueIQD = orders
+                .Where(o => o.Status == OrderStatus.Processing || o.Status == OrderStatus.Completed)
+                .Sum(o => o.FinalTotalIQD);
+            var commission = totalRevenueIQD * CommissionRate;
+            var netRevenue = totalRevenueIQD - commission;
+            var productCount = await _context.Products.CountAsync(p => p.MerchantId == merchantId && p.IsActive);
+
+            return Ok(new { activeOrders, totalRevenueIQD, commission, netRevenue, productCount });
+        }
+
+        // GET /api/merchants/{id}/orders/past — completed/processing orders for web dashboard
+        [HttpGet("{merchantId}/orders/past")]
+        public async Task<IActionResult> GetPastOrders(Guid merchantId)
+        {
+            var orders = await _context.Orders
+                .Where(o => o.MerchantId == merchantId &&
+                       (o.Status == OrderStatus.Processing || o.Status == OrderStatus.Completed))
+                .Include(o => o.OrderItems)
+                .Include(o => o.Retailer)
+                .OrderByDescending(o => o.OrderDate)
+                .Select(o => new {
+                    o.Id, o.OrderDate, o.FinalTotalIQD,
+                    Status = o.Status.ToString(),
+                    RetailerName = o.Retailer != null ? o.Retailer.StoreName : "زبون",
+                    ItemCount = o.OrderItems.Count
+                })
+                .ToListAsync();
+            return Ok(orders);
+        }
+
+        // POST /api/merchants/register
+        [HttpPost("register")]
+        public async Task<IActionResult> RegisterMerchant([FromBody] MerchantRegisterDto request)
+        {
+            if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
+                return BadRequest("Email and Password are required.");
+            if (await _context.Users.AnyAsync(u => u.Email == request.Email))
+                return BadRequest("Email is already registered.");
+
+            var merchant = new Merchant
+            {
+                Email = request.Email,
+                PasswordHash = request.Password,
+                FullName = request.OwnerName ?? "",
+                BusinessName = request.BusinessName ?? request.OwnerName ?? "New Business",
+                MinimumOrderValueIQD = request.MinimumOrderIQD > 0 ? request.MinimumOrderIQD : 50000,
+                IsActive = true,
+                Role = UserRole.Merchant
+            };
+            _context.Merchants.Add(merchant);
+            await _context.SaveChangesAsync();
+
+            return Ok(new {
+                token = "dummy-merchant-jwt-for-mvp",
+                merchant = new { merchant.Id, merchant.Email, merchant.BusinessName, merchant.FullName, Role = "Merchant" }
+            });
+        }
+
+        // POST /api/merchants/login
+        [HttpPost("login")]
+        public async Task<IActionResult> LoginMerchant([FromBody] MerchantLoginDto request)
+        {
+            var merchant = await _context.Merchants
+                .FirstOrDefaultAsync(m => m.Email == request.Email && m.PasswordHash == request.Password);
+            if (merchant == null) return Unauthorized("Invalid credentials.");
+
+            return Ok(new {
+                token = "dummy-merchant-jwt-for-mvp",
+                merchant = new { merchant.Id, merchant.Email, merchant.BusinessName, merchant.FullName, Role = "Merchant" }
+            });
+        }
+
+        // PUT /api/merchants/{id}/settings — update logo, banner, etc.
+        [HttpPut("{merchantId}/settings")]
+        public async Task<IActionResult> UpdateSettings(Guid merchantId, [FromBody] MerchantSettingsDto request)
+        {
+            var merchant = await _context.Merchants.FindAsync(merchantId);
+            if (merchant == null) return NotFound();
+
+            if (!string.IsNullOrWhiteSpace(request.BusinessName)) merchant.BusinessName = request.BusinessName;
+            if (!string.IsNullOrWhiteSpace(request.LogoUrl)) merchant.LogoUrl = request.LogoUrl;
+            if (!string.IsNullOrWhiteSpace(request.BannerUrl)) merchant.BannerUrl = request.BannerUrl;
+            if (!string.IsNullOrWhiteSpace(request.PhoneNumber)) merchant.PhoneNumber = request.PhoneNumber;
+
+            await _context.SaveChangesAsync();
+            return Ok(new { merchant.Id, merchant.BusinessName, merchant.LogoUrl, merchant.BannerUrl });
+        }
+    }
+
+    public class MerchantRegisterDto
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string? OwnerName { get; set; }
+        public string? BusinessName { get; set; }
+        public decimal MinimumOrderIQD { get; set; } = 50000;
+    }
+
+    public class MerchantLoginDto
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+
+    public class MerchantSettingsDto
+    {
+        public string? BusinessName { get; set; }
+        public string? LogoUrl { get; set; }
+        public string? BannerUrl { get; set; }
+        public string? PhoneNumber { get; set; }
+    }
+}

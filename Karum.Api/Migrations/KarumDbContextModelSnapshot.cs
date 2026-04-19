@@ -124,80 +124,6 @@ namespace Karum.Api.Migrations
                     b.HasIndex("MerchantId");
 
                     b.ToTable("Products");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000101"),
-                            BasePriceUSD = 16.80m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
-                            Name = "أرز السفير 50 كغم",
-                            StockQuantity = 100
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000102"),
-                            BasePriceUSD = 22.50m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
-                            Name = "زيت التونسا كارتون",
-                            StockQuantity = 100
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000103"),
-                            BasePriceUSD = 8.00m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000001"),
-                            Name = "سكر الأسرة 10 كغم",
-                            StockQuantity = 100
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000201"),
-                            BasePriceUSD = 12.00m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
-                            Name = "مسحوق غسيل بونكس",
-                            StockQuantity = 100
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000202"),
-                            BasePriceUSD = 5.50m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
-                            Name = "قاصر زاهي",
-                            StockQuantity = 100
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000203"),
-                            BasePriceUSD = 19.99m,
-                            Category = "عام",
-                            Description = "",
-                            ImageUrl = "",
-                            IsActive = true,
-                            MerchantId = new Guid("00000000-0000-0000-0000-000000000002"),
-                            Name = "شامبو بانتين درزن",
-                            StockQuantity = 100
-                        });
                 });
 
             modelBuilder.Entity("Karum.Api.Models.SystemSetting", b =>
@@ -260,6 +186,10 @@ namespace Karum.Api.Migrations
                 {
                     b.HasBaseType("Karum.Api.Models.User");
 
+                    b.Property<string>("BannerUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("BusinessName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -267,38 +197,24 @@ namespace Karum.Api.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("LogoUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<decimal>("MinimumOrderValueIQD")
                         .HasColumnType("numeric");
 
-                    b.HasDiscriminator().HasValue(1);
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                    b.HasData(
-                        new
+                    b.ToTable("Users", t =>
                         {
-                            Id = new Guid("00000000-0000-0000-0000-000000000001"),
-                            CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Email = "merchant1@karum.iq",
-                            FullName = "",
-                            PasswordHash = "hash",
-                            PhotoUrl = "",
-                            Role = 1,
-                            BusinessName = "شركة الأغذية الوطنية",
-                            IsActive = true,
-                            MinimumOrderValueIQD = 50000m
-                        },
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000002"),
-                            CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Email = "merchant2@karum.iq",
-                            FullName = "",
-                            PasswordHash = "hash",
-                            PhotoUrl = "",
-                            Role = 1,
-                            BusinessName = "مخازن المنظفات الكبرى",
-                            IsActive = true,
-                            MinimumOrderValueIQD = 50000m
+                            t.Property("PhoneNumber")
+                                .HasColumnName("Merchant_PhoneNumber");
                         });
+
+                    b.HasDiscriminator().HasValue(1);
                 });
 
             modelBuilder.Entity("Karum.Api.Models.Retailer", b =>
@@ -321,22 +237,6 @@ namespace Karum.Api.Migrations
                         .HasColumnType("text");
 
                     b.HasDiscriminator().HasValue(2);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("00000000-0000-0000-0000-000000000003"),
-                            CreatedAt = new DateTime(2025, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Email = "retailer1@karum.iq",
-                            FullName = "",
-                            PasswordHash = "hash",
-                            PhotoUrl = "",
-                            Role = 2,
-                            Address = "",
-                            IsVerified = true,
-                            PhoneNumber = "",
-                            StoreName = "أسواق مصطفى"
-                        });
                 });
 
             modelBuilder.Entity("Karum.Api.Models.SuperAdmin", b =>

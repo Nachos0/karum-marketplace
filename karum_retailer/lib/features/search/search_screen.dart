@@ -5,6 +5,7 @@ import '../../core/widgets/merchant_card.dart';
 import '../products/product_provider.dart';
 import '../products/category_provider.dart';
 import '../search/search_provider.dart';
+import '../merchants/merchant_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -154,34 +155,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             error: (e, s) => const SliverToBoxAdapter(child: SizedBox(height: 536, child: Center(child: Text('خطأ في الاتصال')))),
           ),
 
-          // Section 3: Merchant Cards Vertical List (Filtered by Search Query)
+          // Section 3: Merchant Cards — live from DB, filtered by search query
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Text('تجار وشركات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
           ),
-          Builder(
-            builder: (context) {
-              // Mock real merchants that would normally be fetched from the DB
-              final List<Map<String, dynamic>> allMerchants = [
-                {'name': 'شركة الأغذية الوطنية', 'id': 1, 'rating': 4.8},
-                {'name': 'مخازن المنظفات الكبرى', 'id': 2, 'rating': 4.5},
-                {'name': 'أسواق التجزئة الذهبية', 'id': 3, 'rating': 4.2},
-                {'name': 'شركة الشرق الأوسط للألبان', 'id': 4, 'rating': 4.9},
-                {'name': 'موزع حلويات وسكاكر الجملة', 'id': 5, 'rating': 4.0},
-              ];
-              
-              var displayedMerchants = allMerchants;
-              if (currentQuery.isNotEmpty) {
-                 displayedMerchants = allMerchants.where((m) => m['name'].toString().toLowerCase().contains(currentQuery)).toList();
-              }
-              
+          ref.watch(merchantsProvider).when(
+            data: (allMerchants) {
+              final displayedMerchants = currentQuery.isEmpty
+                  ? allMerchants
+                  : allMerchants
+                      .where((m) => m.businessName.toLowerCase().contains(currentQuery))
+                      .toList();
+
               if (displayedMerchants.isEmpty) {
                 return const SliverToBoxAdapter(
                   child: Padding(
-                     padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                     child: Text('لا توجد شركات مسجلة تطابق هذا البحث', style: TextStyle(color: Colors.grey)),
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                    child: Text('لا توجد شركات تطابق هذا البحث',
+                        style: TextStyle(color: Colors.grey)),
                   ),
                 );
               }
@@ -191,16 +185,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   (context, index) {
                     final m = displayedMerchants[index];
                     return MerchantCard(
-                      name: m['name'],
-                      imageUrl: 'https://via.placeholder.com/600x300',
-                      rating: m['rating'],
-                      id: m['id'],
+                      merchantId: m.id,
+                      name: m.businessName,
+                      bannerUrl: m.bannerUrl,
+                      logoUrl: m.logoUrl,
+                      rating: 4.5,
                     );
                   },
                   childCount: displayedMerchants.length,
                 ),
               );
-            }
+            },
+            loading: () => const SliverToBoxAdapter(
+              child: SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))),
+            error: (e, s) => const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('تعذر تحميل التجار', style: TextStyle(color: Colors.grey)))),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
