@@ -41,7 +41,7 @@ namespace Karum.Api.Controllers
                 .Select(p => new {
                     p.Id, p.Name, p.Description,
                     p.Category, p.BasePriceUSD,
-                    p.ImageUrl, p.MerchantId
+                    p.ImageUrl, p.MerchantId, p.StockQuantity
                 })
                 .ToListAsync();
             return Ok(products);

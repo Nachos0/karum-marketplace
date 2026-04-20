@@ -31,6 +31,7 @@ namespace Karum.Api.Controllers
                     p.BasePriceUSD,
                     p.ImageUrl,
                     p.MerchantId,
+                    p.StockQuantity,
                     MerchantName = p.Merchant != null ? p.Merchant.BusinessName : ""
                 })
                 .ToListAsync();

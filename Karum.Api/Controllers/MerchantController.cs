@@ -92,8 +92,17 @@ namespace Karum.Api.Controllers
             if (order == null) return NotFound("Order not found.");
 
             order.Status = OrderStatus.Processing;
-            await _context.SaveChangesAsync();
 
+            // ── #3: Decrement stock for each fulfilled item ────────────────────
+            foreach (var item in order.OrderItems)
+            {
+                if (item.Product != null && item.FulfilledQuantity > 0)
+                {
+                    item.Product.StockQuantity = Math.Max(0, item.Product.StockQuantity - item.FulfilledQuantity);
+                }
+            }
+
+            await _context.SaveChangesAsync();
             return Ok(order);
         }
 

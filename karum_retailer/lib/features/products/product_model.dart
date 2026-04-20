@@ -7,6 +7,7 @@ class Product {
   final double basePriceUSD;
   final String category;
   final String imageUrl;
+  final int stockQuantity;
 
   Product({
     required this.id,
@@ -17,6 +18,7 @@ class Product {
     required this.basePriceUSD,
     required this.category,
     required this.imageUrl,
+    this.stockQuantity = 999,
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
@@ -29,6 +31,7 @@ class Product {
       basePriceUSD: (json['basePriceUSD'] as num?)?.toDouble() ?? 0.0,
       category: json['category'] ?? 'عام',
       imageUrl: json['imageUrl'] ?? '',
+      stockQuantity: (json['stockQuantity'] as num?)?.toInt() ?? 999,
     );
   }
 }

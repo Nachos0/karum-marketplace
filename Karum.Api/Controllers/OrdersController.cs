@@ -15,15 +15,12 @@ namespace Karum.Api.Controllers
     {
         private readonly KarumDbContext _context;
 
-        public OrdersController(KarumDbContext context)
-        {
-            _context = context;
-        }
+        public OrdersController(KarumDbContext context) { _context = context; }
 
         public class OrderSubmitDto
         {
             public string MerchantId { get; set; } = string.Empty;
-            public string RetailerId { get; set; } = string.Empty; // Sent from Flutter session
+            public string RetailerId { get; set; } = string.Empty;
             public string RetailerName { get; set; } = string.Empty;
             public List<OrderItemSubmitDto> Items { get; set; } = new List<OrderItemSubmitDto>();
         }
@@ -43,6 +40,13 @@ namespace Karum.Api.Controllers
             var mId = Guid.TryParse(request.MerchantId, out var pmId) ? pmId : await _context.Merchants.Select(m => m.Id).FirstOrDefaultAsync();
             var rId = Guid.TryParse(request.RetailerId, out var prId) ? prId : await _context.Retailers.Select(r => r.Id).FirstOrDefaultAsync();
 
+            // ── #1: Read live exchange rate from DB ────────────────────────────
+            var setting = await _context.SystemSettings.FirstOrDefaultAsync();
+            var exchangeRate = setting?.CurrentExchangeRate ?? 1320m;
+
+            // ── #2: Load merchant for minimum order validation ─────────────────
+            var merchant = await _context.Merchants.FindAsync(mId);
+
             var order = new Order
             {
                 Id = Guid.NewGuid(),
@@ -50,7 +54,7 @@ namespace Karum.Api.Controllers
                 RetailerId = rId,
                 OrderDate = DateTime.UtcNow,
                 Status = OrderStatus.Pending,
-                ExchangeRateAtCheckout = 1320m
+                ExchangeRateAtCheckout = exchangeRate  // LIVE RATE
             };
 
             decimal totalUsd = 0;
@@ -71,20 +75,32 @@ namespace Karum.Api.Controllers
                 });
             }
 
-            order.FinalTotalIQD = totalUsd * order.ExchangeRateAtCheckout;
+            order.FinalTotalIQD = totalUsd * exchangeRate;
+
+            // ── #2: Enforce minimum order value ───────────────────────────────
+            if (merchant != null && merchant.MinimumOrderValueIQD > 0
+                && order.FinalTotalIQD < merchant.MinimumOrderValueIQD)
+            {
+                return BadRequest(new {
+                    error = "below_minimum",
+                    message = $"الحد الأدنى للطلب هو {merchant.MinimumOrderValueIQD:N0} د.ع. طلبك الحالي: {order.FinalTotalIQD:N0} د.ع",
+                    minimumIQD = merchant.MinimumOrderValueIQD,
+                    currentTotalIQD = order.FinalTotalIQD
+                });
+            }
+
             _context.Orders.Add(order);
             await _context.SaveChangesAsync();
             return Ok(new { orderId = order.Id });
         }
 
-        // GET /api/orders/retailer/{retailerId} — mobile order history
+        // GET /api/orders/retailer/{retailerId}
         [HttpGet("retailer/{retailerId}")]
         public async Task<IActionResult> GetRetailerOrders(Guid retailerId)
         {
             var orders = await _context.Orders
                 .Where(o => o.RetailerId == retailerId)
-                .Include(o => o.OrderItems)
-                    .ThenInclude(oi => oi.Product)
+                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
                 .Include(o => o.Merchant)
                 .OrderByDescending(o => o.OrderDate)
                 .Select(o => new {
