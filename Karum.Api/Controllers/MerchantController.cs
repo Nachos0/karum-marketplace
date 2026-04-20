@@ -153,33 +153,38 @@ namespace Karum.Api.Controllers
         {
             if (request == null) return BadRequest("Invalid Data");
 
-            // Look up a valid merchant since frontend uses fake ID
             var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
-            
-            // CRITICAL FIX: If ID is empty/invalid, fallback to the first active merchant to satisfy the Foreign Key constraint.
             if (mId == Guid.Empty)
             {
                 var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
-                if (firstMerchant != null)
-                {
-                    mId = firstMerchant.Id;
-                }
+                if (firstMerchant != null) mId = firstMerchant.Id;
             }
 
             var product = new Product
             {
-                Id = Guid.NewGuid(), // CRITICAL: Reset ID to safely generate
+                Id = Guid.NewGuid(),
                 Name = request.Name,
                 BasePriceUSD = request.BasePriceUSD,
                 Category = request.Category,
                 ImageUrl = request.ImageUrl,
                 MerchantId = mId
             };
-            
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
-
             return Ok(product);
+        }
+
+        public class StockUpdateDto { public int Quantity { get; set; } }
+
+        [HttpPut("/api/merchant/{merchantId}/products/{productId}/stock")]
+        public async Task<IActionResult> UpdateStock(string merchantId, string productId, [FromBody] StockUpdateDto request)
+        {
+            var pId = Guid.TryParse(productId, out var pp) ? pp : Guid.Empty;
+            var product = await _context.Products.FindAsync(pId);
+            if (product == null) return NotFound();
+            product.StockQuantity = Math.Max(0, request.Quantity);
+            await _context.SaveChangesAsync();
+            return Ok(new { product.Id, product.StockQuantity });
         }
 
         [HttpPost("/api/merchant/{merchantId}/products/upload")]

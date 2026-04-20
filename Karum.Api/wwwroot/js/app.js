@@ -26,8 +26,8 @@ function initDashboard() {
     loadProducts();
     loadStats();
     loadPastOrders();
+    loadExchangeRate();
     document.getElementById('settings-business-name').value = MERCHANT_NAME;
-    // Auto-refresh orders every 30 seconds for live notifications
     if (refreshInterval) clearInterval(refreshInterval);
     refreshInterval = setInterval(() => { loadOrders(); loadStats(); }, 30000);
 }
@@ -217,18 +217,75 @@ async function loadProducts() {
         const res = await fetch(`${API_BASE}/${MERCHANT_ID}/products`);
         const products = await res.json();
         const tbody = document.getElementById('products-tbody');
-        if(!tbody) return;
+        if (!tbody) return;
         tbody.innerHTML = '';
+        if (products.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#aaa;padding:24px;">لا توجد منتجات بعد — أضف منتجات من النموذج أدناه</td></tr>';
+            return;
+        }
         products.forEach(p => {
             const tr = document.createElement('tr');
             const price = parseFloat(p.basePriceUSD).toFixed(2);
-            tr.innerHTML = `<td>${p.name}</td><td>${p.category || 'عام'}</td><td>$${price}</td><td><button class="btn-small"><i class="fa-solid fa-pen"></i></button> <button class="btn-small danger"><i class="fa-solid fa-trash"></i></button></td>`;
+            const stock = p.stockQuantity ?? 0;
+            const stockColor = stock === 0 ? '#c62828' : stock <= 10 ? '#e65100' : '#2e7d32';
+            tr.innerHTML = `
+                <td><strong>${p.name}</strong></td>
+                <td><span style="background:#f5f5f5;padding:3px 10px;border-radius:20px;font-size:12px;">${p.category || 'عام'}</span></td>
+                <td><strong>$${price}</strong></td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <input type="number" min="0" value="${stock}"
+                            id="stock-${p.id}"
+                            style="width:70px;padding:5px 8px;border:1.5px solid ${stockColor};border-radius:8px;
+                                   font-weight:700;color:${stockColor};text-align:center;font-family:inherit;">
+                        <button onclick="saveStock('${p.id}')"
+                            style="padding:5px 12px;background:#B87333;color:#fff;border:none;border-radius:8px;
+                                   font-weight:700;cursor:pointer;font-size:13px;">حفظ</button>
+                    </div>
+                </td>
+                <td>
+                    <button class="btn-small danger" onclick="deleteProduct('${p.id}')" title="حذف المنتج">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </td>`;
             tbody.appendChild(tr);
         });
     } catch(e) {
         console.error('Failed to load products', e);
     }
 }
+
+async function saveStock(productId) {
+    const input = document.getElementById(`stock-${productId}`);
+    if (!input) return;
+    const qty = parseInt(input.value);
+    if (isNaN(qty) || qty < 0) { alert('أدخل كمية صحيحة'); return; }
+    try {
+        const res = await fetch(`/api/merchant/${MERCHANT_ID}/products/${productId}/stock`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ quantity: qty })
+        });
+        if (res.ok) {
+            const color = qty === 0 ? '#c62828' : qty <= 10 ? '#e65100' : '#2e7d32';
+            input.style.borderColor = color;
+            input.style.color = color;
+            loadStats();
+        } else {
+            alert('فشل تحديث المخزون');
+        }
+    } catch(e) { alert('تعذر الاتصال'); }
+}
+
+async function deleteProduct(productId) {
+    if (!confirm('هل تريد حذف هذا المنتج؟')) return;
+    try {
+        const res = await fetch(`/api/merchant/${MERCHANT_ID}/products/${productId}`, { method: 'DELETE' });
+        if (res.ok) { loadProducts(); loadStats(); }
+        else alert('فشل الحذف');
+    } catch(e) { alert('تعذر الاتصال'); }
+}
+
 
 // ── Load Orders ────────────────────────────────────────────────────────────────
 async function loadOrders() {
@@ -408,4 +465,41 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch(e) { alert('تعذر الاتصال'); }
     });
+
+    document.getElementById('update-rate-btn')?.addEventListener('click', async () => {
+        const newRate = parseFloat(document.getElementById('new-rate-input')?.value);
+        if (!newRate || newRate < 100) { alert('أدخل سعر صرف صحيح'); return; }
+        try {
+            const res = await fetch('/api/settings/exchange-rate', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ rate: newRate })
+            });
+            if (res.ok) {
+                document.getElementById('current-rate-display').textContent =
+                    newRate.toLocaleString('ar-IQ') + ' د.ع';
+                document.getElementById('rate-last-updated').textContent = 'آخر تحديث: الآن';
+                document.getElementById('new-rate-input').value = '';
+                alert('✅ تم تحديث سعر الصرف! سيُطبَّق على الطلبات الجديدة فوراً.');
+            } else {
+                alert('فشل تحديث سعر الصرف');
+            }
+        } catch(e) { alert('تعذر الاتصال'); }
+    });
 });
+
+// ── Load Exchange Rate ─────────────────────────────────────────────────────────
+async function loadExchangeRate() {
+    try {
+        const res = await fetch('/api/settings/exchange-rate');
+        if (!res.ok) return;
+        const data = await res.json();
+        const rateEl = document.getElementById('current-rate-display');
+        const lastEl = document.getElementById('rate-last-updated');
+        if (rateEl) rateEl.textContent = Number(data.rate).toLocaleString('ar-IQ') + ' د.ع';
+        if (lastEl && data.lastUpdated) {
+            const d = new Date(data.lastUpdated);
+            lastEl.textContent = 'تحديث: ' + d.toLocaleDateString('ar-IQ') + ' ' + d.toLocaleTimeString('ar-IQ');
+        }
+    } catch(e) { console.error('Exchange rate load failed', e); }
+}

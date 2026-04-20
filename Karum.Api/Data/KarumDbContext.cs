@@ -17,6 +17,7 @@ namespace Karum.Api.Data
         public DbSet<SystemSetting> SystemSettings { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
+        public DbSet<OtpCode> OtpCodes { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

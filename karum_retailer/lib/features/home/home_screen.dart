@@ -12,20 +12,20 @@ import 'dart:async';
 // ── Main category state (الكل / الشركات / عروض) ───────────────────────────────
 final mainCategoryProvider = StateProvider<int>((ref) => 0);
 
-// ── Category images (high-quality Unsplash) ───────────────────────────────────
-const Map<String, String> _catImages = {
-  'الكل': 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=120&q=80',
-  'منتجات الألبان': 'https://images.unsplash.com/photo-1628088062854-d1870b4553da?w=120&q=80',
-  'المعلبات': 'https://images.unsplash.com/photo-1584568694244-14fbdf83bd30?w=120&q=80',
-  'المشروبات': 'https://images.unsplash.com/photo-1596803244535-925769f389fc?w=120&q=80',
-  'السكاكر والحلويات': 'https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?w=120&q=80',
-  'الاجباس والمكسرات': 'https://images.unsplash.com/photo-1599599810769-bcde5a160d32?w=120&q=80',
-  'الزيوت': 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=120&q=80',
-  'ايسكريم': 'https://images.unsplash.com/photo-1557142046-c704a3adf364?w=120&q=80',
-  'صلصات وتتبيلات': 'https://images.unsplash.com/photo-1472476443507-c7a5948772fc?w=120&q=80',
-  'المنتجات المثلجة': 'https://images.unsplash.com/photo-1603048588665-791ca8aea617?w=120&q=80',
-  'المنضفات': 'https://images.unsplash.com/photo-1584813470613-5b1c1cad3d69?w=120&q=80',
-  'الكوزمتك': 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=120&q=80',
+// ── Category config (emoji + gradient, instant render — no network needed) ─────
+const Map<String, Map<String, dynamic>> _catConfig = {
+  'الكل':               {'emoji': '🛒', 'c1': Color(0xFFB87333), 'c2': Color(0xFF7A4A1E)},
+  'منتجات الألبان':   {'emoji': '🧀', 'c1': Color(0xFF42A5F5), 'c2': Color(0xFF1565C0)},
+  'المعلبات':      {'emoji': '🥫', 'c1': Color(0xFFEF5350), 'c2': Color(0xFFB71C1C)},
+  'المشروبات':     {'emoji': '🧃', 'c1': Color(0xFF26C6DA), 'c2': Color(0xFF00838F)},
+  'السكاكر والحلويات': {'emoji': '🍬', 'c1': Color(0xFFEC407A), 'c2': Color(0xFFAD1457)},
+  'الاجباس والمكسرات': {'emoji': '🥜', 'c1': Color(0xFFFF7043), 'c2': Color(0xFFBF360C)},
+  'الزيوت':          {'emoji': '🫙', 'c1': Color(0xFF66BB6A), 'c2': Color(0xFF2E7D32)},
+  'ايسكريم':        {'emoji': '🍦', 'c1': Color(0xFFAB47BC), 'c2': Color(0xFF6A1B9A)},
+  'صلصات وتتبيلات':  {'emoji': '🌿', 'c1': Color(0xFFD4E157), 'c2': Color(0xFF9E9D24)},
+  'المنتجات المثلجة': {'emoji': '❄️',  'c1': Color(0xFF4DD0E1), 'c2': Color(0xFF006064)},
+  'المنضفات':      {'emoji': '🧼', 'c1': Color(0xFF78909C), 'c2': Color(0xFF37474F)},
+  'الكوزمتك':       {'emoji': '💄', 'c1': Color(0xFFF48FB1), 'c2': Color(0xFFC2185B)},
 };
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -232,11 +232,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   itemCount: subCategories.length,
                   itemBuilder: (context, index) {
                     final title = subCategories[index];
-                    final imgUrl = _catImages[title] ?? _catImages['الكل']!;
+                    final cfg = _catConfig[title] ?? _catConfig['الكل']!;
                     return Padding(
                       padding: const EdgeInsets.only(left: 16),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         onTap: () {
                           Navigator.of(context).push(MaterialPageRoute(
                               builder: (_) => CategoryScreen(
@@ -246,25 +246,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                imgUrl,
-                                width: 60,
-                                height: 60,
-                                fit: BoxFit.cover,
-                                errorBuilder: (c, e, s) => Container(
-                                  width: 60,
-                                  height: 60,
-                                  color: const Color(0xFFF4F6F8),
-                                  child: const Icon(Icons.fastfood,
-                                      color: Colors.grey),
+                            Container(
+                              width: 62,
+                              height: 62,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [cfg['c1'] as Color, cfg['c2'] as Color],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
                                 ),
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (cfg['c1'] as Color).withOpacity(0.3),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 3),
+                                  )
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                cfg['emoji'] as String,
+                                style: const TextStyle(fontSize: 28),
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 5),
                             Text(title,
-                                style: const TextStyle(fontSize: 11)),
+                                style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500)),
                           ],
                         ),
                       ),

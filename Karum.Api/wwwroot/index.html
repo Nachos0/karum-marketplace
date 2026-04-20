@@ -218,7 +218,7 @@
             <div class="card" style="margin-top:20px;">
                 <table class="data-table">
                     <thead>
-                        <tr><th>اسم المنتج</th><th>القسم</th><th>السعر (USD)</th><th>الإجراءات</th></tr>
+                        <tr><th>اسم المنتج</th><th>القسم</th><th>السعر (USD)</th><th>المخزون</th><th>حذف</th></tr>
                     </thead>
                     <tbody id="products-tbody"></tbody>
                 </table>
@@ -247,6 +247,25 @@
         <!-- Section 5: Settings -->
         <section id="settings" class="content-section">
             <h1 class="section-title">الإعدادات</h1>
+
+            <!-- Exchange Rate Card -->
+            <div class="card" style="margin-bottom:24px;background:linear-gradient(135deg,#B87333,#7A4A1E);color:#fff;">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+                    <div>
+                        <div style="font-size:13px;opacity:0.8;د;ع / د.ولار">سعر الصرف الحالي</div>
+                        <div id="current-rate-display" style="font-size:36px;font-weight:900;متحمل...">—</div>
+                        <div style="font-size:12px;opacity:0.7;" id="rate-last-updated"></div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="number" id="new-rate-input" placeholder="سعر جديد" min="100" max="9999"
+                            style="width:130px;padding:10px 14px;border-radius:10px;border:none;font-size:16px;font-weight:700;color:#B87333;">
+                        <button id="update-rate-btn" style="padding:10px 20px;background:#fff;color:#B87333;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;">
+                            تحديث
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="card form-container">
                 <div class="form-group">
                     <label>اسم الشركة</label>
