@@ -33,6 +33,7 @@ namespace Karum.Api.Data
         public DbSet<Dispute> Disputes { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<ExchangeRate> ExchangeRates { get; set; }
+        public DbSet<RetailerProductHistory> RetailerProductHistories { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -201,6 +202,44 @@ namespace Karum.Api.Data
             modelBuilder.Entity<Retailer>()
                 .Property(r => r.OnTimePaymentRate)
                 .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<RetailerCredit>()
+                .Property(r => r.AvailableCreditIQD)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<Favorite>()
+                .HasIndex(f => new { f.RetailerId, f.ProductId })
+                .IsUnique();
+
+            modelBuilder.Entity<ExchangeRate>()
+                .HasOne(e => e.SetByAdmin)
+                .WithMany()
+                .HasForeignKey(e => e.SetByAdminId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<RetailerProductHistory>()
+                .HasIndex(h => new { h.RetailerId, h.ProductId })
+                .IsUnique();
+
+            modelBuilder.Entity<RetailerProductHistory>()
+                .Property(h => h.AverageOrderIntervalDays)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<RetailerProductHistory>()
+                .Property(h => h.AverageQuantity)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<RetailerProductHistory>()
+                .HasOne(h => h.Retailer)
+                .WithMany()
+                .HasForeignKey(h => h.RetailerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<RetailerProductHistory>()
+                .HasOne(h => h.Product)
+                .WithMany()
+                .HasForeignKey(h => h.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

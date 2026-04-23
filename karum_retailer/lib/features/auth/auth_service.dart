@@ -71,29 +71,52 @@ class AuthNotifier extends StateNotifier<UserSession?> {
 
   /// Verifies the OTP entered by the user. On success, creates/logs-in the
   /// retailer and persists the JWT session.
+  /// Returns true if the user is new (needs registration screen).
+  Future<bool> verifyOtpCheckNew(String phoneNumber, String code) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/verify-otp'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'phoneNumber': phoneNumber, 'code': code}),
+    );
+    if (res.statusCode == 200) {
+      final data = jsonDecode(res.body);
+      final isNewUser = data['isNewUser'] == true;
+      if (!isNewUser) {
+        await _saveAndEmitUser(res.body, phoneOverride: phoneNumber);
+      }
+      return isNewUser;
+    }
+    final b = jsonDecode(res.body);
+    throw Exception(b['message'] ?? 'الرمز غير صحيح');
+  }
+
   Future<bool> verifyOtp(
     String phoneNumber,
     String code, {
     String? fullName,
     String? storeName,
+    String? zoneId,
+    String? referralCode,
   }) async {
+    final body = <String, dynamic>{
+      'phoneNumber': phoneNumber,
+      if (code.isNotEmpty) 'code': code,
+      if (fullName != null) 'fullName': fullName,
+      if (storeName != null) 'storeName': storeName,
+      if (zoneId != null) 'neighborhoodZoneId': int.tryParse(zoneId) ?? 0,
+      if (referralCode != null && referralCode.isNotEmpty) 'referralCode': referralCode,
+    };
     final res = await http.post(
       Uri.parse('$baseUrl/verify-otp'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'phoneNumber': phoneNumber,
-        'code': code,
-        if (fullName != null) 'fullName': fullName,
-        if (storeName != null) 'storeName': storeName,
-      }),
+      body: jsonEncode(body),
     );
     if (res.statusCode == 200) {
-      await _saveAndEmitUser(res.body,
-          phoneOverride: phoneNumber);
+      await _saveAndEmitUser(res.body, phoneOverride: phoneNumber);
       return true;
     }
-    final body = jsonDecode(res.body);
-    throw Exception(body['message'] ?? 'الرمز غير صحيح');
+    final b = jsonDecode(res.body);
+    throw Exception(b['message'] ?? 'الرمز غير صحيح');
   }
 
   // ── Legacy email/password (kept as secondary) ─────────────────────────────

@@ -7,8 +7,8 @@ namespace Karum.Api.Models
         public int Id { get; set; }
         
         public decimal USDtoIQD { get; set; }
-        public Guid SetByAdminId { get; set; }
-        
+        public Guid? SetByAdminId { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public SuperAdmin? SetByAdmin { get; set; }

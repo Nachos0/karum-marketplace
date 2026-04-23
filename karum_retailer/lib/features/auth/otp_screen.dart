@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'auth_service.dart';
+import 'registration_screen.dart';
 
 class ArabicToEnglishFormatter extends TextInputFormatter {
   @override
@@ -92,12 +93,18 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
     setState(() { _loading = true; _error = null; });
     try {
-      await ref.read(authProvider.notifier).verifyOtp(
+      final isNewUser = await ref.read(authProvider.notifier).verifyOtpCheckNew(
             widget.phoneNumber,
             code,
           );
       if (!mounted) return;
-      context.go('/home');
+      if (isNewUser) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+          builder: (_) => RegistrationScreen(phoneNumber: widget.phoneNumber),
+        ));
+      } else {
+        context.go('/home');
+      }
     } catch (e) {
       setState(() {
         _error = e.toString().replaceAll('Exception: ', '');

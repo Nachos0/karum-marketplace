@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../core/models/local_cart_item.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/models/local_cart_item.dart';
 import '../../features/cart/cart_provider.dart';
 import '../../features/products/product_model.dart';
 import '../../features/products/product_detail_screen.dart';
-import '../providers/exchange_rate_provider.dart';
 
 class ProductCard extends ConsumerWidget {
   final Product product;
@@ -13,184 +13,150 @@ class ProductCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rateAsync = ref.watch(exchangeRateProvider);
-    final rate = rateAsync.maybeWhen(data: (r) => r, orElse: () => 1320.0);
-
-    final iqdPrice = product.basePriceUSD * rate;
     final isOutOfStock = product.stockQuantity == 0;
-    final isLowStock = product.stockQuantity > 0 && product.stockQuantity <= 10;
+    final isLowStock = product.stockQuantity > 0 && product.stockQuantity <= 20;
+    final isVeryLow = product.stockQuantity > 0 && product.stockQuantity < 5;
 
-    return Container(
-      width: 150,
-      margin: const EdgeInsets.only(left: 16, bottom: 8, top: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    return GestureDetector(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ProductDetailScreen(product: product)),
       ),
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Product Image
-              Expanded(
-                child: Hero(
-                  tag: 'product_image_${product.id}',
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: ColorFiltered(
-                      colorFilter: isOutOfStock
-                          ? const ColorFilter.matrix([
-                              0.2126, 0.7152, 0.0722, 0, 0,
-                              0.2126, 0.7152, 0.0722, 0, 0,
-                              0.2126, 0.7152, 0.0722, 0, 0,
-                              0,      0,      0,      1, 0,
-                            ])
-                          : const ColorFilter.mode(
-                              Colors.transparent, BlendMode.multiply),
-                      child: Image.network(
-                        product.imageUrl.isNotEmpty
-                            ? product.imageUrl
-                            : 'https://via.placeholder.com/300x400/FFFFFF/CCCCCC?text=Product',
-                        fit: BoxFit.contain,
-                        errorBuilder: (c, e, s) =>
-                            const Icon(Icons.fastfood, color: Colors.grey, size: 40),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Text Content
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // IQD Price (live rate)
-                    Text(
-                      '${iqdPrice.toStringAsFixed(0)} د.ع',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        color: isOutOfStock ? Colors.grey : const Color(0xFF1A1A2E),
-                      ),
-                      textDirection: TextDirection.rtl,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      product.name,
-                      style: TextStyle(
-                          fontSize: 12,
-                          height: 1.2,
-                          color: isOutOfStock ? Colors.grey : Colors.black87),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                    ),
-                    const SizedBox(height: 6),
-                    // Stock indicator
-                    if (isOutOfStock)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 160,
+        margin: const EdgeInsets.only(left: 12, bottom: 4, top: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 8, offset: const Offset(0, 2)),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Product image
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              child: ColorFiltered(
+                colorFilter: isOutOfStock
+                    ? const ColorFilter.matrix([
+                        0.2126, 0.7152, 0.0722, 0, 0,
+                        0.2126, 0.7152, 0.0722, 0, 0,
+                        0.2126, 0.7152, 0.0722, 0, 0,
+                        0, 0, 0, 1, 0,
+                      ])
+                    : const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
+                child: product.imageUrl.isNotEmpty
+                    ? Image.network(
+                        product.imageUrl,
+                        height: 110,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          height: 110,
+                          color: Colors.grey[100],
+                          child: const Icon(Icons.image_not_supported, color: Colors.grey, size: 36),
                         ),
-                        child: const Text('نفد المخزون',
-                            style: TextStyle(
-                                color: Colors.red,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold)),
                       )
-                    else if (isLowStock)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text('متبقي ${product.stockQuantity} فقط',
-                            style: const TextStyle(
-                                color: Colors.orange,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold)),
+                    : Container(
+                        height: 110,
+                        color: Colors.grey[100],
+                        child: const Icon(Icons.shopping_bag_outlined, color: Colors.grey, size: 36),
                       ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // Click handler over the whole card
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ProductDetailScreen(product: product),
-                    ),
-                  );
-                },
               ),
             ),
-          ),
 
-          // Add to cart button (hidden when out of stock)
-          if (!isOutOfStock)
-            Positioned(
-              top: 10,
-              left: 10,
-              child: GestureDetector(
-                onTap: () {
-                  ref.read(cartProvider.notifier).addItem(
-                        LocalCartItem(
-                          productId: product.id,
-                          name: product.name,
-                          basePriceUSD: product.basePriceUSD,
-                          merchantId: product.merchantId,
-                          quantity: 1,
-                        ),
-                      );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('تم إضافة ${product.name} إلى السلة'),
-                      duration: const Duration(seconds: 1),
-                      backgroundColor: const Color(0xFFB87333),
+            // Content
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.nameAr,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isOutOfStock ? Colors.grey : Colors.black87,
+                      height: 1.3,
                     ),
-                  );
-                },
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
                   ),
-                  child: const Icon(Icons.add,
-                      color: Color(0xFFB87333), size: 20),
-                ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${product.basePriceIQD.toStringAsFixed(0)} د.ع / ${product.unit}',
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: isOutOfStock ? Colors.grey : const Color(0xFFB87333),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  // Stock status
+                  if (isOutOfStock)
+                    _stockBadge('نفذت الكمية', Colors.red)
+                  else if (isVeryLow)
+                    _stockBadge('آخر ${product.stockQuantity} قطع', Colors.orange)
+                  else if (isLowStock)
+                    _stockBadge('كمية محدودة', Colors.amber)
+                  else
+                    _stockBadge('متوفر', Colors.green),
+
+                  if (!isOutOfStock) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 30,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          ref.read(cartProvider.notifier).addItem(LocalCartItem(
+                            productId: product.id,
+                            name: product.nameAr,
+                            basePriceUSD: product.basePriceIQD,
+                            merchantId: product.merchantId,
+                            merchantName: product.merchantName,
+                            imageUrl: product.imageUrl,
+                            unit: product.unit,
+                            quantity: product.minOrderQuantity,
+                          ));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text('تم إضافة ${product.nameAr}'),
+                            backgroundColor: const Color(0xFFB87333),
+                            duration: const Duration(seconds: 1),
+                          ));
+                        },
+                        icon: const Icon(Icons.add, size: 14),
+                        label: const Text('أضف', style: TextStyle(fontSize: 12)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFB87333),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _stockBadge(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
     );
   }
 }

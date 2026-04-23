@@ -146,7 +146,7 @@ namespace Karum.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("SetByAdminId")
+                    b.Property<Guid?>("SetByAdminId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("USDtoIQD")
@@ -180,7 +180,8 @@ namespace Karum.Api.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("RetailerId");
+                    b.HasIndex("RetailerId", "ProductId")
+                        .IsUnique();
 
                     b.ToTable("Favorites");
                 });
@@ -598,7 +599,7 @@ namespace Karum.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("AvailableCreditIQD")
-                        .HasColumnType("numeric");
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("CreditLimitIQD")
                         .HasColumnType("decimal(18,2)");
@@ -621,6 +622,42 @@ namespace Karum.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("RetailerCredits");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.RetailerProductHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AverageOrderIntervalDays")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("AverageQuantity")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("LastOrderedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TotalOrderCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RetailerId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("RetailerProductHistories");
                 });
 
             modelBuilder.Entity("Karum.Api.Models.SavedList", b =>
@@ -972,8 +1009,7 @@ namespace Karum.Api.Migrations
                     b.HasOne("Karum.Api.Models.SuperAdmin", "SetByAdmin")
                         .WithMany()
                         .HasForeignKey("SetByAdminId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("SetByAdmin");
                 });
@@ -1138,6 +1174,25 @@ namespace Karum.Api.Migrations
                         .HasForeignKey("Karum.Api.Models.RetailerCredit", "RetailerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Retailer");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.RetailerProductHistory", b =>
+                {
+                    b.HasOne("Karum.Api.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Karum.Api.Models.Retailer", "Retailer")
+                        .WithMany()
+                        .HasForeignKey("RetailerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
 
                     b.Navigation("Retailer");
                 });

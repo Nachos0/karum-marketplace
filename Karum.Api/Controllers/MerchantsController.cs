@@ -26,10 +26,46 @@ namespace Karum.Api.Controllers
                 .Select(m => new {
                     m.Id, m.StoreName, m.Email,
                     m.MinimumOrderValueIQD, m.PhotoUrl,
-                    m.LogoUrl, m.BannerUrl
+                    m.LogoUrl, m.BannerUrl,
+                    m.PhoneNumber, m.City,
+                    VerificationStatus = m.VerificationStatus.ToString()
                 })
                 .ToListAsync();
-            return Ok(merchants);
+            return Ok(new { success = true, data = merchants });
+        }
+
+        // GET /api/merchants/{id}
+        [HttpGet("{id:guid}")]
+        public async Task<IActionResult> GetMerchant(Guid id)
+        {
+            var merchant = await _context.Merchants
+                .Where(m => m.Id == id && m.IsActive)
+                .Select(m => new {
+                    m.Id, m.StoreName, m.LogoUrl, m.BannerUrl,
+                    m.PhoneNumber, m.WhatsAppNumber, m.City,
+                    m.MinimumOrderValueIQD,
+                    VerificationStatus = m.VerificationStatus.ToString(),
+                    m.VerifiedAt
+                })
+                .FirstOrDefaultAsync();
+
+            if (merchant == null)
+                return NotFound(new { success = false, message = "التاجر غير موجود" });
+
+            var products = await _context.Products
+                .Include(p => p.PriceTiers)
+                .Where(p => p.MerchantId == id && p.IsActive)
+                .OrderByDescending(p => p.IsFeatured)
+                .ThenByDescending(p => p.CreatedAt)
+                .Take(50)
+                .Select(p => new {
+                    p.Id, p.NameAr, p.NameEn, p.Category, p.SubCategory,
+                    p.BasePriceIQD, p.BasePriceUSD, p.ImageUrl,
+                    Unit = p.Unit.ToString(), p.StockQuantity, p.MinOrderQuantity, p.IsFeatured
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, data = new { merchant, products } });
         }
 
         // GET /api/merchants/{id}/products — merchant-scoped products only

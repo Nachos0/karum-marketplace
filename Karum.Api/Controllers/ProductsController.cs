@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Security.Claims;
 
 namespace Karum.Api.Controllers
 {
@@ -19,11 +20,16 @@ namespace Karum.Api.Controllers
 
         [HttpGet]
         public async Task<IActionResult> GetProducts(
-            [FromQuery] int page = 1, 
-            [FromQuery] int pageSize = 20, 
-            [FromQuery] string? category = null, 
-            [FromQuery] Guid? merchantId = null)
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? category = null,
+            [FromQuery] Guid? merchantId = null,
+            [FromQuery] string? search = null,
+            [FromQuery] decimal? minPrice = null,
+            [FromQuery] decimal? maxPrice = null)
         {
+            var exchangeRate = await GetExchangeRateAsync();
+
             var query = _context.Products
                 .Include(p => p.Merchant)
                 .Include(p => p.PriceTiers)
@@ -35,55 +41,150 @@ namespace Karum.Api.Controllers
             if (merchantId.HasValue && merchantId.Value != Guid.Empty)
                 query = query.Where(p => p.MerchantId == merchantId.Value);
 
+            if (!string.IsNullOrEmpty(search))
+            {
+                var s = $"%{search}%";
+                query = query.Where(p => EF.Functions.ILike(p.NameAr, s) || EF.Functions.ILike(p.NameEn ?? "", s));
+            }
+
+            if (minPrice.HasValue)
+                query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) >= minPrice.Value);
+
+            if (maxPrice.HasValue)
+                query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) <= maxPrice.Value);
+
             var totalCount = await query.CountAsync();
 
             var products = await query
-                .OrderByDescending(p => p.CreatedAt)
+                .OrderByDescending(p => p.IsFeatured)
+                .ThenByDescending(p => p.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
 
-            // Fetch live exchange rate
-            var exchangeRateRecord = await _context.ExchangeRates.OrderByDescending(e => e.CreatedAt).FirstOrDefaultAsync();
-            var exchangeRate = exchangeRateRecord?.USDtoIQD ?? 1310m;
-
-            var result = products.Select(p => 
-            {
-                var basePriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : (p.BasePriceUSD * exchangeRate);
-                
-                string stockStatus = "نفدت الكمية"; // Out of stock
-                if (p.StockQuantity > p.ReorderPoint * 2) stockStatus = "متوفر"; // In Stock
-                else if (p.StockQuantity > 0) stockStatus = "كمية محدودة"; // Limited quantity
-
-                return new 
-                {
-                    p.Id,
-                    p.NameAr,
-                    p.NameEn,
-                    p.Description,
-                    p.Category,
-                    p.SubCategory,
-                    p.BasePriceUSD,
-                    BasePriceIQD = basePriceIQD,
-                    Unit = p.Unit.ToString(),
-                    p.ImageUrl,
-                    p.MerchantId,
-                    MerchantName = p.Merchant != null ? p.Merchant.StoreName : "",
-                    p.StockQuantity,
-                    p.MinOrderQuantity,
-                    StockStatus = stockStatus,
-                    PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).OrderBy(t => t.MinQuantity).ToList()
-                };
-            });
+            var result = products.Select(p => MapProductSummary(p, exchangeRate));
 
             return Ok(new
             {
-                TotalItems = totalCount,
-                Page = page,
-                PageSize = pageSize,
-                TotalPages = (int)System.Math.Ceiling((double)totalCount / pageSize),
-                Items = result
+                success = true,
+                data = result,
+                pagination = new { page, pageSize, total = totalCount }
             });
+        }
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetProduct(Guid id)
+        {
+            var exchangeRate = await GetExchangeRateAsync();
+
+            var product = await _context.Products
+                .Include(p => p.Merchant)
+                .Include(p => p.PriceTiers)
+                .FirstOrDefaultAsync(p => p.Id == id);
+
+            if (product == null)
+                return NotFound(new { success = false, message = "المنتج غير موجود" });
+
+            // Retailer's last order of this product (if authenticated)
+            object? lastOrder = null;
+            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (Guid.TryParse(userIdStr, out var userId))
+            {
+                var lastOrderItem = await _context.OrderItems
+                    .Include(oi => oi.Order)
+                    .Where(oi => oi.ProductId == id && oi.Order != null && oi.Order.RetailerId == userId)
+                    .OrderByDescending(oi => oi.Order!.OrderDate)
+                    .FirstOrDefaultAsync();
+
+                if (lastOrderItem != null)
+                    lastOrder = new
+                    {
+                        orderId = lastOrderItem.OrderId,
+                        date = lastOrderItem.Order!.OrderDate,
+                        quantity = lastOrderItem.Quantity,
+                        unitPriceIQD = lastOrderItem.UnitPriceIQD
+                    };
+            }
+
+            var basePriceIQD = product.BasePriceIQD > 0 ? product.BasePriceIQD : product.BasePriceUSD * exchangeRate;
+            string stockStatus = product.StockQuantity == 0 ? "نفدت الكمية"
+                : product.StockQuantity <= product.ReorderPoint ? "كمية محدودة"
+                : "متوفر";
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    product.Id,
+                    product.NameAr,
+                    product.NameEn,
+                    product.Description,
+                    product.Category,
+                    product.SubCategory,
+                    product.BasePriceUSD,
+                    BasePriceIQD = basePriceIQD,
+                    Unit = product.Unit.ToString(),
+                    product.ImageUrl,
+                    product.StockQuantity,
+                    product.MinOrderQuantity,
+                    product.ReorderPoint,
+                    product.IsActive,
+                    product.IsFeatured,
+                    StockStatus = stockStatus,
+                    PriceTiers = product.PriceTiers
+                        .Select(t => new { t.MinQuantity, t.PriceIQD })
+                        .OrderBy(t => t.MinQuantity),
+                    Merchant = product.Merchant == null ? null : new
+                    {
+                        product.Merchant.Id,
+                        product.Merchant.StoreName,
+                        product.Merchant.LogoUrl,
+                        product.Merchant.PhoneNumber,
+                        product.Merchant.City,
+                        VerificationStatus = product.Merchant.VerificationStatus.ToString()
+                    },
+                    lastOrder
+                }
+            });
+        }
+
+        private async Task<decimal> GetExchangeRateAsync()
+        {
+            var rate = await _context.ExchangeRates
+                .OrderByDescending(e => e.CreatedAt)
+                .Select(e => (decimal?)e.USDtoIQD)
+                .FirstOrDefaultAsync();
+            return rate ?? 1310m;
+        }
+
+        private static object MapProductSummary(Karum.Api.Models.Product p, decimal exchangeRate)
+        {
+            var basePriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate;
+            string stockStatus = p.StockQuantity == 0 ? "نفدت الكمية"
+                : p.StockQuantity <= p.ReorderPoint ? "كمية محدودة"
+                : "متوفر";
+
+            return new
+            {
+                p.Id,
+                p.NameAr,
+                p.NameEn,
+                p.Description,
+                p.Category,
+                p.SubCategory,
+                p.BasePriceUSD,
+                BasePriceIQD = basePriceIQD,
+                Unit = p.Unit.ToString(),
+                p.ImageUrl,
+                p.MerchantId,
+                MerchantName = p.Merchant?.StoreName ?? "",
+                p.StockQuantity,
+                p.MinOrderQuantity,
+                p.IsFeatured,
+                StockStatus = stockStatus,
+                PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).OrderBy(t => t.MinQuantity)
+            };
         }
     }
 }

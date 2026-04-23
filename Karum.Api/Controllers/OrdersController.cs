@@ -2,10 +2,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
 using Karum.Api.Models;
+using Karum.Api.Services;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
@@ -14,113 +17,542 @@ namespace Karum.Api.Controllers
     public class OrdersController : ControllerBase
     {
         private readonly KarumDbContext _context;
+        private readonly INotificationDeliveryService _notificationService;
 
-        public OrdersController(KarumDbContext context) { _context = context; }
-
-        public class OrderSubmitDto
+        public OrdersController(KarumDbContext context, INotificationDeliveryService notificationService)
         {
-            public string MerchantId { get; set; } = string.Empty;
-            public string RetailerId { get; set; } = string.Empty;
-            public string RetailerName { get; set; } = string.Empty;
-            public List<OrderItemSubmitDto> Items { get; set; } = new List<OrderItemSubmitDto>();
+            _context = context;
+            _notificationService = notificationService;
         }
 
-        public class OrderItemSubmitDto
-        {
-            public string ProductId { get; set; } = string.Empty;
-            public string ProductName { get; set; } = string.Empty;
-            public int Quantity { get; set; }
-        }
-
+        // ── POST /api/orders ───────────────────────────────────────────────────
+        // Full order submission with stock check, tier pricing, promos, wallet/credit
         [HttpPost]
+        [Authorize]
         public async Task<IActionResult> SubmitOrder([FromBody] OrderSubmitDto request)
         {
-            if (request == null || !request.Items.Any()) return BadRequest("Empty order.");
+            if (request == null || request.Items == null || !request.Items.Any())
+                return BadRequest(new { success = false, message = "السلة فارغة" });
 
-            var mId = Guid.TryParse(request.MerchantId, out var pmId) ? pmId : await _context.Merchants.Select(m => m.Id).FirstOrDefaultAsync();
-            var rId = Guid.TryParse(request.RetailerId, out var prId) ? prId : await _context.Retailers.Select(r => r.Id).FirstOrDefaultAsync();
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty)
+                return Unauthorized(new { success = false, message = "يرجى تسجيل الدخول" });
 
-            // ── #1: Read live exchange rate from DB ────────────────────────────
-            var setting = await _context.SystemSettings.FirstOrDefaultAsync();
-            var exchangeRate = setting?.CurrentExchangeRate ?? 1320m;
+            var merchant = await _context.Merchants.FindAsync(request.MerchantId);
+            if (merchant == null || !merchant.IsActive)
+                return BadRequest(new { success = false, message = "التاجر غير موجود" });
 
-            // ── #2: Load merchant for minimum order validation ─────────────────
-            var merchant = await _context.Merchants.FindAsync(mId);
+            var exchangeRate = await GetExchangeRateAsync();
+            var productIds = request.Items.Select(i => i.ProductId).ToList();
+            var products = await _context.Products
+                .Include(p => p.PriceTiers)
+                .Where(p => productIds.Contains(p.Id) && p.IsActive)
+                .ToListAsync();
+
+            if (products.Count != productIds.Count)
+                return BadRequest(new { success = false, message = "بعض المنتجات غير متوفرة" });
+
+            // Verify all products belong to the same merchant
+            if (products.Any(p => p.MerchantId != request.MerchantId))
+                return BadRequest(new { success = false, message = "لا يمكن الطلب من أكثر من تاجر في نفس الوقت" });
+
+            // Stock availability check
+            foreach (var item in request.Items)
+            {
+                var product = products.First(p => p.Id == item.ProductId);
+                if (product.StockQuantity < item.Quantity)
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = $"الكمية المطلوبة من {product.NameAr} غير متوفرة. المتوفر: {product.StockQuantity}"
+                    });
+            }
 
             var order = new Order
             {
-                Id = Guid.NewGuid(),
-                MerchantId = mId,
-                RetailerId = rId,
+                MerchantId = request.MerchantId,
+                RetailerId = retailerId,
                 OrderDate = DateTime.UtcNow,
                 Status = OrderStatus.Pending,
-                ExchangeRateAtCheckout = exchangeRate  // LIVE RATE
+                ExchangeRateAtCheckout = exchangeRate,
+                DeliveryZoneId = request.DeliveryZoneId,
+                DeliveryAddress = request.DeliveryAddress ?? "",
+                Notes = request.Notes ?? "",
+                ScheduledDeliveryDate = request.ScheduledDeliveryDate
             };
 
-            decimal totalUsd = 0;
+            decimal totalIQD = 0m;
             foreach (var item in request.Items)
             {
-                var pId = Guid.TryParse(item.ProductId, out var ppId) ? ppId : Guid.Empty;
-                var product = await _context.Products.FindAsync(pId);
-                decimal priceUsd = product?.BasePriceUSD ?? 0m;
-                totalUsd += (priceUsd * item.Quantity);
+                var product = products.First(p => p.Id == item.ProductId);
+                decimal basePriceIQD = product.BasePriceIQD > 0 ? product.BasePriceIQD : product.BasePriceUSD * exchangeRate;
+
+                // Tier pricing
+                var tier = product.PriceTiers
+                    .Where(t => item.Quantity >= t.MinQuantity)
+                    .OrderByDescending(t => t.MinQuantity)
+                    .FirstOrDefault();
+                if (tier != null) basePriceIQD = tier.PriceIQD;
+
+                // Active promotion
+                var now = DateTime.UtcNow;
+                var promo = await _context.Promotions
+                    .FirstOrDefaultAsync(p => p.ProductId == item.ProductId && p.IsActive
+                        && p.StartsAt <= now && p.EndsAt >= now
+                        && (p.MaxRedemptions == null || p.RedeemedCount < p.MaxRedemptions));
+
+                if (promo != null)
+                {
+                    basePriceIQD = promo.DiscountType == DiscountType.Percentage
+                        ? basePriceIQD * (1 - promo.DiscountValue / 100)
+                        : Math.Max(0, basePriceIQD - promo.DiscountValue);
+                    promo.RedeemedCount++;
+                }
+
+                var subtotal = basePriceIQD * item.Quantity;
+                totalIQD += subtotal;
+
                 order.OrderItems.Add(new OrderItem
                 {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    ProductId = pId == Guid.Empty ? _context.Products.Select(p => p.Id).FirstOrDefault() : pId,
+                    ProductId = item.ProductId,
+                    ProductName = product.NameAr,
+                    Unit = product.Unit,
+                    Quantity = item.Quantity,
                     RequestedQuantity = item.Quantity,
-                    FulfilledQuantity = 0,
-                    LockedPriceUSD = priceUsd
+                    FulfilledQuantity = item.Quantity,
+                    UnitPriceIQD = basePriceIQD,
+                    SubtotalIQD = subtotal,
+                    LockedPriceUSD = basePriceIQD / exchangeRate
                 });
             }
 
-            order.FinalTotalIQD = totalUsd * exchangeRate;
+            order.TotalAmountIQD = totalIQD;
 
-            // ── #2: Enforce minimum order value ───────────────────────────────
-            if (merchant != null && merchant.MinimumOrderValueIQD > 0
-                && order.FinalTotalIQD < merchant.MinimumOrderValueIQD)
-            {
-                return BadRequest(new {
-                    error = "below_minimum",
-                    message = $"الحد الأدنى للطلب هو {merchant.MinimumOrderValueIQD:N0} د.ع. طلبك الحالي: {order.FinalTotalIQD:N0} د.ع",
+            // Minimum order check
+            if (totalIQD < merchant.MinimumOrderValueIQD)
+                return BadRequest(new
+                {
+                    success = false,
+                    message = $"الحد الأدنى للطلب {merchant.MinimumOrderValueIQD:N0} د.ع. مجموعك: {totalIQD:N0} د.ع",
                     minimumIQD = merchant.MinimumOrderValueIQD,
-                    currentTotalIQD = order.FinalTotalIQD
+                    currentTotalIQD = totalIQD
                 });
+
+            decimal finalBillIQD = totalIQD;
+
+            // Wallet deduction
+            if (request.UseWalletBalance)
+            {
+                var wallet = await _context.Wallets.FirstOrDefaultAsync(w => w.UserId == retailerId);
+                if (wallet != null && wallet.BalanceIQD > 0)
+                {
+                    var deduction = Math.Min(finalBillIQD, wallet.BalanceIQD);
+                    finalBillIQD -= deduction;
+                    wallet.BalanceIQD -= deduction;
+                    wallet.LastUpdatedAt = DateTime.UtcNow;
+                    _context.WalletTransactions.Add(new WalletTransaction
+                    {
+                        WalletId = wallet.Id,
+                        Type = WalletTransactionType.Debit,
+                        AmountIQD = deduction,
+                        BalanceAfterIQD = wallet.BalanceIQD,
+                        SourceType = WalletSourceType.AdminCredit,
+                        Notes = $"خصم من الطلب"
+                    });
+                }
+            }
+
+            // Payment method
+            if (Enum.TryParse<PaymentMethod>(request.PaymentMethod, true, out var paymentMethod))
+            {
+                order.PaymentMethod = paymentMethod;
+
+                if (paymentMethod == PaymentMethod.Credit)
+                {
+                    var credit = await _context.RetailerCredits.FirstOrDefaultAsync(c => c.RetailerId == retailerId);
+                    if (credit == null)
+                        return BadRequest(new { success = false, message = "حساب الائتمان غير مفعّل" });
+
+                    var available = credit.CreditLimitIQD - credit.UsedCreditIQD;
+                    if (finalBillIQD > available)
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"رصيد الائتمان غير كافٍ. المتاح: {available:N0} د.ع"
+                        });
+
+                    credit.UsedCreditIQD += finalBillIQD;
+                    credit.LastUpdatedAt = DateTime.UtcNow;
+
+                    _context.CreditTransactions.Add(new CreditTransaction
+                    {
+                        RetailerId = retailerId,
+                        OrderId = order.Id,
+                        Type = CreditTransactionType.Debit,
+                        AmountIQD = finalBillIQD,
+                        BalanceAfterIQD = credit.UsedCreditIQD,
+                        Notes = "ائتمان للطلب"
+                    });
+
+                    _context.RepaymentSchedules.Add(new RepaymentSchedule
+                    {
+                        RetailerId = retailerId,
+                        OrderId = order.Id,
+                        AmountIQD = finalBillIQD,
+                        DueDate = DateTime.UtcNow.AddDays(14),
+                        Status = RepaymentStatus.Pending
+                    });
+                }
+            }
+
+            order.FinalTotalIQD = finalBillIQD;
+
+            // Deduct stock
+            foreach (var item in request.Items)
+            {
+                var product = products.First(p => p.Id == item.ProductId);
+                product.StockQuantity = Math.Max(0, product.StockQuantity - item.Quantity);
+            }
+
+            // Update retailer product history
+            foreach (var item in request.Items)
+            {
+                var history = await _context.RetailerProductHistories
+                    .FirstOrDefaultAsync(h => h.RetailerId == retailerId && h.ProductId == item.ProductId);
+
+                if (history == null)
+                {
+                    _context.RetailerProductHistories.Add(new RetailerProductHistory
+                    {
+                        RetailerId = retailerId,
+                        ProductId = item.ProductId,
+                        LastOrderedDate = DateTime.UtcNow,
+                        AverageOrderIntervalDays = 30,
+                        AverageQuantity = item.Quantity,
+                        TotalOrderCount = 1
+                    });
+                }
+                else
+                {
+                    var daysSinceLast = (DateTime.UtcNow - history.LastOrderedDate).TotalDays;
+                    history.AverageOrderIntervalDays = (history.AverageOrderIntervalDays * history.TotalOrderCount + (decimal)daysSinceLast)
+                        / (history.TotalOrderCount + 1);
+                    history.AverageQuantity = (history.AverageQuantity * history.TotalOrderCount + item.Quantity)
+                        / (history.TotalOrderCount + 1);
+                    history.TotalOrderCount++;
+                    history.LastOrderedDate = DateTime.UtcNow;
+                }
             }
 
             _context.Orders.Add(order);
+
+            // Notify merchant
+            _context.Notifications.Add(new Notification
+            {
+                UserId = merchant.Id,
+                Title = "طلب جديد",
+                Body = $"طلب جديد بقيمة {finalBillIQD:N0} د.ع",
+                Type = NotificationType.NewOrder,
+                RelatedEntityId = order.Id.ToString(),
+                RelatedEntityType = "Order"
+            });
+
             await _context.SaveChangesAsync();
-            return Ok(new { orderId = order.Id });
+
+            _ = _notificationService.SendNotificationAsync(merchant.Id, "طلب جديد",
+                $"طلب جديد بقيمة {finalBillIQD:N0} د.ع", NotificationType.NewOrder, order.Id.ToString());
+
+            // Check referral reward (3rd completed order trigger handled post-delivery, but track count here)
+            var completedOrders = await _context.Orders
+                .CountAsync(o => o.RetailerId == retailerId && o.Status == OrderStatus.Delivered);
+
+            return Ok(new
+            {
+                success = true,
+                data = new { orderId = order.Id, totalIQD = order.TotalAmountIQD, finalTotalIQD = order.FinalTotalIQD },
+                message = "تم إرسال طلبك بنجاح"
+            });
         }
 
-        // GET /api/orders/retailer/{retailerId}
-        [HttpGet("retailer/{retailerId}")]
-        public async Task<IActionResult> GetRetailerOrders(Guid retailerId)
+        // ── GET /api/orders/me ─────────────────────────────────────────────────
+        [HttpGet("me")]
+        [Authorize]
+        public async Task<IActionResult> GetMyOrders(
+            [FromQuery] string? status = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20)
         {
-            var orders = await _context.Orders
-                .Where(o => o.RetailerId == retailerId)
-                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty)
+                return Unauthorized();
+
+            var query = _context.Orders
+                .Where(o => o.RetailerId == retailerId);
+
+            if (!string.IsNullOrEmpty(status) && Enum.TryParse<OrderStatus>(status, true, out var parsedStatus))
+                query = query.Where(o => o.Status == parsedStatus);
+
+            var total = await query.CountAsync();
+
+            var orders = await query
                 .Include(o => o.Merchant)
+                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
                 .OrderByDescending(o => o.OrderDate)
-                .Select(o => new {
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(o => new
+                {
                     o.Id,
                     o.OrderDate,
+                    o.TotalAmountIQD,
                     o.FinalTotalIQD,
-                    o.ExchangeRateAtCheckout,
                     Status = o.Status.ToString(),
+                    o.StatusUpdatedAt,
+                    PaymentMethod = o.PaymentMethod.ToString(),
+                    PaymentStatus = o.PaymentStatus.ToString(),
                     MerchantName = o.Merchant != null ? o.Merchant.StoreName : "",
+                    MerchantLogoUrl = o.Merchant != null ? o.Merchant.LogoUrl : "",
                     ItemCount = o.OrderItems.Count,
-                    Items = o.OrderItems.Select(oi => new {
-                        oi.Id,
-                        ProductName = oi.Product != null ? oi.Product.NameAr : "",
-                        oi.RequestedQuantity,
-                        oi.FulfilledQuantity,
-                        oi.LockedPriceUSD
+                    Items = o.OrderItems.Select(oi => new
+                    {
+                        oi.ProductId,
+                        oi.ProductName,
+                        Unit = oi.Unit.ToString(),
+                        oi.Quantity,
+                        oi.UnitPriceIQD,
+                        oi.SubtotalIQD,
+                        ImageUrl = oi.Product != null ? oi.Product.ImageUrl : ""
                     })
                 })
                 .ToListAsync();
-            return Ok(orders);
+
+            return Ok(new
+            {
+                success = true,
+                data = orders,
+                pagination = new { page, pageSize, total }
+            });
         }
+
+        // ── GET /api/orders/{id} ───────────────────────────────────────────────
+        [HttpGet("{id}")]
+        [Authorize]
+        public async Task<IActionResult> GetOrder(Guid id)
+        {
+            var userId = GetCurrentUserId();
+
+            var order = await _context.Orders
+                .Include(o => o.Merchant)
+                .Include(o => o.Retailer)
+                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
+                .FirstOrDefaultAsync(o => o.Id == id);
+
+            if (order == null)
+                return NotFound(new { success = false, message = "الطلب غير موجود" });
+
+            // Only the retailer who placed it or the merchant can view
+            if (order.RetailerId != userId && order.MerchantId != userId)
+                return Forbid();
+
+            // Build status timeline from status transitions
+            var statusTimeline = BuildStatusTimeline(order);
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    order.Id,
+                    order.OrderDate,
+                    order.TotalAmountIQD,
+                    order.FinalTotalIQD,
+                    order.ExchangeRateAtCheckout,
+                    Status = order.Status.ToString(),
+                    order.StatusUpdatedAt,
+                    PaymentMethod = order.PaymentMethod.ToString(),
+                    PaymentStatus = order.PaymentStatus.ToString(),
+                    order.DeliveryAddress,
+                    order.ScheduledDeliveryDate,
+                    order.ActualDeliveryDate,
+                    order.Notes,
+                    order.CancellationReason,
+                    Merchant = order.Merchant == null ? null : new
+                    {
+                        order.Merchant.Id,
+                        order.Merchant.StoreName,
+                        order.Merchant.LogoUrl,
+                        order.Merchant.PhoneNumber
+                    },
+                    Items = order.OrderItems.Select(oi => new
+                    {
+                        oi.Id,
+                        oi.ProductId,
+                        oi.ProductName,
+                        Unit = oi.Unit.ToString(),
+                        oi.Quantity,
+                        oi.FulfilledQuantity,
+                        oi.UnitPriceIQD,
+                        oi.SubtotalIQD,
+                        ImageUrl = oi.Product?.ImageUrl ?? ""
+                    }),
+                    statusTimeline
+                }
+            });
+        }
+
+        // ── POST /api/orders/{id}/dispute ──────────────────────────────────────
+        [HttpPost("{id}/dispute")]
+        [Authorize]
+        public async Task<IActionResult> RaiseDispute(Guid id, [FromBody] DisputeDto request)
+        {
+            var userId = GetCurrentUserId();
+            var order = await _context.Orders.FindAsync(id);
+            if (order == null) return NotFound(new { success = false, message = "الطلب غير موجود" });
+            if (order.RetailerId != userId) return Forbid();
+
+            if (!Enum.TryParse<DisputeType>(request.Type, true, out var disputeType))
+                return BadRequest(new { success = false, message = "نوع الشكوى غير صحيح" });
+
+            var dispute = new Dispute
+            {
+                OrderId = id,
+                RaisedByUserId = userId,
+                Type = disputeType,
+                Description = request.Description,
+                PhotoUrl = request.PhotoUrl,
+                Status = DisputeStatus.Open
+            };
+
+            order.Status = OrderStatus.Disputed;
+            _context.Disputes.Add(dispute);
+            await _context.SaveChangesAsync();
+
+            return Ok(new { success = true, data = new { disputeId = dispute.Id }, message = "تم إرسال الشكوى" });
+        }
+
+        // ── POST /api/orders/quick-reorder ─────────────────────────────────────
+        [HttpPost("quick-reorder")]
+        [Authorize]
+        public async Task<IActionResult> QuickReorder([FromBody] QuickReorderDto request)
+        {
+            var retailerId = GetCurrentUserId();
+
+            var originalOrder = await _context.Orders
+                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
+                .FirstOrDefaultAsync(o => o.Id == request.OriginalOrderId && o.RetailerId == retailerId);
+
+            if (originalOrder == null)
+                return NotFound(new { success = false, message = "الطلب الأصلي غير موجود" });
+
+            var exchangeRate = await GetExchangeRateAsync();
+
+            var cartItems = new List<object>();
+            var outOfStock = new List<string>();
+
+            foreach (var item in originalOrder.OrderItems)
+            {
+                if (item.Product == null || !item.Product.IsActive)
+                {
+                    outOfStock.Add(item.ProductName);
+                    continue;
+                }
+
+                if (item.Product.StockQuantity < item.Quantity)
+                    outOfStock.Add($"{item.ProductName} (متوفر: {item.Product.StockQuantity})");
+
+                var basePriceIQD = item.Product.BasePriceIQD > 0
+                    ? item.Product.BasePriceIQD
+                    : item.Product.BasePriceUSD * exchangeRate;
+
+                cartItems.Add(new
+                {
+                    productId = item.ProductId,
+                    productName = item.ProductName,
+                    quantity = item.Quantity,
+                    unitPriceIQD = basePriceIQD,
+                    subtotalIQD = basePriceIQD * item.Quantity,
+                    imageUrl = item.Product.ImageUrl,
+                    inStock = item.Product.StockQuantity >= item.Quantity
+                });
+            }
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    merchantId = originalOrder.MerchantId,
+                    items = cartItems,
+                    outOfStockItems = outOfStock,
+                    deliveryZoneId = originalOrder.DeliveryZoneId,
+                    deliveryAddress = originalOrder.DeliveryAddress
+                },
+                message = "تم تحميل سلة الطلب السابق"
+            });
+        }
+
+        // ── Helpers ────────────────────────────────────────────────────────────
+        private Guid GetCurrentUserId()
+        {
+            var val = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return Guid.TryParse(val, out var id) ? id : Guid.Empty;
+        }
+
+        private async Task<decimal> GetExchangeRateAsync()
+        {
+            var rate = await _context.ExchangeRates
+                .OrderByDescending(e => e.CreatedAt)
+                .Select(e => (decimal?)e.USDtoIQD)
+                .FirstOrDefaultAsync();
+            return rate ?? 1310m;
+        }
+
+        private static object[] BuildStatusTimeline(Order order)
+        {
+            var timeline = new List<object>();
+            timeline.Add(new { status = "Pending", label = "تم الاستلام", timestamp = order.OrderDate });
+            if (order.Status >= OrderStatus.Accepted)
+                timeline.Add(new { status = "Accepted", label = "تم القبول", timestamp = order.StatusUpdatedAt });
+            if (order.Status >= OrderStatus.Preparing)
+                timeline.Add(new { status = "Preparing", label = "قيد التجهيز", timestamp = order.StatusUpdatedAt });
+            if (order.Status >= OrderStatus.OutForDelivery)
+                timeline.Add(new { status = "OutForDelivery", label = "في الطريق إليك", timestamp = order.StatusUpdatedAt });
+            if (order.Status == OrderStatus.Delivered)
+                timeline.Add(new { status = "Delivered", label = "تم التسليم", timestamp = order.ActualDeliveryDate ?? order.StatusUpdatedAt });
+            if (order.Status == OrderStatus.Cancelled)
+                timeline.Add(new { status = "Cancelled", label = "ملغي", timestamp = order.StatusUpdatedAt });
+            return timeline.ToArray();
+        }
+    }
+
+    // ── DTOs ───────────────────────────────────────────────────────────────────
+    public class OrderSubmitDto
+    {
+        public Guid MerchantId { get; set; }
+        public List<OrderItemDto> Items { get; set; } = new();
+        public string? PaymentMethod { get; set; }
+        public int? DeliveryZoneId { get; set; }
+        public string? DeliveryAddress { get; set; }
+        public string? Notes { get; set; }
+        public DateTime? ScheduledDeliveryDate { get; set; }
+        public bool UseWalletBalance { get; set; }
+    }
+
+    public class OrderItemDto
+    {
+        public Guid ProductId { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    public class DisputeDto
+    {
+        public string Type { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string? PhotoUrl { get; set; }
+    }
+
+    public class QuickReorderDto
+    {
+        public Guid OriginalOrderId { get; set; }
     }
 }
