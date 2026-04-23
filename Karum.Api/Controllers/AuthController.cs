@@ -110,11 +110,20 @@ namespace Karum.Api.Controllers
 
             // Find or create Retailer by phone number
             var retailer = await _context.Retailers
+                .Include(r => r.ReferredByUser)
                 .FirstOrDefaultAsync(r => r.PhoneNumber == phone);
 
             bool isNew = retailer == null;
             if (isNew)
             {
+                Guid? referredById = null;
+                if (!string.IsNullOrWhiteSpace(request.ReferralCode))
+                {
+                    var referrer = await _context.Users.FirstOrDefaultAsync(u => u.ReferralCode == request.ReferralCode.ToUpper());
+                    if (referrer != null)
+                        referredById = referrer.Id;
+                }
+
                 retailer = new Retailer
                 {
                     PhoneNumber = phone,
@@ -122,9 +131,17 @@ namespace Karum.Api.Controllers
                     FullName = request.FullName ?? "",
                     StoreName = request.StoreName ?? "متجر جديد",
                     IsVerified = true,
-                    Role = UserRole.Retailer
+                    Role = UserRole.Retailer,
+                    ReferredByUserId = referredById,
+                    // Generate unique 6-8 char code
+                    ReferralCode = "KAR-" + Guid.NewGuid().ToString().Substring(0, 5).ToUpper()
                 };
+                
                 _context.Retailers.Add(retailer);
+                
+                // Initialize Wallet and Credit
+                _context.Wallets.Add(new Wallet { UserId = retailer.Id });
+                _context.RetailerCredits.Add(new RetailerCredit { RetailerId = retailer.Id, CreditLimitIQD = 0, CreditScore = 50 });
             }
             else if (!string.IsNullOrWhiteSpace(request.FullName))
             {
@@ -265,6 +282,7 @@ namespace Karum.Api.Controllers
         public string Code { get; set; } = string.Empty;
         public string? FullName { get; set; }
         public string? StoreName { get; set; }
+        public string? ReferralCode { get; set; }
     }
 
     public class RegisterRequest

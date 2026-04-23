@@ -23,7 +23,7 @@ namespace Karum.Api.Services
             var product = new Product
             {
                 MerchantId = dto.MerchantId,
-                Name = dto.Name,
+                NameAr = dto.Name,
                 Description = dto.Description,
                 BasePriceUSD = dto.BasePriceUSD,
                 StockQuantity = dto.StockQuantity,
@@ -69,7 +69,7 @@ namespace Karum.Api.Services
             var order = await _context.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
             if (order != null && order.Status == OrderStatus.Pending)
             {
-                order.Status = OrderStatus.Processing;
+                order.Status = OrderStatus.Preparing;
                 await _context.SaveChangesAsync();
             }
         }

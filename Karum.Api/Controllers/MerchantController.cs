@@ -12,10 +12,12 @@ namespace Karum.Api.Controllers
     public class MerchantController : ControllerBase
     {
         private readonly KarumDbContext _context;
+        private readonly Karum.Api.Services.INotificationDeliveryService _notificationService;
 
-        public MerchantController(KarumDbContext context)
+        public MerchantController(KarumDbContext context, Karum.Api.Services.INotificationDeliveryService notificationService)
         {
             _context = context;
+            _notificationService = notificationService;
         }
 
         [HttpGet("{merchantId}/orders")]
@@ -91,7 +93,7 @@ namespace Karum.Api.Controllers
 
             if (order == null) return NotFound("Order not found.");
 
-            order.Status = OrderStatus.Processing;
+            order.Status = OrderStatus.Preparing;
 
             // ── #3: Decrement stock for each fulfilled item ────────────────────
             foreach (var item in order.OrderItems)
@@ -103,6 +105,16 @@ namespace Karum.Api.Controllers
             }
 
             await _context.SaveChangesAsync();
+
+            // Send push notification
+            await _notificationService.SendNotificationAsync(
+                order.RetailerId,
+                "الطلب قيد التجهيز",
+                $"التاجر وافق على طلبك رقم #{order.Id.ToString().Substring(0, 6)} وبدأ بتجهيزه.",
+                NotificationType.StatusUpdate,
+                order.Id.ToString()
+            );
+
             return Ok(order);
         }
 
@@ -118,17 +130,36 @@ namespace Karum.Api.Controllers
             if (order == null) return NotFound("Order not found.");
 
             if (!Enum.TryParse<OrderStatus>(request.Status, true, out var newStatus))
-                return BadRequest($"Invalid status: {request.Status}. Valid values: Pending, Processing, Completed, Cancelled");
+                return BadRequest($"Invalid status: {request.Status}. Valid values: Pending, Processing, Delivered, Cancelled");
 
             order.Status = newStatus;
             await _context.SaveChangesAsync();
+
+            // Generate localized status string
+            string statusStr = newStatus switch
+            {
+                OrderStatus.Delivered => "مكتمل",
+                OrderStatus.Cancelled => "ملغي",
+                OrderStatus.Pending => "معلق",
+                OrderStatus.Preparing => "قيد التجهيز",
+                OrderStatus.OutForDelivery => "في الطريق إليك",
+                _ => "تم تحديث الطلب"
+            };
+
+            await _notificationService.SendNotificationAsync(
+                order.RetailerId,
+                "تم تحديث حالة الطلب",
+                $"حالة طلبك رقم #{order.Id.ToString().Substring(0, 6)} أصبحت: {statusStr}",
+                NotificationType.StatusUpdate,
+                order.Id.ToString()
+            );
 
             return Ok(new { order.Id, Status = order.Status.ToString() });
         }
 
         public class ProductCreateDto
         {
-            public string Name { get; set; } = string.Empty;
+            public string NameAr { get; set; } = string.Empty;
             public decimal BasePriceUSD { get; set; }
             public string Category { get; set; } = "عام";
             public string ImageUrl { get; set; } = string.Empty;
@@ -163,7 +194,7 @@ namespace Karum.Api.Controllers
             var product = new Product
             {
                 Id = Guid.NewGuid(),
-                Name = request.Name,
+                NameAr = request.NameAr,
                 BasePriceUSD = request.BasePriceUSD,
                 Category = request.Category,
                 ImageUrl = request.ImageUrl,
@@ -227,7 +258,7 @@ namespace Karum.Api.Controllers
                         {
                             Id = Guid.NewGuid(),
                             MerchantId = mId,
-                            Name = name,
+                            NameAr = name,
                             BasePriceUSD = price,
                             Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
                             ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? "" : imageUrl

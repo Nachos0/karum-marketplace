@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Karum.Api.Models
 {
@@ -9,6 +10,14 @@ namespace Karum.Api.Models
         Retailer
     }
 
+    public enum VerificationStatus
+    {
+        Unverified,
+        Pending,
+        Verified,
+        Premium
+    }
+
     public abstract class User
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -17,7 +26,17 @@ namespace Karum.Api.Models
         public string PhotoUrl { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
         public UserRole Role { get; set; }
+        
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string ReferralCode { get; set; } = string.Empty;
+        public Guid? ReferredByUserId { get; set; }
+        public User? ReferredByUser { get; set; }
+        
+        public string DeviceFcmToken { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+        
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 
     public class SuperAdmin : User
@@ -27,21 +46,38 @@ namespace Karum.Api.Models
 
     public class Merchant : User
     {
-        public string BusinessName { get; set; } = string.Empty;
+        public string StoreName { get; set; } = string.Empty;
         public decimal MinimumOrderValueIQD { get; set; }
-        public bool IsActive { get; set; } = true;
         public string LogoUrl { get; set; } = string.Empty;
         public string BannerUrl { get; set; } = string.Empty;
-        public string PhoneNumber { get; set; } = string.Empty;
+        public string WhatsAppNumber { get; set; } = string.Empty;
+        
+        public VerificationStatus VerificationStatus { get; set; } = VerificationStatus.Unverified;
+        public DateTime? VerifiedAt { get; set; }
+        public string VerificationDocUrl { get; set; } = string.Empty;
+        
+        public string City { get; set; } = "Basra";
+        public List<int> DeliveryZones { get; set; } = new List<int>();
 
-        public System.Collections.Generic.ICollection<Product> Products { get; set; } = new System.Collections.Generic.List<Product>();
+        public ICollection<Product> Products { get; set; } = new List<Product>();
     }
 
     public class Retailer : User
     {
         public string StoreName { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
-        public string PhoneNumber { get; set; } = string.Empty;
+        public string City { get; set; } = "Basra";
+        
+        public int? NeighborhoodZoneId { get; set; }
+        public DeliveryZone? NeighborhoodZone { get; set; }
+        
+        public int ReputationScore { get; set; } = 60;
+        public int TotalOrdersCompleted { get; set; } = 0;
+        public int DisputeCount { get; set; } = 0;
+        public decimal OnTimePaymentRate { get; set; } = 1.0m;
+        
+        public VerificationStatus VerificationStatus { get; set; } = VerificationStatus.Unverified;
         public bool IsVerified { get; set; } = false;
     }
 }
+

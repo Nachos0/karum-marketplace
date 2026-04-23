@@ -1,0 +1,1326 @@
+> مصطفى:
+KĀRUM MASTER DEVELOPMENT DIRECTIVE
+===================================
+PROJECT: Kārum — Iraqi B2B Wholesale Marketplace
+MISSION: Replace WhatsApp as the ordering tool for every 
+retailer and merchant in Basra, then Iraq.
+
+FIRST INSTRUCTION — MANDATORY BEFORE ANY CODE:
+Read every existing file in the project before touching 
+anything. Understand the current architecture, then decide 
+what to add, modify, or restructure. Never assume — always 
+read first. Resolve all conflicts between existing code and 
+new requirements by choosing the approach that best serves 
+the user experience. Document every decision you make and why.
+
+═══════════════════════════════════════════════════════════
+SECTION 1: PROJECT CONTEXT & TECH STACK
+═══════════════════════════════════════════════════════════
+
+Platform: Iraqi B2B wholesale marketplace connecting 
+wholesale merchants (الموردين) with retail shop owners 
+(البقالين) in Basra, Iraq.
+
+Tech Stack:
+- Backend: C# ASP.NET Core + Entity Framework Core + 
+  PostgreSQL
+- Mobile App: Flutter + Riverpod (Retailer-facing)
+- Web Dashboard: Vanilla HTML/JS/CSS SPA (Merchant-facing)
+- Auth: JWT with roles: Merchant | Retailer | Admin
+- Push: Firebase Cloud Messaging (FCM)
+- Jobs: Hangfire for scheduled tasks
+- File Processing: ClosedXML for Excel uploads
+
+Visual Identity:
+- Primary color: Copper/Bronze #B87333
+- Secondary: Warm white #FDF6EC
+- Accent: Deep charcoal #1C1C1E
+- RTL layout: Arabic throughout
+- Design language: Glassmorphism, soft shadows, 
+  premium feel inspired by Toters app
+- Font: Cairo or Tajawal (Arabic-optimized)
+
+═══════════════════════════════════════════════════════════
+SECTION 2: THE NORTH STAR — REPLACE WHATSAPP
+═══════════════════════════════════════════════════════════
+
+Every single UI decision must be measured against this:
+"Is this faster, clearer, and more trustworthy than 
+sending a WhatsApp message?"
+
+WhatsApp pain points you are solving:
+- No order structure → Kārum: structured orders with 
+  product names, quantities, prices, merchant name
+- No order history → Kārum: infinite searchable history
+- No stock visibility → Kārum: live inventory per product
+- Payment disputes → Kārum: digital paper trail always
+- Manual merchant entry → Kārum: auto-received orders
+- No delivery tracking → Kārum: status timeline
+- No credit tracking → Kārum: BNPL + credit ledger
+- Orders lost in chat → Kārum: nothing is ever lost
+
+If any feature you build does not clearly beat WhatsApp 
+on at least one of these dimensions, reconsider it.
+
+═══════════════════════════════════════════════════════════
+SECTION 3: DATABASE SCHEMA — COMPLETE & FINAL
+═══════════════════════════════════════════════════════════
+
+Read existing migrations first. Then implement all missing 
+entities below using Entity Framework Core migrations.
+Never drop existing data. Always add columns as nullable 
+with defaults when modifying existing tables.
+
+-- CORE EXISTING ENTITIES (verify these exist, add if missing)
+
+Users:
+  Id, Email, PasswordHash, FullName, PhotoUrl, Role,
+  PhoneNumber (UNIQUE, required), 
+  ReferralCode (6-char unique, auto-generated on register),
+  ReferredByUserId (nullable FK to Users),
+  DeviceFcmToken (for push notifications),
+  IsActive, CreatedAt, UpdatedAt
+
+Merchants:
+  Id, UserId (FK), StoreName, LogoUrl, BannerUrl,
+  PhoneNumber, WhatsAppNumber,
+  VerificationStatus (enum: Unverified/Pending/Verified/Premium),
+  VerifiedAt, VerificationDocUrl,
+  City (default: Basra), 
+  DeliveryZones (JSON array of zone IDs),
+  IsActive, CreatedAt
+
+Retailers:
+  Id, UserId (FK), ShopName, PhoneNumber,
+  City, NeighborhoodZoneId (FK to DeliveryZones),
+  ReputationScore (0-100, default 60),
+  TotalOrdersCompleted, DisputeCount,
+  OnTimePaymentRate (decimal),
+  VerificationStatus, CreatedAt
+
+Products:
+  Id, MerchantId (FK),
+
+> مصطفى:
+NameAr (Arabic name — PRIMARY),
+  NameEn (optional),
+  BasePriceIQD, 
+  Unit (enum: Piece/حبة, Carton/كرتون, Kilogram/كيلو, 
+        Dozen/دزينة, Box/صندوق),
+  Category, SubCategory,
+  ImageUrl, 
+  StockQuantity (int, default 0),
+  MinOrderQuantity (default 1),
+  ReorderPoint (int — alert threshold),
+  AverageDailySales (decimal, computed),
+  IsActive, IsFeatured,
+  CreatedAt, UpdatedAt
+
+ProductPriceTiers:
+  Id, ProductId (FK), MinQuantity, PriceIQD
+  (allows volume discounts: 1-11 boxes = 25000, 12+ = 22000)
+
+Orders:
+  Id, MerchantId (FK), RetailerId (FK),
+  OrderDate, TotalAmountIQD,
+  Status (enum: Pending/Accepted/Preparing/
+          OutForDelivery/Delivered/Cancelled/Disputed),
+  StatusUpdatedAt,
+  PaymentMethod (enum: COD/Credit/Wallet),
+  PaymentStatus (enum: Pending/Paid/Overdue),
+  DeliveryZoneId (FK),
+  DeliveryAddress (text — landmark-based),
+  ScheduledDeliveryDate,
+  ActualDeliveryDate,
+  CancellationReason,
+  Notes,
+  CreatedAt
+
+OrderItems:
+  Id, OrderId (FK), ProductId (FK),
+  ProductName (snapshot), 
+  Unit (snapshot),
+  Quantity, UnitPriceIQD, SubtotalIQD
+
+-- NEW ENTITIES TO CREATE
+
+OtpCodes:
+  Id, PhoneNumber, Code (6-digit),
+  ExpiresAt, IsUsed, CreatedAt
+
+DeliveryZones:
+  Id, CityName, NeighborhoodName (Arabic),
+  IsActive
+  Seed: Ashar/العشار, Jazair/الجزائر, 
+        AbuKhasib/أبو الخصيب, Zubair/الزبير, 
+        Maqil/المعقل, Qibla/القبلة, 
+        Hayaniyah/الحيانية, Shatt/الشط
+
+RetailerCredit:
+  Id, RetailerId (FK, UNIQUE),
+  CreditLimitIQD (default 0),
+  UsedCreditIQD (default 0),
+  AvailableCreditIQD (computed: Limit - Used),
+  CreditScore (0-100, default 50),
+  LastUpdatedAt
+
+CreditTransactions:
+  Id, RetailerId (FK), OrderId (FK nullable),
+  Type (enum: Debit/Credit/Repayment),
+  AmountIQD, BalanceAfterIQD,
+  CreatedAt, Notes
+
+RepaymentSchedules:
+  Id, RetailerId (FK), OrderId (FK),
+  DueDate, AmountIQD,
+  Status (enum: Pending/Paid/Overdue),
+  PaidAt
+
+Wallet:
+  Id, UserId (FK, UNIQUE),
+  BalanceIQD (default 0),
+  LastUpdatedAt
+
+WalletTransactions:
+  Id, WalletId (FK), Type,
+  AmountIQD, BalanceAfterIQD,
+  SourceType (enum: Referral/Refund/AdminCredit/Promotion),
+  CreatedAt, Notes
+
+ReferralRewards:
+  Id, ReferrerId (FK to Users),
+  ReferredId (FK to Users),
+  RewardAmountIQD (default 10000),
+  Status (enum: Pending/Credited/Expired),
+  TriggerOrderCount (reward triggers on 3rd order),
+  CreatedAt
+
+Favorites:
+  Id, RetailerId (FK), ProductId (FK), AddedAt
+  UNIQUE constraint: (RetailerId, ProductId)
+
+SavedLists:
+  Id, RetailerId (FK), NameAr, CreatedAt
+
+SavedListItems:
+  Id, SavedListId (FK), ProductId (FK), 
+  DefaultQuantity
+
+Promotions:
+  Id, MerchantId (FK), ProductId (FK),
+  DiscountType (enum: Percentage/FixedIQD),
+  DiscountValue, StartsAt, EndsAt,
+  MaxRedemptions (nullable), RedeemedCount,
+  IsActive, CreatedAt
+
+Disputes:
+  Id, OrderId (FK), RaisedByUserId (FK),
+  Type (enum: WrongProduct/NotDelivered/
+              QualityIssue/PaymentDispute),
+  Description, PhotoUrl,
+  Status (enum: Open/UnderReview/Resolved/Rejected),
+  Resolution, ResolvedAt, ResolvedByAdminId
+
+Notifications:
+  Id, UserId (FK), Title, Body,
+  Type (enum: NewOrder/StatusUpdate/FlashDeal/
+              CreditAlert/RepaymentDue/Referral),
+  IsRead, RelatedEntityId, RelatedEntityType,
+  CreatedAt
+
+ExchangeRates:
+  Id, USDtoIQD (decimal), SetByAdminId (FK),
+  CreatedAt
+  (latest record = current rate)
+
+RetailerProductHistory:
+  (Materialized view or computed)
+  RetailerId, ProductId, LastOrderedDate,
+  AverageOrderIntervalDays, AverageQuantity,
+  TotalOrderCount
+
+═══════════════════════════════════════════════════════════
+SECTION 4: BACKEND API — COMPLETE ENDPOINT SPECIFICATION
+═══════════════════════════════════════════════════════════
+
+Read existing controllers first. Add missing endpoints.
+Never break existing endpoints — extend them.
+
+All responses follow this envelope:
+{
+  "success": bool,
+  "data": object | array | null,
+  "message": string (Arabic),
+  "errors": string[] | null,
+  "pagination": { "page", "pageSize", "total" } | null
+}
+
+All monetary values in responses: IQD as integer
+All dates: ISO 8601 UTC
+
+> مصطفى:
+-- AUTH ENDPOINTS
+
+POST /api/auth/send-otp
+  Body: { phoneNumber: "+9647XXXXXXXXX" }
+  Logic: Generate 6-digit OTP, store in OtpCodes with 
+         5-min expiry, send via SMS gateway
+  Rate limit: 3 requests per phone per 10 minutes
+
+POST /api/auth/verify-otp
+  Body: { phoneNumber, code, fullName?, role? }
+  Logic: Validate OTP → if new user create account 
+         (role defaults to Retailer) → return JWT
+  JWT payload: { userId, role, merchantId?, retailerId? }
+
+POST /api/auth/google-signin
+  Body: { idToken }
+  Logic: Verify Google token → create/find user → 
+         return JWT (always Retailer role)
+
+POST /api/auth/refresh-token
+
+-- RETAILER MOBILE ENDPOINTS
+
+GET /api/home
+  Returns: {
+    featuredMerchants: Merchant[4],
+    flashDeals: Promotion[] (active now),
+    reorderSuggestions: Product[] (top 5 overdue),
+    categories: Category[],
+    newArrivals: Product[],
+    bannerSlides: { imageUrl, linkType, linkId }[]
+  }
+
+GET /api/products?category=&merchantId=&search=
+  &minPrice=&maxPrice=&page=&pageSize=20
+  Returns paginated products with tier pricing included
+  Search must be diacritic-insensitive Arabic search
+  Use PostgreSQL: unaccent extension + ILIKE
+
+GET /api/products/{id}
+  Returns full product detail + all price tiers + 
+  merchant info + stock status + 
+  retailer's last order of this product (if any)
+
+GET /api/merchants
+  Returns active verified merchants with banner/logo
+  
+GET /api/merchants/{id}
+  Returns merchant profile + their active products
+
+GET /api/search?q=&type=all|products|merchants
+  Fuzzy search across products (NameAr) and merchants
+  (StoreName) — return both in unified response
+
+GET /api/retailers/me/reorder-suggestions
+  Logic: Query RetailerProductHistory where 
+  DaysSinceLastOrder > AverageOrderIntervalDays * 0.8
+  Returns top 10 sorted by urgency score
+
+POST /api/orders
+  Body: { 
+    merchantId, 
+    items: [{productId, quantity}],
+    paymentMethod, deliveryZoneId,
+    deliveryAddress, notes,
+    scheduledDeliveryDate,
+    useWalletBalance: bool
+  }
+  Validations:
+  - Minimum order 50,000 IQD per merchant
+  - Stock availability check per item
+  - Credit limit check if paymentMethod = Credit
+  - Apply active promotions automatically
+  - Apply tier pricing automatically
+  - Deduct wallet balance if useWalletBalance = true
+  Logic on success:
+  - Create Order + OrderItems
+  - Reduce StockQuantity per product
+  - If Credit: create CreditTransaction (Debit) + 
+    RepaymentSchedule (due in 14 days)
+  - If Wallet used: create WalletTransaction
+  - Send FCM to merchant: "طلب جديد من [ShopName]"
+  - Create Notification record for merchant
+
+GET /api/orders/me?status=&page=
+  Retailer's order history, newest first
+  Include merchant info and item thumbnails
+
+GET /api/orders/{id}
+  Full order detail with status timeline
+  StatusTimeline: array of { status, timestamp, note }
+
+POST /api/orders/{id}/dispute
+  Body: { type, description, photoUrl }
+  Creates Dispute record
+  Sends notification to admin
+
+POST /api/orders/quick-reorder
+  Body: { originalOrderId }
+  Duplicates all items, validates stock,
+  Returns pre-populated cart state (does NOT auto-submit)
+
+GET /api/retailers/me/credit
+  Returns: {
+    creditLimit, usedCredit, availableCredit,
+    creditScore, scoreBreakdown,
+    upcomingRepayments: [],
+    overdueRepayments: [],
+    recentTransactions: []
+  }
+
+POST /api/retailers/me/credit/repay
+  Body: { repaymentScheduleId, amountIQD, 
+          paymentMethod }
+  Marks repayment, updates credit balance,
+  Recalculates credit score
+
+GET /api/retailers/me/wallet
+  Returns wallet balance + last 20 transactions
+
+GET /api/favorites
+POST /api/favorites (body: { productId })
+DELETE /api/favorites/{productId}
+
+GET /api/saved-lists
+POST /api/saved-lists (body: { nameAr })
+POST /api/saved-lists/{id}/items 
+     (body: { productId, defaultQuantity })
+DELETE /api/saved-lists/{id}/items/{productId}
+POST /api/saved-lists/{id}/add-to-cart
+  Returns cart state grouped by merchant
+
+GET /api/notifications/me?page=
+POST /api/notifications/me/read-all
+PATCH /api/notifications/{id}/read
+
+> مصطفى:
+GET /api/promotions/active
+  Returns all currently live flash deals
+  Include countdown: secondsRemaining
+
+GET /api/retailers/me/referral
+  Returns: {
+    referralCode, referralLink,
+    totalReferrals, pendingRewards,
+    creditedRewards, referralHistory: []
+  }
+
+-- MERCHANT DASHBOARD ENDPOINTS
+
+GET /api/merchants/me/orders?status=&page=
+PATCH /api/merchants/me/orders/{id}/status
+  Body: { status, note }
+  Validates status transitions (can't skip steps)
+  Sends FCM to retailer on every change
+
+GET /api/merchants/me/products?page=
+POST /api/merchants/me/products
+PUT /api/merchants/me/products/{id}
+DELETE /api/merchants/me/products/{id}
+POST /api/merchants/me/products/bulk-upload
+  Accepts .xlsx file via ClosedXML
+  Expected columns: NameAr, Unit, BasePriceIQD, 
+  Category, StockQuantity, MinOrderQuantity
+  Returns: { created, updated, errors[] }
+
+PATCH /api/merchants/me/products/{id}/stock
+  Body: { newQuantity, reason }
+
+GET /api/merchants/me/analytics?period=7d|30d|90d
+  Returns full analytics object (see Section 5)
+
+GET /api/merchants/me/inventory-alerts
+  Returns products with < 7 days stock remaining
+
+GET /api/merchants/me/finances?month=&year=
+  Returns: {
+    totalRevenueIQD, totalOrders,
+    platformCommissionIQD (2%),
+    netProfitIQD,
+    revenueByDay: [],
+    topProducts: [],
+    pendingCreditCollections: IQD amount
+  }
+
+GET /api/merchants/me/customers
+  Returns retailers who ordered from this merchant
+  Include: totalSpent, orderCount, lastOrderDate,
+           reputationScore, creditStatus
+
+POST /api/merchants/me/promotions
+  Body: { productId, discountType, discountValue,
+          startsAt, endsAt, maxRedemptions }
+
+GET /api/merchants/me/promotions
+PATCH /api/merchants/me/promotions/{id}
+DELETE /api/merchants/me/promotions/{id}
+
+PATCH /api/merchants/me/profile
+  Body: { storeName, logoUrl, bannerUrl, 
+          phoneNumber, whatsAppNumber,
+          deliveryZones: [] }
+
+-- ADMIN ENDPOINTS (role: Admin)
+
+GET /api/admin/overview
+  Platform GMV, active orders, new users, 
+  commission earned — all real-time
+
+GET /api/admin/merchants?verificationStatus=
+PATCH /api/admin/merchants/{id}/verify
+  Body: { status, note }
+PATCH /api/admin/merchants/{id}/deactivate
+
+GET /api/admin/retailers
+PATCH /api/admin/retailers/{id}/credit-limit
+  Body: { newLimitIQD, reason }
+
+GET /api/admin/disputes?status=
+PATCH /api/admin/disputes/{id}/resolve
+  Body: { resolution, action: Refund|Replace|Reject,
+          refundAmountIQD? }
+
+GET /api/admin/exchange-rate
+POST /api/admin/exchange-rate
+  Body: { usdToIQD }
+  This rate is used across ALL price calculations
+
+GET /api/admin/referral-rewards/pending
+POST /api/admin/referral-rewards/{id}/credit
+
+═══════════════════════════════════════════════════════════
+SECTION 5: FLUTTER APP — COMPLETE UX SPECIFICATION
+═══════════════════════════════════════════════════════════
+
+Read all existing Flutter files first.
+Understand current widget tree, providers, and navigation.
+Then implement changes below without breaking existing flow.
+
+State management: Riverpod throughout. No setState except 
+for purely local UI state (animation controllers, etc.)
+No mock data anywhere. Every screen fetches from API.
+
+-- NAVIGATION STRUCTURE
+
+Bottom navigation bar (5 tabs):
+1. الرئيسية (Home) — house icon
+2. التصفح (Browse) — grid icon  
+3. السلة (Cart) — cart with merchant-grouped badge
+4. طلباتي (Orders) — receipt icon
+5. حسابي (Profile) — person icon
+
+Copper active indicator. Inactive: grey.
+RTL tab order.
+
+-- AUTH SCREENS
+
+SplashScreen:
+  Copper gradient background
+  Kārum logo animates in (fade + subtle scale)
+  Check JWT validity → route to Home or PhoneAuth
+  Duration: 2 seconds maximum
+
+PhoneAuthScreen:
+  Iraqi flag + +964 prefix, non-removable
+  Phone number field: auto-formats as user types
+  Large copper CTA button: "أرسل رمز التحقق"
+  Subtle Arabic tagline below logo
+
+> مصطفى:
+OtpVerificationScreen:
+  6 individual digit boxes in a row
+  Auto-advance focus on each digit entry
+  Auto-submit when 6th digit entered
+  Countdown timer: 60 seconds, then "إعادة الإرسال"
+  On success → if new user: RegistrationScreen
+  On success → if existing user: HomeScreen
+
+RegistrationScreen (new users only):
+  FullName field
+  ShopName field (for retailers)
+  Neighborhood zone dropdown (Basra zones)
+  No role selection — always registers as Retailer
+  Referral code field (optional, pre-filled if 
+  came from referral link)
+
+-- HOME SCREEN (Most important screen in the app)
+
+This screen must load in under 2 seconds.
+Use skeleton loading — never show blank/spinner for 
+the entire screen. Load sections progressively.
+
+Structure (top to bottom, RTL):
+
+1. HEADER BAR
+   - Right: Kārum logo (small) + greeting 
+     "صباح الخير، [FirstName]"
+   - Center: nothing
+   - Left: notification bell (badge count) + 
+     cart icon (total items badge)
+   - Background: copper gradient, slightly frosted
+
+2. SEARCH BAR
+   Full width, rounded, soft shadow
+   Placeholder: "ابحث عن منتج أو تاجر..."
+   Tap → navigate to SearchScreen (with autofocus)
+   Never search inline on home — always full screen
+
+3. FILTER TABS (horizontal scroll)
+   الكل | الشركات | عروض اليوم | المفضلة
+   Copper underline on active tab
+   Smooth content transition on tab change
+
+4. FLASH DEALS SECTION
+   (only visible if active promotions exist)
+   Section header: "⚡ عروض تنتهي قريباً"
+   Horizontal scroll of DealCards:
+   - Product image
+   - Original price (strikethrough)
+   - Deal price (copper, larger)
+   - Countdown timer (live, updates every second)
+   - "أضف للسلة" button
+   Empty if no active deals → section hidden entirely
+
+5. REORDER SUGGESTIONS SECTION
+   (only visible if retailer has order history)
+   Section header: "🔄 حان وقت إعادة الطلب"
+   Horizontal scroll of ReorderCards:
+   - Product image
+   - Product name
+   - Merchant name (smaller)
+   - Copper pulsing dot if overdue
+   - "أضف للسلة" one-tap button
+   Logic: products where days since last order 
+   exceeds 80% of average reorder interval
+
+6. PROMOTIONAL BANNER SLIDESHOW
+   Full-width, 16:6 ratio cards
+   Auto-advance every 4 seconds
+   Dot indicators (copper active dot)
+   Data from bannerSlides API
+
+7. MERCHANT CARDS SECTION
+   Section header: "التجار" + "عرض الكل" link
+   Horizontal scroll of large MerchantCards:
+   - Full BannerUrl as card background
+   - Bottom glassmorphism strip (blur + dark overlay)
+   - Merchant logo (circle, overlapping blur strip)
+   - Merchant name in white on blur strip
+   - Verification badge if verified
+   - Card size: 280x160px
+
+8. CATEGORIES SECTION
+   Section header: "التصفح حسب الفئة"
+   Horizontal scroll of CategoryChips
+   Each chip: icon + Arabic label, copper border
+   Tap → BrowseScreen filtered to that category
+
+9. PRODUCT MATRIX (per category)
+   For top 3 categories:
+   Category header (Arabic, bold) + "عرض الكل"
+   Horizontal scroll of ProductCards:
+   Width: 160px, Image top, name, price, add button
+   ProductCard design:
+   - Rounded corners (16px)
+   - Soft shadow
+   - Product image (top 60% of card)
+   - NameAr (2 lines max, ellipsis)
+   - Price: "25,000 د.ع / كرتون" 
+   - Heart icon (favorites toggle)
+   - "+" button (copper, circular) 
+     → if product has options: show quantity bottom sheet
+     → if simple: add directly with haptic feedback
+
+-- SEARCH SCREEN
+
+Autofocuses immediately on open.
+Two states:
+
+EMPTY STATE (no query):
+  "البحث الأخير" — last 5 searches (stored locally)
+  "تصفح حسب الفئة" — category chips grid
+
+RESULTS STATE (as user types, debounced 400ms):
+  Two sections: التجار (merchants) | المنتجات (products)
+  Merchant results: logo + name + category
+  Product results: image + name + price + merchant name
+  "بحث عن '[query]'" row at bottom → full results page
+
+-- PRODUCT DETAIL SCREEN
+
+Hero image (top 45% of screen, full width)
+Back button: frosted glass circle
+Favorite button: top right
+
+> مصطفى:
+Below image (scrollable):
+- NameAr (large, bold)
+- Merchant name + logo (tappable → merchant screen)
+- Price display:
+  If no tiers: "25,000 د.ع / كرتون"
+  If tiers exist: show tier table
+  | الكمية | السعر | التوفير |
+  | 1-11 | 25,000 | — |
+  | 12+ | 22,000 | 12% |
+  Active tier highlighted in copper
+- Quantity selector: minus | [number] | plus
+  As quantity changes → price updates live
+  If quantity crosses tier threshold → 
+  celebrate with subtle animation + "وفرت X د.ع"
+- Stock status: 
+  > 20 units: "متوفر"
+  5-20: "كمية محدودة"
+  < 5: "آخر [X] قطع"
+  0: "نفذت الكمية" (button disabled)
+- Description (if exists)
+- "أضف للسلة" button: full width, copper
+  Haptic feedback on add
+  Button transforms to "✓ أضيف للسلة" for 1.5s
+
+-- CART SCREEN
+
+Title: "سلتك" + total item count
+
+CRITICAL: Cart is grouped by merchant.
+Each group is a card:
+
+MerchantCartGroup:
+  Header: merchant logo + name + 
+          "توصيل [DeliveryZone]"
+  Item rows:
+    Product image | name + unit | quantity controls | price
+    Swipe left on item → delete (with confirm)
+  Group subtotal
+  Minimum order indicator:
+    If below 50,000: red bar showing how much more needed
+    "تحتاج X د.ع للوصول للحد الأدنى"
+    If met: green checkmark "يمكنك إتمام الطلب"
+  "إتمام الطلب مع [MerchantName]" button
+    (disabled if below minimum)
+    Only checks out THIS merchant group
+
+Wallet credit section (if balance > 0):
+  "رصيد كارم: X,XXX د.ع"
+  Toggle to apply to next checkout
+
+If cart is empty:
+  Illustration + "سلتك فارغة"
+  "ابدأ التسوق" button → Home
+
+-- CHECKOUT FLOW
+
+After tapping checkout for a merchant group:
+
+Step 1: Review Order
+  List of items with final prices (tiers applied)
+  Merchant name and logo
+  Delivery zone selector (dropdown of Basra zones)
+  Delivery address field (landmark-based, 
+  placeholder: "قرب مسجد... / خلف...")
+  Scheduled delivery date picker
+  Notes field (optional)
+
+Step 2: Payment
+  "الدفع عند الاستلام" (default, always available)
+  "الدفع الآجل" (if credit available — show limit)
+  "رصيد كارم" (if wallet balance — show amount)
+  Credit info card showing terms (14 days)
+
+Step 3: Confirm
+  Order summary card
+  Total with breakdown
+  "تأكيد الطلب" copper button
+  
+On success:
+  Full-screen success animation (confetti or 
+  check animation in copper)
+  "تم إرسال طلبك!" 
+  Estimated delivery date shown
+  "تابع طلبك" → OrderDetailScreen
+  Clear only this merchant's group from cart
+
+-- ORDER TRACKING SCREEN
+
+GET /api/orders/{id} on load.
+
+Order header:
+  Order number + date
+  Merchant name + logo
+  Total amount
+
+Status Timeline (vertical):
+  Each status is a node with icon + label + timestamp
+  Completed steps: filled copper circle + checkmark
+  Current step: pulsing copper circle
+  Future steps: grey empty circle
+  
+  Nodes:
+  ⏳ تم استلام الطلب (Pending)
+  ✅ قبل التاجر الطلب (Accepted)  
+  📦 جاري التحضير (Preparing)
+  🚗 في الطريق إليك (OutForDelivery)
+  ✅ تم التسليم (Delivered)
+
+If Cancelled: red node with reason
+
+Items list (collapsed by default, expandable)
+
+"فتح نزاع" button (only if status = Delivered, 
+within 48 hours)
+
+-- MY ORDERS SCREEN
+
+Tab bar: الجارية (Active) | المكتملة (Completed) 
+         | الملغية (Cancelled)
+
+OrderCard per order:
+  Merchant logo + name
+  Date + order number
+  Status badge (colored by status)
+  Total IQD
+  Item count + first 3 product thumbnails
+  "كرر الطلب" button on completed orders
+    → builds cart silently, 
+    → shows snackbar "أضيف [X] منتجات لسلتك"
+
+-- PROFILE SCREEN
+
+Top card: user photo (circle) + name + phone number
+          Reputation score badge (if > 70: gold, 
+          else copper)
+
+Grid of action cards (2 columns):
+  💳 رصيد كارم → Wallet screen
+  ⏰ الآجل → Credit screen
+  ❤️ المفضلة → Favorites screen
+  📋 قوائمي → Saved Lists screen
+  🎁 ادعُ أصحابك → Referral screen
+  📞 تواصل معنا → opens WhatsApp directly
+  ⚙️ الإعدادات → Settings screen
+
+Past orders summary: "X طلب مكتمل"
+Logout: bottom of screen, subtle red text
+
+-- CREDIT SCREEN
+
+> مصطفى:
+Header card (glassmorphism):
+  Circular progress ring (copper)
+  Center: available credit in large text
+  Below ring: "من أصل X,XXX د.ع"
+  Credit score badge
+
+Upcoming repayments:
+  Timeline list of due payments
+  Overdue: red accent
+  Due within 3 days: amber accent
+  Each row: amount + due date + "سدد الآن" button
+
+Credit history:
+  Transaction list with type icons
+
+-- REFERRAL SCREEN
+
+Your code: displayed large in copper monospace font
+QR code: tappable to enlarge
+
+Share options row:
+  WhatsApp | Copy Link | Copy Code
+
+Stats card:
+  "X شخص سجل بكودك"
+  "X,XXX د.ع ربحتها"
+  "X مكافآت قيد الانتظار"
+
+How it works (3 steps with icons):
+  1. شارك كودك مع صاحبك
+  2. يسجل ويسوي 3 طلبات
+  3. تاخذ 10,000 د.ع، يتاخذ 5,000 د.ع
+
+-- NOTIFICATIONS SCREEN
+
+Grouped by: اليوم | الأمس | هذا الأسبوع
+
+NotificationRow:
+  Icon by type (order=receipt, deal=lightning, 
+               credit=card, referral=gift)
+  Title (Arabic) + body (2 lines)
+  Timestamp (relative: منذ 5 دقائق)
+  Unread: copper left border + slightly elevated bg
+  Tap: navigate to relevant screen
+
+"قراءة الكل" button in header
+
+-- GENERAL FLUTTER RULES
+
+Loading states:
+  Skeleton shimmer loading on ALL list screens
+  Never show CircularProgressIndicator for full screen
+  Use Shimmer package for skeleton effect
+  Skeleton shape mirrors the real content shape
+
+Error states:
+  Network error: illustration + "تحقق من الإنترنت" 
+                 + retry button
+  Empty state: custom illustration + helpful message
+               + action button
+  Every error message in Arabic
+
+Offline behavior:
+  Cart persists in Hive local storage always
+  Home screen shows cached data with 
+  "آخر تحديث: منذ X دقيقة" banner
+  Cached product catalog (last 24 hours)
+  Any action requiring network: show clear message
+
+Haptic feedback:
+  Add to cart: medium impact
+  Checkout success: success notification
+  Error: error notification
+  Toggle (favorite, etc): light impact
+
+Animations:
+  Page transitions: 250ms fade+slide
+  Bottom sheets: spring animation
+  Cart badge count: scale bounce on change
+  Success screens: Lottie animation (copper checkmark)
+
+RTL compliance:
+  All text: right-aligned
+  All icons that imply direction: mirrored
+  Padding/margin: swap left/right for RTL
+  Test every screen in RTL mode
+
+═══════════════════════════════════════════════════════════
+SECTION 6: MERCHANT WEB DASHBOARD — COMPLETE SPECIFICATION
+═══════════════════════════════════════════════════════════
+
+Read all existing HTML/JS/CSS files first.
+Understand current SPA structure and navigation.
+Extend without breaking existing functionality.
+
+Architecture: Single Page Application
+Routing: hash-based (#orders, #products, etc.)
+API calls: fetch() with JWT in Authorization header
+Auto-refresh: orders section polls every 30 seconds
+RTL: direction: rtl on body, Arabic throughout
+
+-- LAYOUT
+
+Sidebar (fixed, right side for RTL):
+  Top: Kārum logo + merchant store name + logo
+  Navigation items (icons + Arabic labels):
+    📦 الطلبات الجارية (with live badge count)
+    📋 الطلبات السابقة
+    🛍️ المنتجات
+    📊 التحليلات
+    💰 المالية
+    🏷️ العروض
+    ⚠️ المخزون
+    ⚙️ الإعدادات
+  Bottom: logout button
+
+Main content area: takes remaining width
+Top bar: page title + merchant name + notification bell
+
+Color scheme: copper primary, white cards, 
+              charcoal text, light grey backgrounds
+
+-- SECTION 1: ACTIVE ORDERS
+
+Split pane layout:
+  Left 40%: scrollable order list
+  Right 60%: selected order detail
+
+Order list item (left pane):
+  Order number + time ago ("منذ 5 دقائق")
+  Retailer shop name + neighborhood
+  Total IQD (large, bold)
+  Item count
+  Status badge
+  New orders: copper left border + subtle pulse animation
+
+When order selected (right pane):
+  Order header: number, date, total
+  
+  Retailer card:
+    Shop name, phone (clickable → calls)
+
+> مصطفى:
+Neighborhood zone
+    Reputation score badge
+    Order history with this retailer
+    "واتساب" button → opens wa.me/[phone]
+  
+  Items table:
+    Product image | Name | Unit | Qty | Unit Price | Total
+  
+  Delivery info:
+    Zone, address, scheduled date, notes
+  
+  Payment info:
+    Method, status, credit terms if applicable
+  
+  Status action panel:
+    Current status displayed
+    Next action button (primary copper):
+      Pending → "قبول الطلب"
+      Accepted → "بدأ التحضير"  
+      Preparing → "أرسل للتوصيل"
+      OutForDelivery → "تأكيد التسليم"
+    "إلغاء الطلب" (secondary, with reason modal)
+    Each status change → API call → 
+    FCM sent to retailer → list refreshes
+  
+  "طباعة الفاتورة" button:
+    Generates clean Arabic invoice PDF
+    Invoice includes: order details, items, 
+    merchant logo, total, payment terms
+    Opens print dialog
+
+New order sound alert:
+  Subtle notification sound when new order arrives
+  Browser notification if tab is backgrounded
+  Unread badge on sidebar nav item
+
+-- SECTION 2: PAST ORDERS
+
+Filter bar:
+  Date range picker | Status filter | 
+  Search by retailer name | Export button
+
+Data table:
+  Columns: # | التاريخ | البقال | المنبطة | الإجمالي 
+           | طريقة الدفع | الحالة | إجراء
+  Row click → opens order detail modal (same as active)
+  Pagination: 20 per page
+
+Export to Excel button:
+  Downloads .xlsx with all filtered orders
+  Formatted professionally with merchant header
+
+-- SECTION 3: PRODUCTS MANAGEMENT
+
+Tab bar: إدارة المنتجات | رفع بالجملة | مستويات التسعير
+
+TAB 1 — PRODUCT LIST:
+
+Filter: category | status (active/inactive) | 
+        stock level (healthy/low/critical)
+
+Product table:
+  Image | الاسم | الفئة | الوحدة | السعر | 
+  المخزون | الحالة | إجراءات
+
+Inline editing for stock quantity:
+  Click stock number → input field → save on blur
+  Color coded: green >20 | amber 5-20 | red <5
+
+Add product form (slide-in panel from left):
+  NameAr (required)
+  Unit dropdown: حبة / كرتون / كيلو / دزينة / صندوق
+  Category dropdown (seeded Arabic categories)
+  BasePriceIQD 
+  StockQuantity
+  MinOrderQuantity
+  ImageUrl + preview
+  IsActive toggle
+  Save → POST /api/merchants/me/products
+
+Edit: same panel pre-populated
+
+TAB 2 — BULK UPLOAD:
+
+Drag and drop zone: copper dashed border
+"اسحب ملف Excel هنا أو اضغط للاختيار"
+Accepts .xlsx only
+
+Template download button:
+  Downloads pre-formatted .xlsx template
+  With example rows and Arabic column headers
+
+Upload result display:
+  ✅ X منتج تم إضافته
+  🔄 X منتج تم تحديثه
+  ❌ X أخطاء (with row-by-row error list)
+
+TAB 3 — TIER PRICING:
+
+Product selector dropdown
+Current tiers table:
+  الحد الأدنى للكمية | السعر (د.ع) | حذف
+Add tier row: quantity input + price input + add button
+Save button: PUT /api/merchants/me/products/{id}/tiers
+
+-- SECTION 4: ANALYTICS DASHBOARD
+
+Period toggle: 7 أيام | 30 يوماً | 90 يوماً
+Auto-refreshes on period change
+
+KPI cards row (4 cards):
+  إجمالي المبيعات | عدد الطلبات | 
+  متوسط قيمة الطلب | معدل العملاء المتكررين
+  Each shows: value | trend vs previous period 
+  (↑ green or ↓ red with percentage)
+
+Revenue chart:
+  Line chart (Chart.js)
+  X: dates, Y: IQD revenue
+  Copper line, frosted area fill
+  Hover tooltip showing exact date + amount
+
+Two-column charts:
+  Left: Top 5 Products (horizontal bar chart)
+  Right: Top 5 Retailers (horizontal bar chart)
+  Both: copper bars, Arabic labels
+
+Peak hours chart:
+  Bar chart: orders by hour (0-23)
+  Highlight peak bar in solid copper
+  "أعلى وقت للطلبات: [X] مساءً" insight below
+
+Insight cards (auto-generated from data):
+  "أكثر منتج مبيعاً هذا الشهر: [Product]"
+  "أفضل يوم: [Day]"
+  "X% من زبائنك يطلبون مرة ثانية"
+
+-- SECTION 5: FINANCES
+
+Month/Year selector (defaults to current)
+
+Summary cards:
+  إجمالي الإيرادات | عمولة كارم (2%) | 
+  صافي الربح | مبالغ آجل معلقة
+
+> مصطفى:
+Revenue breakdown table:
+  Per-order breakdown with commission column
+  
+Credit collections section:
+  Table of retailers with outstanding credit
+  Columns: الاسم | المبلغ | تاريخ الاستحقاق | الحالة
+  Overdue rows: red background
+  "إرسال تذكير واتساب" button per row:
+    Opens wa.me/[phone]?text=أبو [name]، لديك 
+    مبلغ X د.ع مستحق الدفع على كارم
+
+Export PDF report button:
+  Professional Arabic financial report
+  Merchant logo in header
+  Monthly summary + order breakdown
+
+-- SECTION 6: PROMOTIONS
+
+Active promotions cards grid:
+  Product image + name
+  Discount badge
+  Time remaining countdown
+  Redemptions: used/max
+  Edit | Deactivate buttons
+
+Create promotion form:
+  Product selector (searchable dropdown)
+  Discount type: نسبة مئوية | مبلغ ثابت
+  Discount value
+  Start date/time + End date/time
+  Max redemptions (optional)
+  Preview: shows what retailer will see
+
+-- SECTION 7: INVENTORY ALERTS
+
+Alert banner at top if any critical stock:
+  "X منتجات على وشك النفاد"
+
+Inventory table:
+  Product | المخزون الحالي | المبيعات اليومية 
+  | الأيام المتبقية | الحالة | تحديث المخزون
+
+Status column color coding:
+  🟢 كافي (> 14 days)
+  🟡 اطلب قريباً (7-14 days)
+  🔴 حرج (< 7 days)
+  ⚫ نفذ (0)
+
+"إخفاء من التطبيق" toggle per product
+  (sets IsActive = false when stock = 0)
+
+Bulk stock update:
+  Upload CSV: ProductId, NewQuantity
+  Or: inline edit click on quantity cell
+
+-- SECTION 8: SETTINGS
+
+Profile card:
+  Store logo (with upload/URL change)
+  Banner image (with upload/URL change)
+    Live preview: shows how it looks in retailer app
+  Store name
+  Phone + WhatsApp number
+  Delivery zones: multi-select checkboxes
+    (Basra neighborhoods)
+
+Account section:
+  Change phone number (triggers OTP)
+  Notification preferences
+
+Verification section:
+  Current status badge
+  If unverified: upload trade license button
+  If pending: "جاري المراجعة"
+  If verified: green badge "تاجر موثق ✓"
+
+═══════════════════════════════════════════════════════════
+SECTION 7: ADMIN PANEL
+═══════════════════════════════════════════════════════════
+
+Separate route: /admin
+Separate login — AdminRole JWT claim required
+Same visual style as merchant dashboard
+
+Sections:
+1. نظرة عامة — Platform GMV, orders, users, 
+   commission (live updating)
+2. التجار — Merchant list, verification queue,
+   approve/reject with document viewer
+3. البقالين — Retailer list, credit limit 
+   management, reputation override
+4. النزاعات — Open disputes, arbitration UI,
+   resolution triggers refunds automatically
+5. سعر الصرف — Set USD→IQD rate, history log
+6. المكافآت — Pending referral rewards, approve
+7. الإعدادات — Commission rate, min order values,
+   maintenance mode toggle
+
+═══════════════════════════════════════════════════════════
+SECTION 8: PUSH NOTIFICATIONS — COMPLETE MAPPING
+═══════════════════════════════════════════════════════════
+
+Implement FCM for all these triggers:
+
+RETAILER RECEIVES:
+  Order Accepted: "✅ قبل التاجر طلبك"
+  Order OutForDelivery: "🚗 طلبك في الطريق إليك"
+  Order Delivered: "📦 تم تسليم طلبك"
+  Order Cancelled: "❌ تم إلغاء طلبك — [reason]"
+  Flash Deal: "⚡ عرض جديد! [Product] بخصم X%"
+  Reorder Reminder: "🔄 حان وقت إعادة طلب [Product]"
+  Credit Due: "💳 تذكير: لديك X د.ع مستحق الدفع"
+  Credit Overdue: "⚠️ تجاوز موعد السداد — [amount]"
+  Referral Credited: "🎁 ربحت 10,000 د.ع من دعوة صاحبك"
+  Wallet Credited: "💰 أضيف X د.ع لرصيد كارم"
+
+MERCHANT RECEIVES:
+  New Order: "🛍️ طلب جديد من [ShopName] — [amount]"
+  Credit Overdue from retailer: 
+    "⚠️ [ShopName] متأخر في السداد"
+
+All notifications saved to Notifications table.
+FCM payload includes: type, relatedEntityId 
+for deep linking on tap.
+
+═══════════════════════════════════════════════════════════
+SECTION 9: BUSINESS LOGIC — CRITICAL RULES
+═══════════════════════════════════════════════════════════
+
+> مصطفى:
+PRICE RESOLUTION ORDER (apply in sequence):
+1. Check active Promotion for this product → 
+   apply discount if found
+2. Check ProductPriceTiers for quantity → 
+   use tier price if quantity qualifies
+3. Fall back to BasePriceIQD
+4. All prices displayed in IQD
+5. USD prices (if stored) converted using latest 
+   ExchangeRate record
+
+CREDIT SCORE ALGORITHM:
+  base: 50
+  +2 per completed order (cap at +30)
+  +10 if onTimePaymentRate > 90%
+  -10 per dispute raised against this retailer
+  -15 if any repayment overdue
+  -5 per overdue repayment day (max -20)
+  Score range: 0-100
+  Recalculate on: order completion, payment, dispute
+
+REFERRAL REWARD TRIGGER:
+  Trigger: referred user completes their 3rd order
+  (not 1st — prevents abuse)
+  Action: credit 10,000 IQD to referrer's wallet
+          credit 5,000 IQD to referred's wallet
+          create WalletTransactions for both
+          create Notification for both
+          send FCM to both
+
+MINIMUM ORDER:
+  50,000 IQD per merchant group
+  Enforced: backend validation on POST /api/orders
+  Frontend: real-time visual indicator in cart
+
+STOCK MANAGEMENT:
+  On order created: reduce StockQuantity immediately
+  On order cancelled: restore StockQuantity
+  When StockQuantity = 0: set Product.IsActive = false
+  Send FCM to merchant when stock hits ReorderPoint
+
+COMMISSION:
+  Default: 2% of TotalAmountIQD
+  Per-merchant rate possible (set by admin)
+  Commission calculated on order completion
+  Recorded in Finances but NOT deducted automatically
+  (manual settlement process)
+
+═══════════════════════════════════════════════════════════
+SECTION 10: EXECUTION INSTRUCTIONS FOR CLAUDE CODE
+═══════════════════════════════════════════════════════════
+
+MANDATORY FIRST STEPS:
+1. Read every existing file in the project
+2. Map what exists vs what this document specifies
+3. Create a gap analysis: what needs to be added, 
+   modified, or restructured
+4. Present the gap analysis before writing any code
+5. Wait for confirmation, then execute phase by phase
+
+EXECUTION ORDER:
+Phase 1: Database migrations (all new entities)
+Phase 2: Backend API endpoints (all missing ones)
+Phase 3: Flutter screens (following UX spec exactly)
+Phase 4: Web dashboard sections (following spec)
+Phase 5: Push notifications integration
+Phase 6: Business logic (credit, referral, pricing)
+Phase 7: Admin panel
+
+CODING STANDARDS:
+- C#: async/await throughout, no blocking calls
+- Flutter: const constructors everywhere possible
+- Error handling: every API call has try/catch
+- Logging: structured logging on all endpoints
+- Validation: FluentValidation on all request DTOs
+- Arabic strings: never hardcoded in logic, 
+  always in a constants file
+- No TODO comments left in code
+- Every public method has XML documentation
+
+CONFLICT RESOLUTION RULES:
+- If existing code contradicts this spec: 
+  DISCUSS before changing
+- If existing UI is better than spec: 
+  keep existing and note it
+- If database has extra fields not in spec: 
+  keep them, they might be intentional
+- If something in spec is technically problematic:
+  flag it, propose alternative, wait for decision
+
+QUALITY BAR:
+The finished product must pass this test:
+"Would a merchant who has never used a smartphone 
+app be able to place and track an order within 
+5 minutes of being shown the app once?"
+
+If the answer is no — the UX is not good enough.
+Keep simplifying until the answer is yes.
+
+THIS IS THE STANDARD. BUILD TO It.

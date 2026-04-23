@@ -109,11 +109,11 @@ namespace Karum.Api.Controllers
                     o.FinalTotalIQD,
                     o.ExchangeRateAtCheckout,
                     Status = o.Status.ToString(),
-                    MerchantName = o.Merchant != null ? o.Merchant.BusinessName : "",
+                    MerchantName = o.Merchant != null ? o.Merchant.StoreName : "",
                     ItemCount = o.OrderItems.Count,
                     Items = o.OrderItems.Select(oi => new {
                         oi.Id,
-                        ProductName = oi.Product != null ? oi.Product.Name : "",
+                        ProductName = oi.Product != null ? oi.Product.NameAr : "",
                         oi.RequestedQuantity,
                         oi.FulfilledQuantity,
                         oi.LockedPriceUSD

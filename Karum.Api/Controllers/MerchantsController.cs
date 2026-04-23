@@ -24,7 +24,7 @@ namespace Karum.Api.Controllers
             var merchants = await _context.Merchants
                 .Where(m => m.IsActive)
                 .Select(m => new {
-                    m.Id, m.BusinessName, m.Email,
+                    m.Id, m.StoreName, m.Email,
                     m.MinimumOrderValueIQD, m.PhotoUrl,
                     m.LogoUrl, m.BannerUrl
                 })
@@ -39,7 +39,7 @@ namespace Karum.Api.Controllers
             var products = await _context.Products
                 .Where(p => p.MerchantId == merchantId && p.IsActive)
                 .Select(p => new {
-                    p.Id, p.Name, p.Description,
+                    p.Id, p.NameAr, p.Description,
                     p.Category, p.BasePriceUSD,
                     p.ImageUrl, p.MerchantId, p.StockQuantity
                 })
@@ -58,7 +58,7 @@ namespace Karum.Api.Controllers
 
             var activeOrders = orders.Count(o => o.Status == OrderStatus.Pending);
             var totalRevenueIQD = orders
-                .Where(o => o.Status == OrderStatus.Processing || o.Status == OrderStatus.Completed)
+                .Where(o => o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Delivered)
                 .Sum(o => o.FinalTotalIQD);
             var commission = totalRevenueIQD * CommissionRate;
             var netRevenue = totalRevenueIQD - commission;
@@ -73,7 +73,7 @@ namespace Karum.Api.Controllers
         {
             var orders = await _context.Orders
                 .Where(o => o.MerchantId == merchantId &&
-                       (o.Status == OrderStatus.Processing || o.Status == OrderStatus.Completed))
+                       (o.Status == OrderStatus.Preparing || o.Status == OrderStatus.Delivered))
                 .Include(o => o.OrderItems)
                 .Include(o => o.Retailer)
                 .OrderByDescending(o => o.OrderDate)
@@ -101,7 +101,7 @@ namespace Karum.Api.Controllers
                 Email = request.Email,
                 PasswordHash = request.Password,
                 FullName = request.OwnerName ?? "",
-                BusinessName = request.BusinessName ?? request.OwnerName ?? "New Business",
+                StoreName = request.StoreName ?? request.OwnerName ?? "New Business",
                 MinimumOrderValueIQD = request.MinimumOrderIQD > 0 ? request.MinimumOrderIQD : 50000,
                 IsActive = true,
                 Role = UserRole.Merchant
@@ -111,7 +111,7 @@ namespace Karum.Api.Controllers
 
             return Ok(new {
                 token = "dummy-merchant-jwt-for-mvp",
-                merchant = new { merchant.Id, merchant.Email, merchant.BusinessName, merchant.FullName, Role = "Merchant" }
+                merchant = new { merchant.Id, merchant.Email, merchant.StoreName, merchant.FullName, Role = "Merchant" }
             });
         }
 
@@ -125,7 +125,7 @@ namespace Karum.Api.Controllers
 
             return Ok(new {
                 token = "dummy-merchant-jwt-for-mvp",
-                merchant = new { merchant.Id, merchant.Email, merchant.BusinessName, merchant.FullName, Role = "Merchant" }
+                merchant = new { merchant.Id, merchant.Email, merchant.StoreName, merchant.FullName, Role = "Merchant" }
             });
         }
 
@@ -136,13 +136,13 @@ namespace Karum.Api.Controllers
             var merchant = await _context.Merchants.FindAsync(merchantId);
             if (merchant == null) return NotFound();
 
-            if (!string.IsNullOrWhiteSpace(request.BusinessName)) merchant.BusinessName = request.BusinessName;
+            if (!string.IsNullOrWhiteSpace(request.StoreName)) merchant.StoreName = request.StoreName;
             if (!string.IsNullOrWhiteSpace(request.LogoUrl)) merchant.LogoUrl = request.LogoUrl;
             if (!string.IsNullOrWhiteSpace(request.BannerUrl)) merchant.BannerUrl = request.BannerUrl;
             if (!string.IsNullOrWhiteSpace(request.PhoneNumber)) merchant.PhoneNumber = request.PhoneNumber;
 
             await _context.SaveChangesAsync();
-            return Ok(new { merchant.Id, merchant.BusinessName, merchant.LogoUrl, merchant.BannerUrl });
+            return Ok(new { merchant.Id, merchant.StoreName, merchant.LogoUrl, merchant.BannerUrl });
         }
     }
 
@@ -151,7 +151,7 @@ namespace Karum.Api.Controllers
         public string Email { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
         public string? OwnerName { get; set; }
-        public string? BusinessName { get; set; }
+        public string? StoreName { get; set; }
         public decimal MinimumOrderIQD { get; set; } = 50000;
     }
 
@@ -163,7 +163,7 @@ namespace Karum.Api.Controllers
 
     public class MerchantSettingsDto
     {
-        public string? BusinessName { get; set; }
+        public string? StoreName { get; set; }
         public string? LogoUrl { get; set; }
         public string? BannerUrl { get; set; }
         public string? PhoneNumber { get; set; }

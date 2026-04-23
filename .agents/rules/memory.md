@@ -55,8 +55,7 @@ trigger: always_on
 
 ## 🐛 Current Open Issues / Bugs
 
-1.  **OTP Verification Failure:** The user reported that "the otp is always wrong".
-    *   *Investigation Notes:* The OTPs are successfully saving to the database. The bug appears to be related to timezone handling during verification. The `ExpiresAt` gets saved with local DB timezone (`+03:00`), but the C# backend verifies expiration against `DateTime.UtcNow`. This mismatch causes valid codes to be evaluated as expired if the kind mismatch isn't handled correctly when EF reads it back, or there might be an issue with phone number string normalization between the send and verify steps.
+
 
 ## 🗺️ Roadmap & Next Steps
 

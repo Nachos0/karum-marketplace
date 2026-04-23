@@ -150,3 +150,12 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.IdentityModel.Tokens.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/System.IdentityModel.Tokens.Jwt.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/FirebaseAdmin.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Google.Api.Gax.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Google.Api.Gax.Rest.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Google.Apis.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Google.Apis.Auth.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Google.Apis.Core.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.Bcl.AsyncInterfaces.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/System.Management.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/runtimes/win/lib/net7.0/System.Management.dll

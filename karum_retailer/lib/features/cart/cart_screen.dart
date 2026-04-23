@@ -7,6 +7,7 @@ import '../../core/services/api_service.dart';
 import '../../core/providers/exchange_rate_provider.dart';
 import '../merchants/merchant_provider.dart';
 import 'cart_provider.dart';
+import 'multi_step_checkout_screen.dart';
 
 final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
 
@@ -254,7 +255,18 @@ class CartScreen extends ConsumerWidget {
                     height: 52,
                     child: ElevatedButton(
                       onPressed: canCheckout
-                          ? () => _checkout(context, ref, merchantId, items)
+                          ? () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => MultiStepCheckoutScreen(
+                                    merchantId: merchantId,
+                                    merchantName: merchant.businessName,
+                                    items: items,
+                                  ),
+                                ),
+                              );
+                            }
                           : null,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFB87333),
@@ -263,9 +275,9 @@ class CartScreen extends ConsumerWidget {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('إرسال الطلب',
+                      child: const Text('متابعة الدفع',
                           style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.bold)),
+                              fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
                     ),
                   ),
                 ],

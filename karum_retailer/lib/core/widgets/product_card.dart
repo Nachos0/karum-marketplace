@@ -3,6 +3,7 @@ import '../../core/models/local_cart_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/cart/cart_provider.dart';
 import '../../features/products/product_model.dart';
+import '../../features/products/product_detail_screen.dart';
 import '../providers/exchange_rate_provider.dart';
 
 class ProductCard extends ConsumerWidget {
@@ -40,25 +41,28 @@ class ProductCard extends ConsumerWidget {
             children: [
               // Product Image
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: ColorFiltered(
-                    colorFilter: isOutOfStock
-                        ? const ColorFilter.matrix([
-                            0.2126, 0.7152, 0.0722, 0, 0,
-                            0.2126, 0.7152, 0.0722, 0, 0,
-                            0.2126, 0.7152, 0.0722, 0, 0,
-                            0,      0,      0,      1, 0,
-                          ])
-                        : const ColorFilter.mode(
-                            Colors.transparent, BlendMode.multiply),
-                    child: Image.network(
-                      product.imageUrl.isNotEmpty
-                          ? product.imageUrl
-                          : 'https://via.placeholder.com/300x400/FFFFFF/CCCCCC?text=Product',
-                      fit: BoxFit.contain,
-                      errorBuilder: (c, e, s) =>
-                          const Icon(Icons.fastfood, color: Colors.grey, size: 40),
+                child: Hero(
+                  tag: 'product_image_${product.id}',
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: ColorFiltered(
+                      colorFilter: isOutOfStock
+                          ? const ColorFilter.matrix([
+                              0.2126, 0.7152, 0.0722, 0, 0,
+                              0.2126, 0.7152, 0.0722, 0, 0,
+                              0.2126, 0.7152, 0.0722, 0, 0,
+                              0,      0,      0,      1, 0,
+                            ])
+                          : const ColorFilter.mode(
+                              Colors.transparent, BlendMode.multiply),
+                      child: Image.network(
+                        product.imageUrl.isNotEmpty
+                            ? product.imageUrl
+                            : 'https://via.placeholder.com/300x400/FFFFFF/CCCCCC?text=Product',
+                        fit: BoxFit.contain,
+                        errorBuilder: (c, e, s) =>
+                            const Icon(Icons.fastfood, color: Colors.grey, size: 40),
+                      ),
                     ),
                   ),
                 ),
@@ -124,6 +128,22 @@ class ProductCard extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+          // Click handler over the whole card
+          Positioned.fill(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProductDetailScreen(product: product),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
 
           // Add to cart button (hidden when out of stock)

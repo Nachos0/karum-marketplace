@@ -14,10 +14,25 @@ namespace Karum.Api.Data
         public DbSet<Merchant> Merchants { get; set; }
         public DbSet<Retailer> Retailers { get; set; }
         public DbSet<Product> Products { get; set; }
+        public DbSet<ProductPriceTier> ProductPriceTiers { get; set; }
         public DbSet<SystemSetting> SystemSettings { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<OtpCode> OtpCodes { get; set; }
+        public DbSet<DeliveryZone> DeliveryZones { get; set; }
+        public DbSet<RetailerCredit> RetailerCredits { get; set; }
+        public DbSet<CreditTransaction> CreditTransactions { get; set; }
+        public DbSet<RepaymentSchedule> RepaymentSchedules { get; set; }
+        public DbSet<Wallet> Wallets { get; set; }
+        public DbSet<WalletTransaction> WalletTransactions { get; set; }
+        public DbSet<ReferralReward> ReferralRewards { get; set; }
+        public DbSet<Favorite> Favorites { get; set; }
+        public DbSet<SavedList> SavedLists { get; set; }
+        public DbSet<SavedListItem> SavedListItems { get; set; }
+        public DbSet<Promotion> Promotions { get; set; }
+        public DbSet<Dispute> Disputes { get; set; }
+        public DbSet<Notification> Notifications { get; set; }
+        public DbSet<ExchangeRate> ExchangeRates { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -78,6 +93,114 @@ namespace Karum.Api.Data
                 .WithMany()
                 .HasForeignKey(oi => oi.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<RetailerCredit>()
+                .HasOne(rc => rc.Retailer)
+                .WithOne()
+                .HasForeignKey<RetailerCredit>(rc => rc.RetailerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Wallet>()
+                .HasOne(w => w.User)
+                .WithOne()
+                .HasForeignKey<Wallet>(w => w.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ReferralReward>()
+                .HasOne(rr => rr.Referrer)
+                .WithMany()
+                .HasForeignKey(rr => rr.ReferrerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ReferralReward>()
+                .HasOne(rr => rr.Referred)
+                .WithMany()
+                .HasForeignKey(rr => rr.ReferredId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Dispute>()
+                .HasOne(d => d.RaisedByUser)
+                .WithMany()
+                .HasForeignKey(d => d.RaisedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Dispute>()
+                .HasOne(d => d.ResolvedByAdmin)
+                .WithMany()
+                .HasForeignKey(d => d.ResolvedByAdminId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ExchangeRate>()
+                .Property(e => e.USDtoIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<ProductPriceTier>()
+                .Property(t => t.PriceIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<Product>()
+                .Property(p => p.AverageDailySales)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<Product>()
+                .Property(p => p.BasePriceIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<RetailerCredit>()
+                .Property(r => r.CreditLimitIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<RetailerCredit>()
+                .Property(r => r.UsedCreditIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<CreditTransaction>()
+                .Property(c => c.AmountIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<CreditTransaction>()
+                .Property(c => c.BalanceAfterIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<RepaymentSchedule>()
+                .Property(r => r.AmountIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<Wallet>()
+                .Property(w => w.BalanceIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(w => w.AmountIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(w => w.BalanceAfterIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<ReferralReward>()
+                .Property(r => r.RewardAmountIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<Promotion>()
+                .Property(p => p.DiscountValue)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<Order>()
+                .Property(o => o.TotalAmountIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<OrderItem>()
+                .Property(oi => oi.UnitPriceIQD)
+                .HasColumnType("decimal(18,2)");
+                
+            modelBuilder.Entity<OrderItem>()
+                .Property(oi => oi.SubtotalIQD)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<Retailer>()
+                .Property(r => r.OnTimePaymentRate)
+                .HasColumnType("decimal(18,2)");
         }
     }
 }
