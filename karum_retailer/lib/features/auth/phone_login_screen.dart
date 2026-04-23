@@ -4,6 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'auth_service.dart';
 import 'otp_screen.dart';
 
+class ArabicToEnglishFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    String t = newValue.text;
+    for (int i = 0; i < arabic.length; i++) {
+      t = t.replaceAll(arabic[i], english[i]);
+    }
+    t = t.replaceAll(RegExp(r'[^0-9]'), '');
+    return newValue.copyWith(
+      text: t,
+      selection: newValue.selection,
+    );
+  }
+}
+
 class PhoneLoginScreen extends ConsumerStatefulWidget {
   const PhoneLoginScreen({super.key});
 
@@ -143,7 +161,7 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen>
                           controller: _phoneCtrl,
                           keyboardType: TextInputType.phone,
                           inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
+                            ArabicToEnglishFormatter(),
                             LengthLimitingTextInputFormatter(12),
                           ],
                           style: const TextStyle(

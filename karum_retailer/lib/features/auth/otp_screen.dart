@@ -2,7 +2,26 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'auth_service.dart';
+
+class ArabicToEnglishFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    String t = newValue.text;
+    for (int i = 0; i < arabic.length; i++) {
+      t = t.replaceAll(arabic[i], english[i]);
+    }
+    t = t.replaceAll(RegExp(r'[^0-9]'), '');
+    return newValue.copyWith(
+      text: t,
+      selection: newValue.selection,
+    );
+  }
+}
 
 class OtpScreen extends ConsumerStatefulWidget {
   final String phoneNumber;
@@ -77,7 +96,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             widget.phoneNumber,
             code,
           );
-      // Auth state changed → router/main.dart will redirect automatically
+      if (!mounted) return;
+      context.go('/home');
     } catch (e) {
       setState(() {
         _error = e.toString().replaceAll('Exception: ', '');
@@ -122,7 +142,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         keyboardType: TextInputType.number,
         textAlign: TextAlign.center,
         maxLength: 1,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        inputFormatters: [ArabicToEnglishFormatter()],
         style: const TextStyle(
             color: Colors.white,
             fontSize: 24,
