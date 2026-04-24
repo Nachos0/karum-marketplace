@@ -45,12 +45,84 @@
         #logout-btn { background: none; border: 1px solid #ddd; border-radius: 8px; padding: 6px 14px; cursor: pointer; color: #555; font-family: inherit; font-size: 13px; }
         #logout-btn:hover { background: #fdf3ec; color: #B87333; }
 
-        /* ── Stat Cards (finances) ────────────────────────────────── */
+        /* ── Stat Cards ────────────────────────────────────────────── */
         .stat-card { background: #fff; border-radius: 12px; padding: 20px; border: 1px solid #f0e6da; }
         .stat-card h3 { margin: 0 0 8px; font-size: 13px; color: #888; font-weight: 600; }
         .stat-value { font-size: 22px; font-weight: 800; color: #1a1a2e; margin: 0; }
         .text-danger { color: #e53935 !important; }
         .text-success { color: #2e7d32 !important; }
+
+        /* ── Analytics Charts ─────────────────────────────────────── */
+        .period-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+        .period-tab { padding: 7px 18px; border: 1.5px solid #ddd; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600; background: #fff; font-family: inherit; color: #666; transition: .2s; }
+        .period-tab.active { background: #B87333; color: #fff; border-color: #B87333; }
+        .chart-bar-container { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 8px; }
+        .chart-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .chart-bar { width: 100%; background: #f0e6da; border-radius: 4px 4px 0 0; transition: height .4s; position: relative; min-height: 4px; }
+        .chart-bar.peak { background: #B87333; }
+        .chart-bar-label { font-size: 9px; color: #aaa; }
+        .chart-bar-val { font-size: 9px; color: #888; }
+        .insight-cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-top: 20px; }
+        .insight-card { background: #fdf6ec; border: 1px solid #f0e6da; border-radius: 12px; padding: 16px; font-size: 13px; color: #555; }
+        .insight-card strong { display: block; font-size: 15px; color: #B87333; margin-bottom: 4px; }
+
+        /* ── Promotions ───────────────────────────────────────────── */
+        .promo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .promo-card { background: #fff; border-radius: 12px; border: 1px solid #eee; padding: 16px; }
+        .promo-card img { width: 100%; height: 100px; object-fit: cover; border-radius: 8px; margin-bottom: 10px; background: #f5f5f5; }
+        .promo-badge { display: inline-block; background: #B87333; color: #fff; border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+        .promo-meta { font-size: 12px; color: #888; margin: 4px 0; }
+        .promo-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .promo-actions button { flex: 1; padding: 7px; border: none; border-radius: 8px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .btn-edit { background: #f0e6da; color: #B87333; }
+        .btn-deactivate { background: #fde8e8; color: #c62828; }
+        .create-promo-form { background: #fff; border-radius: 12px; border: 1px solid #eee; padding: 24px; }
+        .create-promo-form h3 { margin-top: 0; color: #B87333; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+        /* ── Inventory Alerts ─────────────────────────────────────── */
+        .alert-banner { background: linear-gradient(135deg, #c62828, #e53935); color: #fff; border-radius: 12px; padding: 14px 20px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; font-weight: 600; }
+        .stock-status { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
+        .stock-ok { background: #e8f5e9; color: #2e7d32; }
+        .stock-warn { background: #fff8e1; color: #e65100; }
+        .stock-critical { background: #fde8e8; color: #c62828; }
+        .stock-out { background: #f5f5f5; color: #333; }
+        .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider { position: absolute; inset: 0; background: #ccc; border-radius: 24px; cursor: pointer; transition: .3s; }
+        .toggle-slider:before { content: ''; position: absolute; width: 18px; height: 18px; right: 3px; bottom: 3px; background: white; border-radius: 50%; transition: .3s; }
+        .toggle-switch input:checked + .toggle-slider { background: #B87333; }
+        .toggle-switch input:checked + .toggle-slider:before { transform: translateX(-20px); }
+
+        /* ── Finances upgrade ─────────────────────────────────────── */
+        .month-selector { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+        .month-selector select { padding: 8px 14px; border: 1.5px solid #ddd; border-radius: 8px; font-family: inherit; font-size: 14px; color: #333; }
+        .credit-table tr.overdue td { background: #fde8e8; }
+        .wa-btn { background: #25D366; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; }
+        .wa-btn:hover { background: #1ebe57; }
+
+        /* ── Products upgrade ─────────────────────────────────────── */
+        .tabs-bar { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
+        .tab-btn { padding: 10px 20px; border: none; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #888; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: .2s; }
+        .tab-btn.active { color: #B87333; border-bottom-color: #B87333; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+        .tier-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .tier-row input { padding: 7px 10px; border: 1.5px solid #ddd; border-radius: 8px; font-family: inherit; font-size: 13px; }
+
+        /* ── Settings upgrade ─────────────────────────────────────── */
+        .zones-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+        .zone-checkbox { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1.5px solid #ddd; border-radius: 8px; cursor: pointer; font-size: 13px; transition: .2s; }
+        .zone-checkbox:has(input:checked) { border-color: #B87333; background: #fdf6ec; color: #B87333; font-weight: 600; }
+        .zone-checkbox input { accent-color: #B87333; width: 16px; height: 16px; }
+        .verification-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 20px; font-weight: 700; font-size: 14px; }
+        .badge-verified { background: #e8f5e9; color: #2e7d32; }
+        .badge-pending { background: #fff8e1; color: #e65100; }
+        .badge-unverified { background: #fde8e8; color: #c62828; }
+
+        /* ── Spinner ──────────────────────────────────────────────── */
+        .spinner { display: inline-block; width: 18px; height: 18px; border: 3px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
@@ -129,13 +201,17 @@
             <li><a href="#" data-target="active-orders" class="active"><i class="fa-solid fa-box"></i> الطلبات الحالية</a></li>
             <li><a href="#" data-target="past-orders"><i class="fa-solid fa-clock-rotate-left"></i> الطلبات السابقة</a></li>
             <li><a href="#" data-target="products-mgmt"><i class="fa-solid fa-tags"></i> إدارة المنتجات</a></li>
-            <li><a href="#" data-target="finances"><i class="fa-solid fa-chart-line"></i> المراقبة المالية</a></li>
+            <li><a href="#" data-target="analytics"><i class="fa-solid fa-chart-line"></i> التحليلات</a></li>
+            <li><a href="#" data-target="finances"><i class="fa-solid fa-money-bill-wave"></i> المراقبة المالية</a></li>
+            <li><a href="#" data-target="promotions"><i class="fa-solid fa-bolt"></i> العروض</a></li>
+            <li><a href="#" data-target="inventory-alerts"><i class="fa-solid fa-triangle-exclamation"></i> تنبيهات المخزون</a></li>
             <li><a href="#" data-target="settings"><i class="fa-solid fa-gear"></i> الإعدادات</a></li>
         </ul>
     </nav>
 
     <!-- Main Content -->
     <main class="content-area">
+
         <!-- Section 1: Active Orders -->
         <section id="active-orders" class="content-section active">
             <h1 class="section-title">الطلبات الحالية (<span id="stat-active-orders">0</span>)</h1>
@@ -170,123 +246,373 @@
         <!-- Section 3: Products Management -->
         <section id="products-mgmt" class="content-section">
             <h1 class="section-title">إدارة المنتجات (<span id="stat-products">0</span>)</h1>
-            <div class="product-addition-grid">
-                <!-- Excel Upload -->
-                <div class="upload-zone" id="upload-zone-container">
-                    <i class="fa-solid fa-cloud-arrow-up fa-3x" style="color:#B87333;margin-bottom:15px;"></i>
-                    <p>رفع ملف إكسل (اسحب وأفلت)</p>
-                    <input type="file" id="excelFileInput" accept=".xlsx" style="display:none;" />
-                    <button class="btn primary-btn" onclick="document.getElementById('excelFileInput').click()">رفع الملف (Upload Excel)</button>
-                </div>
-                <!-- Manual Addition -->
-                <div class="card form-container">
-                    <h3 style="margin-top:0;color:#B87333;">إضافة منتج يدوياً</h3>
-                    <form id="add-product-form">
-                        <div class="form-group">
-                            <label>اسم المنتج</label>
-                            <input type="text" id="manual-prod-name" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label>السعر الأساسي بالدولار (USD)</label>
-                            <input type="number" step="0.01" id="manual-prod-price" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label>القسم</label>
-                            <select id="manual-prod-cat" class="form-control" required>
-                                <option value="منتجات الألبان">منتجات الألبان</option>
-                                <option value="المعلبات">المعلبات</option>
-                                <option value="المشروبات">المشروبات</option>
-                                <option value="السكاكر والحلويات">السكاكر والحلويات</option>
-                                <option value="الاجباس والمكسرات">الاجباس والمكسرات</option>
-                                <option value="الزيوت">الزيوت</option>
-                                <option value="ايسكريم">ايسكريم</option>
-                                <option value="صلصات وتتبيلات">صلصات وتتبيلات</option>
-                                <option value="المنتجات المثلجة">المنتجات المثلجة</option>
-                                <option value="المنضفات">المنضفات</option>
-                                <option value="الكوزمتك">الكوزمتك</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label>صورة المنتج (Image URL)</label>
-                            <input type="text" id="manual-prod-img" class="form-control" placeholder="https://...">
-                        </div>
-                        <button type="submit" class="btn primary-btn" style="width:100%;">إضافة المنتج</button>
-                    </form>
+
+            <div class="tabs-bar">
+                <button class="tab-btn active" data-tab="products-list-tab">قائمة المنتجات</button>
+                <button class="tab-btn" data-tab="products-add-tab">إضافة منتج</button>
+                <button class="tab-btn" data-tab="products-tiers-tab">التسعير التدرجي</button>
+            </div>
+
+            <!-- Tab: List -->
+            <div id="products-list-tab" class="tab-panel active">
+                <div class="card">
+                    <table class="data-table">
+                        <thead>
+                            <tr><th>اسم المنتج</th><th>القسم</th><th>السعر الأساسي</th><th>المخزون</th><th>إخفاء</th><th>حذف</th></tr>
+                        </thead>
+                        <tbody id="products-tbody"></tbody>
+                    </table>
                 </div>
             </div>
 
-            <div class="card" style="margin-top:20px;">
+            <!-- Tab: Add -->
+            <div id="products-add-tab" class="tab-panel">
+                <div class="product-addition-grid">
+                    <!-- Excel Upload -->
+                    <div class="upload-zone" id="upload-zone-container">
+                        <i class="fa-solid fa-cloud-arrow-up fa-3x" style="color:#B87333;margin-bottom:15px;"></i>
+                        <p>رفع ملف إكسل (اسحب وأفلت)</p>
+                        <p style="font-size:12px;color:#aaa;">الأعمدة: NameAr | Unit | BasePriceIQD | Category | StockQuantity | MinOrderQuantity</p>
+                        <input type="file" id="excelFileInput" accept=".xlsx" style="display:none;" />
+                        <button class="btn primary-btn" onclick="document.getElementById('excelFileInput').click()">رفع الملف (Upload Excel)</button>
+                    </div>
+                    <!-- Manual Addition -->
+                    <div class="card form-container">
+                        <h3 style="margin-top:0;color:#B87333;">إضافة منتج يدوياً</h3>
+                        <form id="add-product-form">
+                            <div class="form-group">
+                                <label>اسم المنتج (بالعربي)</label>
+                                <input type="text" id="manual-prod-name" class="form-control" required>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>السعر الأساسي (د.ع)</label>
+                                    <input type="number" step="100" id="manual-prod-price" class="form-control" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>الوحدة</label>
+                                    <input type="text" id="manual-prod-unit" class="form-control" placeholder="كرتون / حبة / كيلو">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>القسم</label>
+                                    <select id="manual-prod-cat" class="form-control" required>
+                                        <option value="منتجات الألبان">منتجات الألبان</option>
+                                        <option value="المعلبات">المعلبات</option>
+                                        <option value="المشروبات">المشروبات</option>
+                                        <option value="السكاكر والحلويات">السكاكر والحلويات</option>
+                                        <option value="الاجباس والمكسرات">الاجباس والمكسرات</option>
+                                        <option value="الزيوت">الزيوت</option>
+                                        <option value="ايسكريم">ايسكريم</option>
+                                        <option value="صلصات وتتبيلات">صلصات وتتبيلات</option>
+                                        <option value="المنتجات المثلجة">المنتجات المثلجة</option>
+                                        <option value="المنضفات">المنضفات</option>
+                                        <option value="الكوزمتك">الكوزمتك</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>الحد الأدنى للطلب</label>
+                                    <input type="number" id="manual-prod-minqty" class="form-control" placeholder="1" value="1" min="1">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>صورة المنتج (Image URL)</label>
+                                <input type="text" id="manual-prod-img" class="form-control" placeholder="https://...">
+                            </div>
+                            <button type="submit" class="btn primary-btn" style="width:100%;">إضافة المنتج</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab: Tier Pricing -->
+            <div id="products-tiers-tab" class="tab-panel">
+                <div class="card">
+                    <div class="form-group">
+                        <label>اختر المنتج</label>
+                        <select id="tier-product-select" class="form-control" style="max-width:400px;" onchange="loadProductTiers()">
+                            <option value="">-- اختر منتجاً --</option>
+                        </select>
+                    </div>
+                    <div id="tiers-editor" style="display:none;">
+                        <p style="font-size:13px;color:#888;margin-bottom:16px;">حدد كميات العتبة والأسعار المقابلة لها — كلما زادت الكمية كلما انخفض السعر.</p>
+                        <div id="tiers-rows"></div>
+                        <button class="btn" style="background:#f0e6da;color:#B87333;margin-top:8px;" onclick="addTierRow()">
+                            <i class="fa-solid fa-plus"></i> إضافة مستوى
+                        </button>
+                        <button class="btn primary-btn" style="margin-top:8px;margin-right:8px;" onclick="saveTiers()">حفظ التسعير</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4: Analytics -->
+        <section id="analytics" class="content-section">
+            <h1 class="section-title">التحليلات</h1>
+
+            <div class="period-tabs">
+                <button class="period-tab active" data-period="7d">آخر 7 أيام</button>
+                <button class="period-tab" data-period="30d">آخر 30 يوم</button>
+                <button class="period-tab" data-period="90d">آخر 3 أشهر</button>
+            </div>
+
+            <!-- KPI cards -->
+            <div class="stats-grid" style="margin-bottom:24px;">
+                <div class="stat-card">
+                    <h3>إجمالي المبيعات</h3>
+                    <p class="stat-value" id="an-revenue">—</p>
+                </div>
+                <div class="stat-card">
+                    <h3>عدد الطلبات</h3>
+                    <p class="stat-value" id="an-orders">—</p>
+                </div>
+                <div class="stat-card">
+                    <h3>متوسط قيمة الطلب</h3>
+                    <p class="stat-value" id="an-avg">—</p>
+                </div>
+                <div class="stat-card">
+                    <h3>عدد الزبائن النشطين</h3>
+                    <p class="stat-value" id="an-customers">—</p>
+                </div>
+                <div class="stat-card">
+                    <h3>نسبة إعادة الطلب</h3>
+                    <p class="stat-value" id="an-repeat">—</p>
+                </div>
+                <div class="stat-card">
+                    <h3>أعلى منتج مبيعاً</h3>
+                    <p class="stat-value" id="an-top-product" style="font-size:16px;">—</p>
+                </div>
+            </div>
+
+            <!-- Revenue by day chart -->
+            <div class="card" style="margin-bottom:24px;">
+                <h3 style="margin-top:0;color:#555;">المبيعات اليومية</h3>
+                <div class="chart-bar-container" id="daily-chart"></div>
+            </div>
+
+            <!-- Peak hours chart -->
+            <div class="card" style="margin-bottom:24px;">
+                <h3 style="margin-top:0;color:#555;">⏱ الطلبات حسب الساعة</h3>
+                <div class="chart-bar-container" id="hourly-chart"></div>
+                <p id="peak-hour-label" style="font-size:13px;color:#B87333;font-weight:700;margin-top:8px;"></p>
+            </div>
+
+            <!-- Insight cards -->
+            <div class="insight-cards" id="insight-cards"></div>
+        </section>
+
+        <!-- Section 5: Finances -->
+        <section id="finances" class="content-section">
+            <h1 class="section-title">المراقبة المالية</h1>
+
+            <div class="month-selector">
+                <label style="font-weight:600;">الشهر:</label>
+                <select id="fin-month" class="form-control" style="width:auto;">
+                    <option value="1">يناير</option><option value="2">فبراير</option>
+                    <option value="3">مارس</option><option value="4">أبريل</option>
+                    <option value="5">مايو</option><option value="6">يونيو</option>
+                    <option value="7">يوليو</option><option value="8">أغسطس</option>
+                    <option value="9">سبتمبر</option><option value="10">أكتوبر</option>
+                    <option value="11">نوفمبر</option><option value="12">ديسمبر</option>
+                </select>
+                <select id="fin-year" class="form-control" style="width:auto;"></select>
+                <button class="btn primary-btn" style="padding:8px 20px;" onclick="loadFinances()">عرض</button>
+            </div>
+
+            <div class="stats-grid" style="margin-bottom:24px;">
+                <div class="stat-card">
+                    <h3>إجمالي الإيرادات</h3>
+                    <p class="stat-value" id="stat-revenue">0 د.ع</p>
+                </div>
+                <div class="stat-card">
+                    <h3>عمولة كارم (2%)</h3>
+                    <p class="stat-value text-danger" id="stat-commission">0 د.ع</p>
+                </div>
+                <div class="stat-card">
+                    <h3>صافي الربح</h3>
+                    <p class="stat-value text-success" id="stat-net">0 د.ع</p>
+                </div>
+                <div class="stat-card">
+                    <h3>مبالغ آجل معلقة</h3>
+                    <p class="stat-value text-danger" id="stat-pending-credit">0 د.ع</p>
+                </div>
+            </div>
+
+            <!-- Revenue breakdown table -->
+            <div class="card" style="margin-bottom:24px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                    <h3 style="margin:0;">تفاصيل الطلبات</h3>
+                    <button class="btn" style="background:#f0e6da;color:#B87333;padding:8px 16px;" onclick="exportFinancialPDF()">
+                        <i class="fa-solid fa-file-pdf"></i> تصدير PDF
+                    </button>
+                </div>
                 <table class="data-table">
                     <thead>
-                        <tr><th>اسم المنتج</th><th>القسم</th><th>السعر (USD)</th><th>المخزون</th><th>حذف</th></tr>
+                        <tr><th>رقم الطلب</th><th>التاريخ</th><th>الإجمالي</th><th>العمولة (2%)</th><th>الصافي</th></tr>
                     </thead>
-                    <tbody id="products-tbody"></tbody>
+                    <tbody id="finances-breakdown-tbody">
+                        <tr><td colspan="5" style="text-align:center;color:#aaa;">اختر الشهر وانقر عرض</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Credit collections -->
+            <div class="card">
+                <h3 style="margin-top:0;">تحصيل الديون — البقالين المدينون</h3>
+                <table class="data-table credit-table">
+                    <thead>
+                        <tr><th>اسم المتجر</th><th>المبلغ</th><th>تاريخ الاستحقاق</th><th>الحالة</th><th>إجراء</th></tr>
+                    </thead>
+                    <tbody id="credit-collections-tbody">
+                        <tr><td colspan="5" style="text-align:center;color:#aaa;">جاري التحميل...</td></tr>
+                    </tbody>
                 </table>
             </div>
         </section>
 
-        <!-- Section 4: Finances (Live) -->
-        <section id="finances" class="content-section">
-            <h1 class="section-title">المراقبة المالية</h1>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <h3>إجمالي المبيعات</h3>
-                    <p class="stat-value" id="stat-revenue">0 د.ع</p>
-                </div>
-                <div class="stat-card">
-                    <h3>عمولة المنصة (2%)</h3>
-                    <p class="stat-value text-danger" id="stat-commission">0 د.ع</p>
-                </div>
-                <div class="stat-card">
-                    <h3>الصافي المستحق</h3>
-                    <p class="stat-value text-success" id="stat-net">0 د.ع</p>
-                </div>
+        <!-- Section 6: Promotions -->
+        <section id="promotions" class="content-section">
+            <h1 class="section-title">إدارة العروض</h1>
+
+            <!-- Active promotions grid -->
+            <h3 style="color:#555;margin-bottom:16px;">العروض النشطة</h3>
+            <div class="promo-grid" id="promos-grid">
+                <p style="color:#aaa;grid-column:1/-1;">جاري التحميل...</p>
+            </div>
+
+            <!-- Create promo form -->
+            <div class="create-promo-form">
+                <h3><i class="fa-solid fa-plus" style="margin-left:8px;"></i> إنشاء عرض جديد</h3>
+                <form id="create-promo-form">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>المنتج</label>
+                            <select id="promo-product-select" class="form-control" required>
+                                <option value="">-- اختر منتجاً --</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>نوع الخصم</label>
+                            <select id="promo-discount-type" class="form-control">
+                                <option value="Percentage">نسبة مئوية (%)</option>
+                                <option value="FixedAmount">مبلغ ثابت (د.ع)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>قيمة الخصم</label>
+                            <input type="number" id="promo-discount-value" class="form-control" min="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label>الحد الأقصى للاسترداد (اختياري)</label>
+                            <input type="number" id="promo-max-redemptions" class="form-control" placeholder="غير محدود">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>تاريخ البداية</label>
+                            <input type="datetime-local" id="promo-starts-at" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label>تاريخ الانتهاء</label>
+                            <input type="datetime-local" id="promo-ends-at" class="form-control" required>
+                        </div>
+                    </div>
+                    <!-- Preview -->
+                    <div id="promo-preview" style="background:#fdf6ec;border:1px solid #f0e6da;border-radius:10px;padding:14px;margin-bottom:16px;display:none;">
+                        <strong style="color:#B87333;">معاينة العرض:</strong>
+                        <p id="promo-preview-text" style="margin:6px 0 0;font-size:14px;"></p>
+                    </div>
+                    <button type="submit" class="btn primary-btn">إنشاء العرض</button>
+                </form>
             </div>
         </section>
 
-        <!-- Section 5: Settings -->
+        <!-- Section 7: Inventory Alerts -->
+        <section id="inventory-alerts" class="content-section">
+            <h1 class="section-title">تنبيهات المخزون</h1>
+            <div id="inventory-alert-banner" style="display:none;" class="alert-banner">
+                <i class="fa-solid fa-triangle-exclamation fa-lg"></i>
+                <span id="inventory-alert-text"></span>
+            </div>
+            <div class="card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>المنتج</th>
+                            <th>المخزون الحالي</th>
+                            <th>المبيعات اليومية</th>
+                            <th>الأيام المتبقية</th>
+                            <th>الحالة</th>
+                            <th>إخفاء من التطبيق</th>
+                            <th>تحديث المخزون</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-tbody">
+                        <tr><td colspan="7" style="text-align:center;color:#aaa;">جاري التحميل...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 8: Settings -->
         <section id="settings" class="content-section">
             <h1 class="section-title">الإعدادات</h1>
 
-            <!-- Exchange Rate Card -->
-            <div class="card" style="margin-bottom:24px;background:linear-gradient(135deg,#B87333,#7A4A1E);color:#fff;">
-                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
-                    <div>
-                        <div style="font-size:13px;opacity:0.8;د;ع / د.ولار">سعر الصرف الحالي</div>
-                        <div id="current-rate-display" style="font-size:36px;font-weight:900;متحمل...">—</div>
-                        <div style="font-size:12px;opacity:0.7;" id="rate-last-updated"></div>
+            <!-- Verification status -->
+            <div class="card" style="margin-bottom:24px;">
+                <h3 style="margin-top:0;">حالة التوثيق</h3>
+                <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+                    <div id="verification-badge-container"></div>
+                    <div id="verification-action"></div>
+                </div>
+            </div>
+
+            <!-- Profile settings -->
+            <div class="card form-container" style="margin-bottom:24px;">
+                <h3 style="margin-top:0;color:#B87333;">معلومات المتجر</h3>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>اسم المتجر</label>
+                        <input type="text" class="form-control" id="settings-business-name">
                     </div>
-                    <div style="display:flex;gap:8px;align-items:center;">
-                        <input type="number" id="new-rate-input" placeholder="سعر جديد" min="100" max="9999"
-                            style="width:130px;padding:10px 14px;border-radius:10px;border:none;font-size:16px;font-weight:700;color:#B87333;">
-                        <button id="update-rate-btn" style="padding:10px 20px;background:#fff;color:#B87333;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;">
-                            تحديث
-                        </button>
+                    <div class="form-group">
+                        <label>رقم الهاتف</label>
+                        <input type="text" class="form-control" id="settings-phone" placeholder="+964 780 000 0000">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>رقم واتساب</label>
+                        <input type="text" class="form-control" id="settings-whatsapp" placeholder="+964 780 000 0000">
+                    </div>
+                    <div class="form-group"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>رابط شعار المتجر (Logo URL)</label>
+                        <input type="url" class="form-control" id="settings-logo-url" placeholder="https://...">
+                    </div>
+                    <div class="form-group">
+                        <label>رابط صورة الغلاف (Banner URL)</label>
+                        <input type="url" class="form-control" id="settings-banner-url" placeholder="https://...">
+                        <small style="color:#888;display:block;margin-top:4px;">تظهر على بطاقة المتجر في التطبيق</small>
                     </div>
                 </div>
             </div>
 
-            <div class="card form-container">
-                <div class="form-group">
-                    <label>اسم الشركة</label>
-                    <input type="text" class="form-control" id="settings-business-name">
-                </div>
-                <div class="form-group">
-                    <label>رقم الهاتف</label>
-                    <input type="text" class="form-control" id="settings-phone" placeholder="+964 780 000 0000">
-                </div>
-                <div class="form-group">
-                    <label>رابط شعار الشركة (Logo URL)</label>
-                    <input type="url" class="form-control" id="settings-logo-url" placeholder="https://...">
-                </div>
-                <div class="form-group">
-                    <label>رابط صورة الغلاف (Banner URL)</label>
-                    <input type="url" class="form-control" id="settings-banner-url" placeholder="https://...">
-                    <small style="color:#888;display:block;margin-top:4px;">تظهر هذه الصورة على بطاقة المتجر في تطبيق كاروم</small>
-                </div>
-                <button class="btn primary-btn" id="save-settings-btn">حفظ التغييرات</button>
+            <!-- Delivery zones -->
+            <div class="card" style="margin-bottom:24px;">
+                <h3 style="margin-top:0;color:#B87333;">مناطق التوصيل</h3>
+                <p style="font-size:13px;color:#888;margin-top:0;">اختر الأحياء في البصرة التي تقوم بالتوصيل إليها</p>
+                <div class="zones-grid" id="zones-grid"></div>
             </div>
+
+            <button class="btn primary-btn" id="save-settings-btn">حفظ التغييرات</button>
         </section>
+
     </main>
     </div>
 </div>
@@ -296,6 +622,11 @@
     <div class="receipt-header">KĀRUM Wholesale</div>
     <div id="receiptContent"></div>
     <div class="receipt-total" id="receiptTotal"></div>
+</div>
+
+<!-- Financial PDF printable area -->
+<div id="printable-financial" style="display:none;">
+    <div id="financial-pdf-content"></div>
 </div>
 
 <script src="js/app.js"></script>

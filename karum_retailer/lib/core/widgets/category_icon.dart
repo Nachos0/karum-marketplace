@@ -13,7 +13,7 @@ class CategoryIcon extends StatelessWidget {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => CategoryScreen(categoryName: title)),
+          MaterialPageRoute(builder: (_) => CategoryScreen(initialSubCategory: title)),
         );
       },
       child: Column(

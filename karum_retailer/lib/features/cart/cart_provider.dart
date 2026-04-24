@@ -6,45 +6,56 @@ class CartNotifier extends StateNotifier<Map<String, List<LocalCartItem>>> {
 
   void addItem(LocalCartItem item) {
     if (item.quantity <= 0) return;
-
-    final merchantId = item.merchantId;
     final currentMap = Map<String, List<LocalCartItem>>.from(state);
-
-    if (!currentMap.containsKey(merchantId)) {
-      currentMap[merchantId] = [];
-    }
-
-    final merchantItems = currentMap[merchantId]!;
-    final index = merchantItems.indexWhere((i) => i.productId == item.productId);
-
-    if (index >= 0) {
-      // Create a new instance to ensure StateNotifier detects changes deep within the list
-      // Though Riverpod detects state reassignment, copying object is safer.
-      merchantItems[index] = LocalCartItem(
+    currentMap.putIfAbsent(item.merchantId, () => []);
+    final merchantItems = currentMap[item.merchantId]!;
+    final idx = merchantItems.indexWhere((i) => i.productId == item.productId);
+    if (idx >= 0) {
+      merchantItems[idx] = LocalCartItem(
         productId: item.productId,
         name: item.name,
         basePriceUSD: item.basePriceUSD,
         merchantId: item.merchantId,
-        quantity: merchantItems[index].quantity + item.quantity,
+        merchantName: item.merchantName,
+        imageUrl: item.imageUrl,
+        unit: item.unit,
+        quantity: merchantItems[idx].quantity + item.quantity,
       );
     } else {
       merchantItems.add(item);
     }
+    state = currentMap;
+  }
 
+  void decrementItem(String merchantId, String productId) {
+    final currentMap = Map<String, List<LocalCartItem>>.from(state);
+    if (!currentMap.containsKey(merchantId)) return;
+    final idx = currentMap[merchantId]!.indexWhere((i) => i.productId == productId);
+    if (idx < 0) return;
+    final item = currentMap[merchantId]![idx];
+    if (item.quantity <= 1) {
+      currentMap[merchantId]!.removeAt(idx);
+      if (currentMap[merchantId]!.isEmpty) currentMap.remove(merchantId);
+    } else {
+      currentMap[merchantId]![idx] = LocalCartItem(
+        productId: item.productId,
+        name: item.name,
+        basePriceUSD: item.basePriceUSD,
+        merchantId: item.merchantId,
+        merchantName: item.merchantName,
+        imageUrl: item.imageUrl,
+        unit: item.unit,
+        quantity: item.quantity - 1,
+      );
+    }
     state = currentMap;
   }
 
   void removeItem(String merchantId, String productId) {
     final currentMap = Map<String, List<LocalCartItem>>.from(state);
-    
     if (currentMap.containsKey(merchantId)) {
-      final merchantItems = currentMap[merchantId]!;
-      merchantItems.removeWhere((item) => item.productId == productId);
-      
-      if (merchantItems.isEmpty) {
-        currentMap.remove(merchantId);
-      }
-      
+      currentMap[merchantId]!.removeWhere((i) => i.productId == productId);
+      if (currentMap[merchantId]!.isEmpty) currentMap.remove(merchantId);
       state = currentMap;
     }
   }
@@ -55,11 +66,9 @@ class CartNotifier extends StateNotifier<Map<String, List<LocalCartItem>>> {
     state = currentMap;
   }
 
-  double calculateTotalUSD(String merchantId) {
+  double calculateTotalIQD(String merchantId) {
     if (!state.containsKey(merchantId)) return 0.0;
-    
-    final items = state[merchantId]!;
-    return items.fold(0.0, (total, item) => total + (item.basePriceUSD * item.quantity));
+    return state[merchantId]!.fold(0.0, (t, i) => t + (i.priceIQD * i.quantity));
   }
 }
 

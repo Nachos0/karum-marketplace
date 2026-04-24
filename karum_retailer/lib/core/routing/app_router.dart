@@ -5,6 +5,7 @@ import '../../features/root/root_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/signup_screen.dart';
 import '../../features/auth/phone_login_screen.dart';
+import '../../features/auth/registration_screen.dart';
 
 final appRouter = GoRouter(
   initialLocation: '/',
@@ -26,6 +27,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/signup',
       builder: (context, state) => const SignupScreen(),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => RegistrationScreen(phoneNumber: state.extra as String? ?? ''),
     ),
     GoRoute(
       path: '/update',

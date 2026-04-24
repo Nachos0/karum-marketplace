@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/product_card.dart';
 import '../../core/widgets/merchant_card.dart';
-import '../products/product_provider.dart';
 import '../products/category_provider.dart';
 import '../search/search_provider.dart';
 import '../merchants/merchant_provider.dart';

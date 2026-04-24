@@ -5,11 +5,9 @@ import 'dart:async';
 import '../auth/auth_service.dart';
 import '../cart/cart_provider.dart';
 import '../products/product_provider.dart';
-import '../products/product_model.dart';
 import '../merchants/merchant_provider.dart';
 import '../profile/notifications_screen.dart';
 import '../search/search_screen.dart';
-import '../products/product_detail_screen.dart';
 import '../../core/models/local_cart_item.dart';
 import '../../core/widgets/product_card.dart';
 import '../root/root_screen.dart';
@@ -476,13 +474,17 @@ class _DealCardState extends State<_DealCard> {
   @override
   Widget build(BuildContext context) {
     final deal = widget.deal;
-    final price = (deal['discountedPriceIQD'] as num?)?.toDouble() ?? 0;
+    final price = (deal['discountedPriceIQD'] as num?)?.toDouble() ??
+        (deal['basePriceIQD'] as num?)?.toDouble() ?? 0;
     final original = (deal['basePriceIQD'] as num?)?.toDouble() ?? 0;
-    final nameAr = deal['productNameAr'] ?? deal['nameAr'] ?? '';
-    final imageUrl = deal['imageUrl'] ?? '';
+    final nameAr = (deal['productNameAr'] ?? deal['nameAr'] ?? '').toString();
+    final imageUrl = (deal['imageUrl'] ?? '').toString();
+    final productId = (deal['productId'] ?? '').toString();
+    final merchantId = (deal['merchantId'] ?? '').toString();
+    final unit = (deal['unit'] ?? 'حبة').toString();
 
     return Container(
-      width: 155,
+      width: 160,
       margin: const EdgeInsets.only(left: 12),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -495,35 +497,63 @@ class _DealCardState extends State<_DealCard> {
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
             child: imageUrl.isNotEmpty
-                ? Image.network(imageUrl, height: 100, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(height: 100, color: Colors.grey[200],
+                ? Image.network(imageUrl, height: 95, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(height: 95, color: Colors.grey[200],
                         child: const Icon(Icons.image_not_supported, color: Colors.grey)))
-                : Container(height: 100, color: Colors.grey[200],
+                : Container(height: 95, color: Colors.grey[200],
                     child: const Icon(Icons.local_offer, color: Color(0xFFB87333), size: 40)),
           ),
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(nameAr, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 const SizedBox(height: 4),
-                if (original > 0)
-                  Text('${original.toStringAsFixed(0)} د.ع',
+                if (original > 0 && original > price)
+                  Text('${original.toInt()} د.ع',
                       style: const TextStyle(decoration: TextDecoration.lineThrough, color: Colors.grey, fontSize: 11)),
-                Text('${price.toStringAsFixed(0)} د.ع',
+                Text('${price.toInt()} د.ع',
                     style: const TextStyle(color: Color(0xFFB87333), fontWeight: FontWeight.bold, fontSize: 14)),
                 const SizedBox(height: 4),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
+                  decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(6)),
                   child: Text(_countdown,
                       style: TextStyle(color: Colors.red[700], fontSize: 11, fontWeight: FontWeight.bold)),
                 ),
+                const SizedBox(height: 8),
+                if (productId.isNotEmpty && merchantId.isNotEmpty)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 28,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        widget.ref.read(cartProvider.notifier).addItem(LocalCartItem(
+                          productId: productId,
+                          name: nameAr,
+                          basePriceUSD: price,
+                          merchantId: merchantId,
+                          quantity: 1,
+                          unit: unit,
+                        ));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('تم الإضافة للسلة'),
+                          backgroundColor: Color(0xFFB87333),
+                          duration: Duration(seconds: 1),
+                        ));
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFB87333),
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        elevation: 0,
+                      ),
+                      child: const Text('أضف للسلة', style: TextStyle(fontSize: 11)),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -546,7 +576,7 @@ class _ReorderCard extends StatelessWidget {
     final merchantName = item['merchantName'] ?? '';
     final price = (item['basePriceIQD'] as num?)?.toDouble() ?? 0;
     final imageUrl = item['imageUrl'] ?? '';
-    final isOverdue = (item['urgencyScore'] as num?)?.toDouble() ?? 0 >= 1.0;
+    final isOverdue = ((item['urgencyScore'] as num?)?.toDouble() ?? 0) >= 1.0;
     final productId = item['productId'] ?? '';
     final merchantId = item['merchantId'] ?? '';
     final unit = item['unit'] ?? 'حبة';
