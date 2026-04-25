@@ -488,7 +488,7 @@ class _OrdersSkeleton extends StatelessWidget {
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         itemCount: 4,
-        itemBuilder: (_, __) => Container(
+        itemBuilder: (ctx, i) => Container(
           margin: const EdgeInsets.only(bottom: 14),
           height: 140,
           decoration: BoxDecoration(

@@ -79,7 +79,7 @@ class ProfileScreen extends ConsumerWidget {
                       return _StatsRow(availableCredit: credit);
                     },
                     loading: () => _StatsRowSkeleton(),
-                    error: (_, __) => const SizedBox.shrink(),
+                    error: (e, st) => const SizedBox.shrink(),
                   ),
 
                   const SizedBox(height: 24),
@@ -114,12 +114,12 @@ class ProfileScreen extends ConsumerWidget {
 // ─── Profile hero ─────────────────────────────────────────────────────────────
 
 class _ProfileHero extends StatelessWidget {
-  final AppUser? user;
+  final UserSession? user;
   const _ProfileHero({required this.user});
 
   @override
   Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
+    final textTheme = Theme.of(context).textTheme;
     final name = user?.fullName.isNotEmpty == true
         ? user!.fullName
         : AppStrings.guestAccount;
@@ -161,13 +161,13 @@ class _ProfileHero extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(name,
-                        style: tt.headlineSmall?.copyWith(
+                        style: textTheme.headlineSmall?.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w800)),
                     if (phone.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(phone,
-                          style: tt.bodySmall?.copyWith(
+                          style: textTheme.bodySmall?.copyWith(
                               color: Color.fromRGBO(255, 255, 255, 0.75))),
                     ],
                     const SizedBox(height: 10),
@@ -218,7 +218,6 @@ class _StatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
     return Row(
       children: [
         Expanded(
