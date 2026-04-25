@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../constants/app_strings.dart';
+import '../../theme/app_colors.dart';
 import '../home/home_screen.dart';
 import '../search/search_screen.dart';
 import '../cart/cart_screen.dart';
@@ -29,88 +32,123 @@ class RootScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: currentIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: currentIndex, children: screens),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: currentIndex,
         onTap: (i) => ref.read(rootNavProvider.notifier).state = i,
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: const Color(0xFFB87333),
-        unselectedItemColor: Colors.grey,
-        backgroundColor: Colors.white,
-        elevation: 12,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
         items: [
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'الرئيسية',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view_outlined),
-            activeIcon: Icon(Icons.grid_view),
-            label: 'التصفح',
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.home_outlined),
+            activeIcon: const Icon(Icons.home_rounded),
+            label: AppStrings.navHome,
           ),
           BottomNavigationBarItem(
-            icon: Stack(
-              children: [
-                const Icon(Icons.shopping_basket_outlined),
-                if (totalCartItems > 0)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFB87333),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$totalCartItems',
-                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            activeIcon: Stack(
-              children: [
-                const Icon(Icons.shopping_basket),
-                if (totalCartItems > 0)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFB87333),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$totalCartItems',
-                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            label: 'السلة',
+            icon: const Icon(Icons.grid_view_outlined),
+            activeIcon: const Icon(Icons.grid_view_rounded),
+            label: AppStrings.navBrowse,
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long_outlined),
-            activeIcon: Icon(Icons.receipt_long),
-            label: 'طلباتي',
+          BottomNavigationBarItem(
+            icon: _CartIcon(count: totalCartItems, active: false),
+            activeIcon: _CartIcon(count: totalCartItems, active: true),
+            label: AppStrings.navCart,
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'حسابي',
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.receipt_long_outlined),
+            activeIcon: const Icon(Icons.receipt_long_rounded),
+            label: AppStrings.navOrders,
+          ),
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.person_outline_rounded),
+            activeIcon: const Icon(Icons.person_rounded),
+            label: AppStrings.navProfile,
           ),
         ],
       ),
+    );
+  }
+}
+
+// ─── Cart icon with spring bounce badge ──────────────────────────────────────
+
+class _CartIcon extends StatefulWidget {
+  final int count;
+  final bool active;
+  const _CartIcon({required this.count, required this.active});
+
+  @override
+  State<_CartIcon> createState() => _CartIconState();
+}
+
+class _CartIconState extends State<_CartIcon>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _scale;
+  int _prevCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _prevCount = widget.count;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _scale = Tween<double>(begin: 1.0, end: 1.0).animate(_ctrl);
+  }
+
+  @override
+  void didUpdateWidget(_CartIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.count != _prevCount && widget.count > 0) {
+      _scale = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(parent: _ctrl, curve: Curves.elasticOut),
+      );
+      _ctrl.forward(from: 0);
+    }
+    _prevCount = widget.count;
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(widget.active
+            ? Icons.shopping_basket_rounded
+            : Icons.shopping_basket_outlined),
+        if (widget.count > 0)
+          Positioned(
+            right: -4,
+            top: -4,
+            child: ScaleTransition(
+              scale: _scale,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  color: AppColors.copper,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  widget.count > 99 ? '99+' : '${widget.count}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
