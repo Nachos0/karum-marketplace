@@ -676,6 +676,57 @@ namespace Karum.Api.Controllers
             return Ok(new { success = true });
         }
 
+        // ── GET /api/merchants/me/profile ───────────────────────────────────────
+        [HttpGet("profile")]
+        public async Task<IActionResult> GetProfile()
+        {
+            var merchantId = GetCurrentUserId();
+            if (merchantId == Guid.Empty) return Unauthorized();
+
+            var merchant = await _context.Merchants.FindAsync(merchantId);
+            if (merchant == null) return NotFound();
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    merchant.Id,
+                    merchant.StoreName,
+                    merchant.Email,
+                    merchant.FullName,
+                    merchant.PhoneNumber,
+                    merchant.WhatsAppNumber,
+                    merchant.LogoUrl,
+                    merchant.BannerUrl,
+                    merchant.City,
+                    merchant.MinimumOrderValueIQD,
+                    merchant.DeliveryZones,
+                    VerificationStatus = merchant.VerificationStatus.ToString(),
+                    merchant.VerifiedAt
+                }
+            });
+        }
+
+        // ── POST /api/merchants/me/verification ─────────────────────────────────
+        [HttpPost("verification")]
+        public async Task<IActionResult> SubmitVerification([FromBody] VerificationSubmitDto request)
+        {
+            var merchantId = GetCurrentUserId();
+            if (merchantId == Guid.Empty) return Unauthorized();
+
+            var merchant = await _context.Merchants.FindAsync(merchantId);
+            if (merchant == null) return NotFound();
+
+            if (!string.IsNullOrEmpty(request.LicenseDocumentUrl))
+                merchant.VerificationDocUrl = request.LicenseDocumentUrl;
+
+            merchant.VerificationStatus = VerificationStatus.Pending;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { success = true, message = "تم إرسال طلب التحقق بنجاح" });
+        }
+
         // ── PATCH /api/merchants/me/profile ─────────────────────────────────────
         [HttpPatch("profile")]
         public async Task<IActionResult> UpdateProfile([FromBody] MerchantProfileUpdateDto request)
@@ -768,5 +819,10 @@ namespace Karum.Api.Controllers
         public string? PhoneNumber { get; set; }
         public string? WhatsAppNumber { get; set; }
         public List<int>? DeliveryZones { get; set; }
+    }
+
+    public class VerificationSubmitDto
+    {
+        public string? LicenseDocumentUrl { get; set; }
     }
 }

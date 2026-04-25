@@ -4,7 +4,11 @@ using Karum.Api.Data;
 using Karum.Api.Models;
 using System;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Karum.Api.Controllers
 {
@@ -14,8 +18,31 @@ namespace Karum.Api.Controllers
     {
         private readonly KarumDbContext _context;
         private const decimal CommissionRate = 0.02m;
+        private const string JwtSecret = "karum-super-secret-jwt-key-2025-iraq-wholesale";
 
         public MerchantsController(KarumDbContext context) { _context = context; }
+
+        private string GenerateJwt(Merchant merchant)
+        {
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtSecret));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var claims = new[]
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, merchant.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, merchant.Email),
+                new Claim("role", merchant.Role.ToString()),
+                new Claim("merchantId", merchant.Id.ToString()),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            };
+            var jwt = new JwtSecurityToken(
+                issuer: "karum.iq",
+                audience: "karum-mobile",
+                claims: claims,
+                expires: DateTime.UtcNow.AddDays(90),
+                signingCredentials: creds
+            );
+            return new JwtSecurityTokenHandler().WriteToken(jwt);
+        }
 
         // GET /api/merchants — only real registered merchants (no seed/mock filtering needed since they're all real)
         [HttpGet]
@@ -157,11 +184,11 @@ namespace Karum.Api.Controllers
         {
             var merchant = await _context.Merchants
                 .FirstOrDefaultAsync(m => m.Email == request.Email && m.PasswordHash == request.Password);
-            if (merchant == null) return Unauthorized("Invalid credentials.");
+            if (merchant == null) return Unauthorized(new { message = "بيانات الدخول غير صحيحة" });
 
             return Ok(new {
-                token = "dummy-merchant-jwt-for-mvp",
-                merchant = new { merchant.Id, merchant.Email, merchant.StoreName, merchant.FullName, Role = "Merchant" }
+                token = GenerateJwt(merchant),
+                merchant = new { merchant.Id, merchant.Email, merchant.StoreName, merchant.FullName, merchant.PhoneNumber, Role = "Merchant" }
             });
         }
 

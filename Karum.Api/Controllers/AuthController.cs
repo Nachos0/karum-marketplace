@@ -198,11 +198,11 @@ namespace Karum.Api.Controllers
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
         {
             if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
-                return BadRequest("Email and Password are required.");
+                return BadRequest(new { message = "البريد الإلكتروني وكلمة المرور مطلوبان" });
 
             var user = await _context.Users
                 .FirstOrDefaultAsync(u => u.Email == request.Email && u.PasswordHash == request.Password);
-            if (user == null) return Unauthorized("Invalid credentials.");
+            if (user == null) return Unauthorized(new { message = "بيانات الدخول غير صحيحة" });
 
             return Ok(new { token = GenerateJwt(user), user = UserDto(user) });
         }

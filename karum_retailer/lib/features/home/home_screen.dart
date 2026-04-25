@@ -63,12 +63,16 @@ class HomeScreen extends ConsumerWidget {
 
           // ── 2. Search bar ─────────────────────────────────────────────────
           SliverToBoxAdapter(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SearchScreen()),
+            child: Semantics(
+              button: true,
+              label: AppStrings.searchHint,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SearchScreen()),
+                ),
+                child: const _SearchBar(),
               ),
-              child: const _SearchBar(),
             ),
           ),
 
@@ -103,16 +107,21 @@ class HomeScreen extends ConsumerWidget {
           ),
 
           // ── 5. Merchants ──────────────────────────────────────────────────
-          SliverToBoxAdapter(child: _sectionHeader(AppStrings.merchants)),
           SliverToBoxAdapter(
             child: merchantsAsync.when(
               data: (merchants) => merchants.isEmpty
                   ? const SizedBox.shrink()
-                  : _MerchantsRow(merchants: merchants),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionHeader(context, AppStrings.merchants),
+                        _MerchantsRow(merchants: merchants),
+                      ],
+                    ),
               loading: () => const _SectionSkeleton(
+                label: AppStrings.merchants,
                 cardWidth: 280,
                 cardHeight: 170,
-                showLabel: false,
               ),
               error: (e, _) => _ErrorRetry(
                 message: AppStrings.loadError,
@@ -140,11 +149,11 @@ class HomeScreen extends ConsumerWidget {
                   const _SectionSkeleton(
                     label: AppStrings.popularProducts,
                     cardWidth: 150,
-                    cardHeight: 200,
+                    cardHeight: 240,
                   ),
                   const _SectionSkeleton(
                     cardWidth: 150,
-                    cardHeight: 200,
+                    cardHeight: 240,
                     showLabel: false,
                   ),
                 ],
@@ -162,32 +171,27 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _sectionHeader(String title, {VoidCallback? onViewAll}) {
+  Widget _sectionHeader(BuildContext context, String title, {VoidCallback? onViewAll}) {
+    final tt = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Title first → rightmost position in RTL (correct Arabic reading order)
+          Text(title, style: tt.titleLarge),
           if (onViewAll != null)
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onViewAll,
-              child: Text(
-                AppStrings.viewAll,
-                style: GoogleFonts.tajawal(
-                  color: AppColors.copper,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                child: Text(
+                  AppStrings.viewAll,
+                  style: tt.labelMedium?.copyWith(color: AppColors.copper),
                 ),
               ),
             ),
-          Text(
-            title,
-            style: GoogleFonts.cairo(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
         ],
       ),
     );
@@ -229,6 +233,7 @@ class _HomeHeader extends StatelessWidget {
                 _IconBtn(
                   icon: Icons.notifications_outlined,
                   onTap: onNotifTap,
+                  semanticLabel: 'الإشعارات',
                 ),
                 const SizedBox(width: 4),
                 _CartIconBtn(totalItems: totalItems, onTap: onCartTap),
@@ -252,7 +257,7 @@ class _HomeHeader extends StatelessWidget {
                     Text(
                       AppStrings.homeSubtitle,
                       style: GoogleFonts.tajawal(
-                        color: Colors.white70,
+                        color: Color.fromRGBO(255, 255, 255, 0.7),
                         fontSize: 11,
                       ),
                     ),
@@ -292,16 +297,21 @@ class _HomeHeader extends StatelessWidget {
 class _IconBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
-  const _IconBtn({required this.icon, required this.onTap});
+  final String semanticLabel;
+  const _IconBtn({required this.icon, required this.onTap, this.semanticLabel = ''});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: Icon(icon, color: Colors.white, size: 24),
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Icon(icon, color: Colors.white, size: 24),
+        ),
       ),
     );
   }
@@ -314,39 +324,43 @@ class _CartIconBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            const Center(
-              child: Icon(Icons.shopping_basket_outlined, color: Colors.white, size: 24),
-            ),
-            if (totalItems > 0)
-              Positioned(
-                top: 2,
-                left: 2,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$totalItems',
-                    style: GoogleFonts.cairo(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.copper,
-                      height: 1,
+    return Semantics(
+      button: true,
+      label: 'السلة${totalItems > 0 ? '، $totalItems منتجات' : ''}',
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              const Center(
+                child: Icon(Icons.shopping_basket_outlined, color: Colors.white, size: 24),
+              ),
+              if (totalItems > 0)
+                Positioned(
+                  top: 2,
+                  left: 2,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$totalItems',
+                      style: GoogleFonts.cairo(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.copper,
+                        height: 1,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -366,7 +380,7 @@ class _SearchBar extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       height: 48,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardWhite,
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(color: AppColors.shadowLight, blurRadius: 8, offset: Offset(0, 2)),
@@ -405,18 +419,9 @@ class _FlashDealsSection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-          child: Row(
-            children: [
-              const SizedBox(width: 6),
-              Text(
-                AppStrings.flashDeals,
-                style: GoogleFonts.cairo(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-            ],
+          child: Text(
+            AppStrings.flashDeals,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
         SizedBox(
@@ -613,11 +618,7 @@ class _ReorderSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
           child: Text(
             AppStrings.reorderSection,
-            style: GoogleFonts.cairo(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
         SizedBox(
@@ -703,7 +704,7 @@ class _ReorderCardState extends ConsumerState<_ReorderCard>
         height: 80,
         margin: const EdgeInsets.only(left: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.cardWhite,
           borderRadius: BorderRadius.circular(12),
           border: isOverdue
               ? const Border(right: BorderSide(color: AppColors.copper, width: 3))
@@ -814,16 +815,7 @@ class _MerchantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MerchantScreen(
-          merchantId: merchant.id,
-          merchantName: merchant.businessName,
-          bannerUrl: merchant.bannerUrl,
-          logoUrl: merchant.logoUrl,
-        ),
-      )),
-      child: Container(
+    return Container(
         width: 280,
         height: 170,
         margin: const EdgeInsets.only(left: 12, bottom: 4),
@@ -835,7 +827,20 @@ class _MerchantCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: Stack(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => MerchantScreen(
+                  merchantId: merchant.id,
+                  merchantName: merchant.businessName,
+                  bannerUrl: merchant.bannerUrl,
+                  logoUrl: merchant.logoUrl,
+                ),
+              )),
+              splashColor: Color.fromRGBO(255, 255, 255, 0.15),
+              highlightColor: Color.fromRGBO(255, 255, 255, 0.08),
+              child: Stack(
             fit: StackFit.expand,
             children: [
               // Full-bleed banner
@@ -892,7 +897,7 @@ class _MerchantCard extends StatelessWidget {
                                 Text(
                                   merchant.city.isNotEmpty ? merchant.city : AppStrings.basra,
                                   style: GoogleFonts.tajawal(
-                                    color: Colors.white70,
+                                    color: Color.fromRGBO(255, 255, 255, 0.7),
                                     fontSize: 11,
                                   ),
                                 ),
@@ -909,10 +914,11 @@ class _MerchantCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
+          ),      // Stack
+        ),        // InkWell
+      ),          // Material
+    ),            // ClipRRect
+  );              // Container
   }
 }
 
@@ -934,15 +940,11 @@ class _ProductCategoryRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
           child: Text(
             category,
-            style: GoogleFonts.cairo(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
         SizedBox(
-          height: 200,
+          height: 240,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -963,34 +965,42 @@ class _ProductCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isOutOfStock = product.stockQuantity == 0;
 
-    return GestureDetector(
-      onTap: () {
-        if (isOutOfStock) return;
-        if (product.priceTiers.isNotEmpty) {
-          _showTierSheet(context, ref);
-        } else {
-          HapticFeedback.mediumImpact();
-          _addToCart(ref, product.minOrderQuantity);
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(AppStrings.addedToCart,
-                style: GoogleFonts.tajawal(color: Colors.white)),
-            backgroundColor: AppColors.copper,
-            duration: const Duration(seconds: 1),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ));
-        }
-      },
-      child: Container(
-        width: 150,
-        margin: const EdgeInsets.only(left: 12, bottom: 4),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [
-            BoxShadow(color: AppColors.shadowLight, blurRadius: 8, offset: Offset(0, 2)),
-          ],
-        ),
+    return Container(
+      width: 150,
+      margin: const EdgeInsets.only(left: 12, bottom: 4),
+      decoration: BoxDecoration(
+        color: AppColors.cardWhite,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [
+          BoxShadow(color: AppColors.shadowLight, blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              if (isOutOfStock) return;
+              if (product.priceTiers.isNotEmpty) {
+                _showTierSheet(context, ref);
+              } else {
+                HapticFeedback.mediumImpact();
+                _addToCart(ref, product.minOrderQuantity);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(AppStrings.addedToCart),
+                  backgroundColor: AppColors.copper,
+                  duration: const Duration(seconds: 1),
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ));
+              }
+            },
+            splashColor: Color.fromRGBO(184, 115, 51, 0.08),
+            highlightColor: Color.fromRGBO(184, 115, 51, 0.04),
+            child: SizedBox(
+              width: 150,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1049,32 +1059,41 @@ class _ProductCard extends ConsumerWidget {
                     if (!isOutOfStock)
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: GestureDetector(
-                          onTap: () {
-                            if (product.priceTiers.isNotEmpty) {
-                              _showTierSheet(context, ref);
-                            } else {
-                              HapticFeedback.mediumImpact();
-                              _addToCart(ref, product.minOrderQuantity);
-                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                content: Text(AppStrings.addedToCart,
-                                    style: GoogleFonts.tajawal(color: Colors.white)),
-                                backgroundColor: AppColors.copper,
-                                duration: const Duration(seconds: 1),
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                              ));
-                            }
-                          },
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: const BoxDecoration(
-                              color: AppColors.copper,
-                              shape: BoxShape.circle,
+                        child: Semantics(
+                          button: true,
+                          label: 'أضف للسلة',
+                          child: GestureDetector(
+                            onTap: () {
+                              if (product.priceTiers.isNotEmpty) {
+                                _showTierSheet(context, ref);
+                              } else {
+                                HapticFeedback.mediumImpact();
+                                _addToCart(ref, product.minOrderQuantity);
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  content: Text(AppStrings.addedToCart),
+                                  backgroundColor: AppColors.copper,
+                                  duration: const Duration(seconds: 1),
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12)),
+                                ));
+                              }
+                            },
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.copper,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.add, color: Colors.white, size: 18),
+                                ),
+                              ),
                             ),
-                            child: const Icon(Icons.add, color: Colors.white, size: 18),
                           ),
                         ),
                       )
@@ -1092,9 +1111,12 @@ class _ProductCard extends ConsumerWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
+        ),     // outer Column
+      ),       // SizedBox
+    ),         // InkWell
+  ),           // Material
+),             // ClipRRect
+);             // Container
   }
 
   void _addToCart(WidgetRef ref, int qty) {
@@ -1113,7 +1135,8 @@ class _ProductCard extends ConsumerWidget {
   void _showTierSheet(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.warmWhite,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -1315,8 +1338,8 @@ class _SectionSkeleton extends StatelessWidget {
       children: [
         if (showLabel && label.isNotEmpty)
           Shimmer.fromColors(
-            baseColor: const Color(0xFFE0E0E0),
-            highlightColor: const Color(0xFFF5F5F5),
+            baseColor: AppColors.bgGrey,
+            highlightColor: AppColors.cardWhite,
             child: Container(
               margin: const EdgeInsets.fromLTRB(16, 20, 16, 10),
               width: 140,
@@ -1328,8 +1351,8 @@ class _SectionSkeleton extends StatelessWidget {
             ),
           ),
         Shimmer.fromColors(
-          baseColor: const Color(0xFFE0E0E0),
-          highlightColor: const Color(0xFFF5F5F5),
+          baseColor: AppColors.bgGrey,
+          highlightColor: AppColors.cardWhite,
           child: SizedBox(
             height: cardHeight,
             child: ListView.builder(

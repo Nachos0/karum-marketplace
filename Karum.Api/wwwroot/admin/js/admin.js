@@ -136,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password })
             });
-            const json = await res.json();
+            const json = await res.json().catch(() => ({}));
             if (res.ok) {
                 const d = json.data || json;
                 // Validate Admin role

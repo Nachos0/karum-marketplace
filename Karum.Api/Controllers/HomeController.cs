@@ -79,7 +79,7 @@ namespace Karum.Api.Controllers
 
             // 4. Top Merchants
             var topMerchants = await _context.Merchants
-                .Where(m => m.IsActive && m.VerificationStatus == VerificationStatus.Premium || m.VerificationStatus == VerificationStatus.Verified)
+                .Where(m => m.IsActive && (m.VerificationStatus == VerificationStatus.Premium || m.VerificationStatus == VerificationStatus.Verified))
                 .Take(10)
                 .Select(m => new
                 {

@@ -49,10 +49,72 @@ namespace Karum.Api.Controllers
             await _context.SaveChangesAsync();
             return Ok(new { rate = setting.CurrentExchangeRate, lastUpdated = setting.LastUpdated });
         }
+
+        // GET /api/settings/platform
+        [HttpGet("platform")]
+        public async Task<IActionResult> GetPlatformSettings()
+        {
+            var setting = await _context.SystemSettings.FirstOrDefaultAsync();
+            if (setting == null)
+                return Ok(new { commissionRate = 2m, minOrderIQD = 50000m, maintenanceMode = false });
+
+            return Ok(new
+            {
+                commissionRate = setting.CommissionRate * 100, // stored as 0.02, return as 2 (%)
+                minOrderIQD = setting.MinOrderIQD,
+                maintenanceMode = setting.MaintenanceMode
+            });
+        }
+
+        // PUT /api/settings/platform
+        [HttpPut("platform")]
+        public async Task<IActionResult> UpdatePlatformSettings([FromBody] PlatformSettingsDto request)
+        {
+            var setting = await _context.SystemSettings.FirstOrDefaultAsync();
+            if (setting == null)
+            {
+                setting = new SystemSetting();
+                _context.SystemSettings.Add(setting);
+            }
+            setting.CommissionRate = request.CommissionRate / 100m; // store as decimal (0.02)
+            setting.MinOrderIQD = request.MinOrderIQD;
+            setting.LastUpdated = System.DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, message = "تم حفظ الإعدادات" });
+        }
+
+        // PUT /api/settings/maintenance
+        [HttpPut("maintenance")]
+        public async Task<IActionResult> SetMaintenance([FromBody] MaintenanceDto request)
+        {
+            var setting = await _context.SystemSettings.FirstOrDefaultAsync();
+            if (setting == null)
+            {
+                setting = new SystemSetting { MaintenanceMode = request.Enabled };
+                _context.SystemSettings.Add(setting);
+            }
+            else
+            {
+                setting.MaintenanceMode = request.Enabled;
+            }
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, maintenanceMode = setting.MaintenanceMode });
+        }
     }
 
     public class ExchangeRateDto
     {
         public decimal Rate { get; set; }
+    }
+
+    public class PlatformSettingsDto
+    {
+        public decimal CommissionRate { get; set; } = 2m;
+        public decimal MinOrderIQD { get; set; } = 50000m;
+    }
+
+    public class MaintenanceDto
+    {
+        public bool Enabled { get; set; }
     }
 }
