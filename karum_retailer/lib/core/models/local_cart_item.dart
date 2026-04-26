@@ -1,43 +1,32 @@
-import 'package:hive/hive.dart';
+import 'product_model.dart';
 
-part 'local_cart_item.g.dart';
-
-@HiveType(typeId: 0)
 class LocalCartItem {
-  @HiveField(0)
-  final String productId;
-
-  @HiveField(1)
-  final String name;
-
-  @HiveField(2)
-  final double basePriceUSD; // field name kept for Hive compat; stores IQD value
-
-  @HiveField(3)
-  final String merchantId;
-
-  @HiveField(4)
+  final ProductModel product;
   int quantity;
 
-  @HiveField(5)
+  LocalCartItem({required this.product, required this.quantity});
+
+  double get subtotal => product.effectivePrice * quantity;
+}
+
+class CartGroup {
+  final String merchantId;
   final String merchantName;
+  final String? merchantLogoUrl;
+  final String? merchantColor;
+  final List<LocalCartItem> items;
+  final double minimumOrderIQD;
 
-  @HiveField(6)
-  final String imageUrl;
-
-  @HiveField(7)
-  final String unit;
-
-  LocalCartItem({
-    required this.productId,
-    required this.name,
-    required this.basePriceUSD, // actually IQD — named this for Hive backward compat
+  const CartGroup({
     required this.merchantId,
-    required this.quantity,
-    this.merchantName = '',
-    this.imageUrl = '',
-    this.unit = 'حبة',
+    required this.merchantName,
+    this.merchantLogoUrl,
+    this.merchantColor,
+    required this.items,
+    required this.minimumOrderIQD,
   });
 
-  double get priceIQD => basePriceUSD;
+  double get total => items.fold(0, (s, i) => s + i.subtotal);
+  int get itemCount => items.fold(0, (s, i) => s + i.quantity);
+  bool get meetsMinimum => total >= minimumOrderIQD;
 }

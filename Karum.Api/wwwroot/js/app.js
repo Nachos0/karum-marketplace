@@ -23,7 +23,7 @@ function authHeaders(extra = {}) {
 
 async function apiGet(path) {
     const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401]', path, 'token:', AUTH_TOKEN ? AUTH_TOKEN.substring(0,20) : 'null'); logout(); throw new Error('unauthorized'); }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || 'خطأ في الخادم');
     return json.data !== undefined ? json.data : json;
@@ -34,7 +34,7 @@ async function apiPost(path, body) {
         method: 'POST', headers: authHeaders(),
         body: JSON.stringify(body)
     });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401] POST', path); logout(); throw new Error('unauthorized'); }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || 'خطأ في الخادم');
     return json.data !== undefined ? json.data : json;
@@ -45,7 +45,7 @@ async function apiPatch(path, body = {}) {
         method: 'PATCH', headers: authHeaders(),
         body: JSON.stringify(body)
     });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401] PATCH', path); logout(); throw new Error('unauthorized'); }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || 'خطأ في الخادم');
     return json.data !== undefined ? json.data : json;
@@ -56,7 +56,7 @@ async function apiPut(path, body) {
         method: 'PUT', headers: authHeaders(),
         body: JSON.stringify(body)
     });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401] PUT', path); logout(); throw new Error('unauthorized'); }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || 'خطأ في الخادم');
     return json.data !== undefined ? json.data : json;
@@ -64,7 +64,7 @@ async function apiPut(path, body) {
 
 async function apiDelete(path) {
     const res = await fetch(`${API_BASE}${path}`, { method: 'DELETE', headers: authHeaders() });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401] DELETE', path); logout(); throw new Error('unauthorized'); }
     return res.ok;
 }
 
@@ -74,7 +74,7 @@ async function apiPostForm(path, formData) {
         headers: { 'Authorization': `Bearer ${AUTH_TOKEN}` },
         body: formData
     });
-    if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (res.status === 401) { console.error('[KARUM 401] FORM', path); logout(); throw new Error('unauthorized'); }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || 'خطأ في الخادم');
     return json.data !== undefined ? json.data : json;
@@ -97,10 +97,20 @@ function showToast(msg, type = 'success') {
 }
 
 // ── Auth ───────────────────────────────────────────────────────────────────────
+function isTokenValid(token) {
+    if (!token || token.split('.').length !== 3) return false;
+    try {
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        return payload.exp && payload.exp * 1000 > Date.now();
+    } catch { return false; }
+}
+
 function checkAuth() {
     const overlay = el('login-overlay');
     const main = el('dashboard-main');
-    if (!AUTH_TOKEN) {
+    if (!AUTH_TOKEN || !isTokenValid(AUTH_TOKEN)) {
+        AUTH_TOKEN = null;
+        localStorage.removeItem('auth_token');
         overlay.style.display = 'flex';
         main.style.display = 'none';
     } else {
@@ -510,8 +520,13 @@ function acceptAndPrint() {
 // ── Past Orders ────────────────────────────────────────────────────────────────
 async function loadPastOrders() {
     try {
-        const data = await apiGet('/merchants/me/orders?status=Completed,Cancelled');
-        const orders = Array.isArray(data) ? data : (data.items || []);
+        const [deliveredData, cancelledData] = await Promise.all([
+            apiGet('/merchants/me/orders?status=Delivered&pageSize=100').catch(() => []),
+            apiGet('/merchants/me/orders?status=Cancelled&pageSize=100').catch(() => []),
+        ]);
+        const toArr = (d) => Array.isArray(d) ? d : (d?.items || []);
+        const orders = [...toArr(deliveredData), ...toArr(cancelledData)]
+            .sort((a, b) => new Date(b.orderDate || b.createdAt) - new Date(a.orderDate || a.createdAt));
         const tbody = el('past-orders-tbody');
         if (!tbody) return;
         tbody.innerHTML = '';
@@ -519,8 +534,8 @@ async function loadPastOrders() {
             tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#aaa;">لا توجد طلبات مكتملة بعد</td></tr>';
             return;
         }
-        const statusMap = { 'Processing': 'جاري التجهيز', 'Completed': 'مكتمل', 'Pending': 'معلق', 'Cancelled': 'ملغي', 'OutForDelivery': 'في الطريق', 'Delivered': 'تم التسليم' };
-        const statusColor = { 'Processing': '#1565c0', 'Completed': '#2e7d32', 'Pending': '#e65100', 'Cancelled': '#c62828', 'OutForDelivery': '#6a1b9a', 'Delivered': '#2e7d32' };
+        const statusMap = { 'Pending': 'معلق', 'Accepted': 'مقبول', 'Preparing': 'جاري التجهيز', 'OutForDelivery': 'في الطريق', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي' };
+        const statusColor = { 'Pending': '#e65100', 'Accepted': '#1565c0', 'Preparing': '#6a1b9a', 'OutForDelivery': '#e65100', 'Delivered': '#2e7d32', 'Cancelled': '#c62828' };
         orders.forEach(o => {
             const date = new Date(o.orderDate || o.createdAt).toLocaleDateString('ar-IQ');
             const total = fmtIQD(o.finalTotalIQD || o.totalAmountIQD);

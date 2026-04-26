@@ -1,175 +1,278 @@
 class AppStrings {
-  AppStrings._();
+  // ── English ────────────────────────────────────────────────────────────────
+  static const Map<String, String> en = {
+    'appName': 'kārum',
+    'tagline': 'Wholesale Made Simple',
+    'login': 'Sign In',
+    'signup': 'Create Account',
+    'phone': 'Phone Number',
+    'password': 'Password',
+    'forgotPassword': 'Forgot Password?',
+    'continueBtn': 'Continue',
+    'home': 'Home',
+    'search': 'Search',
+    'cart': 'Cart',
+    'orders': 'Orders',
+    'profile': 'Profile',
+    'all': 'All',
+    'merchants': 'Merchants',
+    'offers': 'Offers',
+    'searchPlaceholder': 'Search products, merchants…',
+    'featuredMerchants': 'Featured Suppliers',
+    'categories': 'Browse Categories',
+    'seeAll': 'See all',
+    'addToCart': 'Add to Cart',
+    'addedToCart': 'Added!',
+    'caseOf': 'Case of',
+    'perCase': '/ case',
+    'minOrder': 'Min. Order',
+    'deliveryIn': 'Delivery',
+    'paymentTerms': 'Payment Terms',
+    'creditLimit': 'Credit Limit',
+    'placeOrder': 'Place Order',
+    'orderTotal': 'Order Total',
+    'subtotal': 'Subtotal',
+    'deliveryFee': 'Delivery Fee',
+    'free': 'Free',
+    'emptyCart': 'Your cart is empty',
+    'emptyCartSub': 'Add items from suppliers to get started',
+    'orderHistory': 'Order History',
+    'reorder': 'Reorder',
+    'orderNumber': 'Order #',
+    'pending': 'Pending',
+    'processing': 'Processing',
+    'shipped': 'Shipped',
+    'delivered': 'Delivered',
+    'cancelled': 'Cancelled',
+    'myProfile': 'My Profile',
+    'businessInfo': 'Business Info',
+    'settings': 'Settings',
+    'language': 'Language',
+    'notifications': 'Notifications',
+    'paymentMethods': 'Payment Methods',
+    'addresses': 'Delivery Addresses',
+    'creditBalance': 'Credit Balance',
+    'logout': 'Sign Out',
+    'shopNow': 'Shop Now',
+    'verified': 'Verified',
+    'inStock': 'In Stock',
+    'outOfStock': 'Out of Stock',
+    'bulkPricing': 'Bulk Pricing',
+    'savings': 'You Save',
+    'remove': 'Remove',
+    'clearAll': 'Clear All',
+    'recentSearches': 'Recent Searches',
+    'popularNow': 'Popular Now',
+    'hotDeals': 'Hot Deals',
+    'newArrivals': 'New Arrivals',
+    'locationLabel': 'Delivering to',
+    'welcomeBack': 'Welcome back',
+    'noOrders': 'No orders yet',
+    'noOrdersSub': 'Your wholesale orders will appear here',
+    'swipeToRestock': '← Swipe to Restock →',
+    'swipeSubtitle': 'Swipe right to add, left to skip',
+    'helpSupport': 'Help & Support',
+    'version': 'Version 1.0.0',
+    'businessName': 'Business Name',
+    'businessType': 'Business Type',
+    'crNumber': 'Commercial Registration',
+    'location': 'Location',
+    'startOrdering': 'Start Ordering',
+    'businessDetails': 'Business Details',
+    'verificationCode': 'Verification Code',
+    'otpSentTo': 'Enter the code sent to',
+    'resendCode': 'Resend Code',
+    'supermarket': 'Supermarket',
+    'groceryStore': 'Grocery Store',
+    'wholesaleShop': 'Wholesale Shop',
+    'available': 'available',
+    'used': 'used',
+    'totalOrders': 'Total Orders',
+    'totalSpent': 'Total Spent',
+    'suppliers': 'Suppliers',
+    'myPoints': 'My Points',
+    'switchBusiness': 'Switch Business',
+    'since': 'Since',
+    'downloadInvoice': 'Download Invoice',
+    'payNow': 'Pay Now',
+    'dueDate': 'Due Date',
+    'english': 'English',
+    'arabic': 'العربية',
+    'net': 'Net',
+    'days': 'days',
+    'products': 'Products',
+    'rating': 'Rating',
+    'description': 'Description',
+    'specifications': 'Specifications',
+    'sku': 'SKU',
+    'units': 'units',
+    'cases': 'cases',
+    'good_morning': 'Good morning,',
+    'welcome': 'Welcome',
+    'featured_merchants': 'Featured Suppliers',
+    'search_hint': 'Search products, merchants…',
+    'recent_searches': 'Recent Searches',
+    'min_order': 'Min. Order',
+    'delivery': 'Delivery',
+    'cart_empty': 'Your cart is empty',
+    'clear_all': 'Clear All',
+    'place_order': 'Place Order',
+    'add_to_cart': 'Add to Cart',
+    'out_of_stock': 'Out of Stock',
+    'in_stock': 'in stock',
+    'unit': 'Unit',
+    'bulk_pricing': 'Bulk Pricing',
+    'specs': 'Specs',
+    'no_orders': 'No orders yet',
+    'credit_line': 'Credit Line',
+    'active': 'Active',
+    'limit': 'Limit',
+    'total_spent': 'Total Spent',
+    'points': 'Points',
+    'help': 'Help & Support',
+    'about': 'About',
+    'cancel': 'Cancel',
+    'retailer': 'Retailer',
+  };
 
-  // ── App ───────────────────────────────────────────────────────────────────
-  static const String appName          = 'كارم';
-  static const String appTagline       = 'المنصة الأكبر لتجار التجزئة في العراق';
+  // ── Arabic ─────────────────────────────────────────────────────────────────
+  static const Map<String, String> ar = {
+    'appName': 'كَارُم',
+    'tagline': 'الجملة بكل سهولة',
+    'login': 'تسجيل الدخول',
+    'signup': 'إنشاء حساب',
+    'phone': 'رقم الهاتف',
+    'password': 'كلمة المرور',
+    'forgotPassword': 'نسيت كلمة المرور؟',
+    'continueBtn': 'متابعة',
+    'home': 'الرئيسية',
+    'search': 'البحث',
+    'cart': 'السلة',
+    'orders': 'الطلبات',
+    'profile': 'حسابي',
+    'all': 'الكل',
+    'merchants': 'الموردون',
+    'offers': 'العروض',
+    'searchPlaceholder': 'ابحث عن منتجات أو موردين…',
+    'featuredMerchants': 'الموردون المميزون',
+    'categories': 'تصفح الفئات',
+    'seeAll': 'عرض الكل',
+    'addToCart': 'أضف للسلة',
+    'addedToCart': 'تمت الإضافة!',
+    'caseOf': 'كرتون',
+    'perCase': '/ كرتون',
+    'minOrder': 'الحد الأدنى',
+    'deliveryIn': 'التوصيل',
+    'paymentTerms': 'شروط الدفع',
+    'creditLimit': 'حد الائتمان',
+    'placeOrder': 'تأكيد الطلب',
+    'orderTotal': 'إجمالي الطلب',
+    'subtotal': 'المجموع الفرعي',
+    'deliveryFee': 'رسوم التوصيل',
+    'free': 'مجاني',
+    'emptyCart': 'سلتك فارغة',
+    'emptyCartSub': 'أضف منتجات من الموردين للبدء',
+    'orderHistory': 'سجل الطلبات',
+    'reorder': 'إعادة الطلب',
+    'orderNumber': 'طلب #',
+    'pending': 'قيد الانتظار',
+    'processing': 'جاري التجهيز',
+    'shipped': 'تم الشحن',
+    'delivered': 'تم التوصيل',
+    'cancelled': 'ملغى',
+    'myProfile': 'ملفي الشخصي',
+    'businessInfo': 'معلومات الشركة',
+    'settings': 'الإعدادات',
+    'language': 'اللغة',
+    'notifications': 'الإشعارات',
+    'paymentMethods': 'طرق الدفع',
+    'addresses': 'عناوين التوصيل',
+    'creditBalance': 'رصيد الائتمان',
+    'logout': 'تسجيل الخروج',
+    'shopNow': 'تسوق الآن',
+    'verified': 'موثق',
+    'inStock': 'متوفر',
+    'outOfStock': 'غير متوفر',
+    'bulkPricing': 'أسعار الكميات',
+    'savings': 'توفير',
+    'remove': 'حذف',
+    'clearAll': 'مسح الكل',
+    'recentSearches': 'عمليات البحث الأخيرة',
+    'popularNow': 'الأكثر طلباً',
+    'hotDeals': 'عروض حصرية',
+    'newArrivals': 'وصل حديثاً',
+    'locationLabel': 'التوصيل إلى',
+    'welcomeBack': 'أهلاً بعودتك',
+    'noOrders': 'لا توجد طلبات بعد',
+    'noOrdersSub': 'ستظهر طلباتك بالجملة هنا',
+    'swipeToRestock': '← اسحب للتخزين →',
+    'swipeSubtitle': 'اسحب يميناً لإضافة، يساراً لتجاهل',
+    'helpSupport': 'المساعدة والدعم',
+    'version': 'الإصدار 1.0.0',
+    'businessName': 'اسم الشركة',
+    'businessType': 'نوع النشاط',
+    'crNumber': 'السجل التجاري',
+    'location': 'الموقع',
+    'startOrdering': 'ابدأ الطلب',
+    'businessDetails': 'معلومات شركتك',
+    'verificationCode': 'رمز التحقق',
+    'otpSentTo': 'أدخل الرمز المرسل إلى',
+    'resendCode': 'إعادة إرسال الرمز',
+    'supermarket': 'سوبرماركت',
+    'groceryStore': 'بقالة',
+    'wholesaleShop': 'محل جملة',
+    'available': 'متاح',
+    'used': 'مستخدم',
+    'totalOrders': 'إجمالي الطلبات',
+    'totalSpent': 'إجمالي الإنفاق',
+    'suppliers': 'الموردون',
+    'myPoints': 'نقاطي',
+    'switchBusiness': 'تبديل الشركة',
+    'since': 'منذ',
+    'downloadInvoice': 'تحميل الفاتورة',
+    'payNow': 'ادفع الآن',
+    'dueDate': 'تاريخ الاستحقاق',
+    'english': 'English',
+    'arabic': 'العربية',
+    'net': 'صافي',
+    'days': 'يوم',
+    'products': 'المنتجات',
+    'rating': 'التقييم',
+    'description': 'الوصف',
+    'specifications': 'المواصفات',
+    'sku': 'رمز المنتج',
+    'units': 'وحدة',
+    'cases': 'كراتين',
+    'good_morning': 'صباح الخير،',
+    'welcome': 'أهلاً',
+    'featured_merchants': 'الموردون المميزون',
+    'search_hint': 'ابحث عن منتجات أو موردين…',
+    'recent_searches': 'عمليات البحث الأخيرة',
+    'min_order': 'الحد الأدنى',
+    'delivery': 'التوصيل',
+    'cart_empty': 'سلتك فارغة',
+    'clear_all': 'مسح الكل',
+    'place_order': 'تأكيد الطلب',
+    'add_to_cart': 'أضف للسلة',
+    'out_of_stock': 'غير متوفر',
+    'in_stock': 'متوفر',
+    'unit': 'الوحدة',
+    'bulk_pricing': 'أسعار الكميات',
+    'specs': 'المواصفات',
+    'no_orders': 'لا توجد طلبات',
+    'credit_line': 'خط الائتمان',
+    'active': 'نشط',
+    'limit': 'الحد',
+    'total_spent': 'إجمالي الإنفاق',
+    'points': 'النقاط',
+    'help': 'المساعدة والدعم',
+    'about': 'حول التطبيق',
+    'cancel': 'إلغاء',
+    'retailer': 'تاجر',
+  };
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  static const String welcome          = 'مرحباً بك';
-  static const String enterPhone       = 'أدخل رقم هاتفك للدخول أو إنشاء حساب';
-  static const String phoneLabel       = 'رقم الهاتف';
-  static const String phoneHint        = '07XX XXX XXXX';
-  static const String sendOtp          = 'إرسال رمز التحقق';
-  static const String verifyPhone      = 'التحقق من الهاتف';
-  static const String otpSentTo        = 'أدخل الرمز المرسل إلى';
-  static const String confirmCode      = 'تأكيد الرمز';
-  static const String resendCode       = 'إعادة إرسال الرمز';
-  static const String resendIn         = 'إعادة الإرسال خلال';
-  static const String second           = 'ثانية';
-  static const String termsNotice      = 'بتسجيل دخولك، أنت توافق على شروط الاستخدام';
-  static const String invalidPhone     = 'أدخل رقم هاتف عراقي صحيح (10 أرقام)';
-  static const String otpIncomplete    = 'أدخل الرمز المكوّن من 6 أرقام';
-  static const String resendFailed     = 'فشل إعادة الإرسال';
-  static const String createAccount    = 'إنشاء حساب';
-  static const String completeProfile  = 'مرحباً! أكمل بياناتك';
-  static const String fullName         = 'الاسم الكامل';
-  static const String shopName         = 'اسم المحل';
-  static const String zone             = 'المنطقة في البصرة';
-  static const String selectZone       = 'اختر منطقتك';
-  static const String referralCode     = 'كود الإحالة (اختياري)';
-  static const String referralHint     = 'إذا دعاك صديق، أدخل كوده هنا وستحصل على مكافأة ترحيبية';
-  static const String logout           = 'تسجيل الخروج';
-  static const String login            = 'تسجيل الدخول';
-
-  // ── Navigation ────────────────────────────────────────────────────────────
-  static const String navHome          = 'الرئيسية';
-  static const String navBrowse        = 'التصفح';
-  static const String navCart          = 'السلة';
-  static const String navOrders        = 'طلباتي';
-  static const String navProfile       = 'حسابي';
-
-  // ── Home ──────────────────────────────────────────────────────────────────
-  static const String greeting         = 'أهلاً،';
-  static const String greetingMorning  = 'صباح الخير،';
-  static const String greetingAfternoon= 'مساء الخير،';
-  static const String greetingEvening  = 'مساء النور،';
-  static const String homeSubtitle     = 'اطلب من أفضل تجار البصرة';
-  static const String viewAll          = 'عرض الكل';
-  static const String filterAll        = 'الكل';
-  static const String filterMerchants  = 'الشركات';
-  static const String filterDeals      = 'عروض اليوم';
-  static const String filterFavorites  = 'المفضلة';
-
-  // ── Search ────────────────────────────────────────────────────────────────
-  static const String searchHint       = 'ابحث عن منتج أو تاجر...';
-  static const String quickSearch      = 'بحث سريع';
-  static const String suggestedProducts= 'منتجات مقترحة';
-  static const String merchantsSection = 'تجار وشركات';
-  static const String noResults        = 'عفواً، لا توجد نتائج مطابقة';
-  static const String noMerchantsMatch = 'لا توجد شركات تطابق هذا البحث';
-
-  // ── Products ──────────────────────────────────────────────────────────────
-  static const String addToCart        = 'أضف للسلة';
-  static const String addedToCart      = 'تم الإضافة للسلة';
-  static const String outOfStock       = 'نفذت الكمية';
-  static const String lowStock         = 'كمية محدودة';
-  static const String inStock          = 'متوفر';
-  static const String minOrderNotMet   = 'الحد الأدنى للطلب لم يتحقق';
-  static const String popularProducts  = 'المنتجات المشهورة';
-  static const String browseByCategory = 'التصفح حسب الفئة';
-
-  // ── Flash Deals ───────────────────────────────────────────────────────────
-  static const String flashDeals       = '⚡ عروض تنتهي قريباً';
-  static const String flashDealsLabel  = 'عروض تنتهي قريباً';
-
-  // ── Reorder ───────────────────────────────────────────────────────────────
-  static const String reorderNow       = 'أضف للسلة';
-  static const String reorderSection   = 'حان وقت إعادة الطلب';
-
-  // ── Merchants ────────────────────────────────────────────────────────────
-  static const String merchants        = 'التجار';
-  static const String noMerchants      = 'لا يوجد تجار مسجلون';
-  static const String verified         = 'موثّق';
-  static const String basra            = 'البصرة';
-
-  // ── Cart ─────────────────────────────────────────────────────────────────
-  static const String cartTitle        = 'سلتك';
-  static const String emptyCart        = 'سلتك فارغة';
-  static const String emptyCartSub     = 'تصفح المنتجات وأضف ما تريد';
-  static const String startShopping    = 'ابدأ التسوق';
-  static const String checkout         = 'إتمام الطلب';
-  static const String totalLabel       = 'الإجمالي';
-  static const String removeItem       = 'حذف';
-  static const String clearCart        = 'مسح السلة';
-
-  // ── Checkout ─────────────────────────────────────────────────────────────
-  static const String orderDetails     = 'تفاصيل الطلب';
-  static const String deliveryAddress  = 'عنوان التوصيل';
-  static const String paymentMethod    = 'طريقة الدفع';
-  static const String cashOnDelivery   = 'الدفع عند الاستلام';
-  static const String walletPayment    = 'رصيد كارم';
-  static const String useWallet        = 'استخدام رصيد المحفظة';
-  static const String orderNotes       = 'ملاحظات (اختياري)';
-  static const String confirmOrder     = 'تأكيد الطلب';
-  static const String next             = 'التالي';
-  static const String back             = 'رجوع';
-  static const String orderPlaced      = 'تم الطلب بنجاح!';
-  static const String trackOrder       = 'تتبع طلبك';
-
-  // ── Orders ───────────────────────────────────────────────────────────────
-  static const String myOrders         = 'طلباتي';
-  static const String activeOrders     = 'الجارية';
-  static const String completedOrders  = 'المكتملة';
-  static const String cancelledOrders  = 'الملغية';
-  static const String noOrders         = 'لا توجد طلبات';
-  static const String repeatOrder      = 'كرر الطلب';
-  static const String itemsAdded       = 'أضيف';
-  static const String itemsToCart      = 'منتجات لسلتك';
-  static const String goToCart         = 'السلة';
-
-  // ── Order statuses ────────────────────────────────────────────────────────
-  static const String statusPending       = 'قيد الانتظار';
-  static const String statusAccepted      = 'مقبول';
-  static const String statusPreparing     = 'جاري التحضير';
-  static const String statusOutForDelivery= 'في الطريق';
-  static const String statusDelivered     = 'مكتمل';
-  static const String statusCancelled     = 'ملغي';
-  static const String statusDisputed      = 'نزاع';
-
-  // ── Profile ───────────────────────────────────────────────────────────────
-  static const String myAccount        = 'حسابي';
-  static const String guestAccount     = 'حساب زائر';
-  static const String trustedMerchant  = 'تاجر موثوق';
-  static const String services         = 'الخدمات';
-  static const String karumBalance     = 'رصيد كارم';
-  static const String creditLimit      = 'الآجل';
-  static const String favorites        = 'المفضلة';
-  static const String myLists          = 'قوائمي';
-  static const String inviteFriends    = 'ادعُ أصحابك';
-  static const String contactUs        = 'تواصل معنا';
-  static const String aboutApp         = 'حول التطبيق';
-  static const String availableCredit  = 'الائتمان المتاح';
-  static const String accountActive    = 'نشط';
-  static const String accountStatus    = 'حالة الحساب';
-
-  // ── Wallet ────────────────────────────────────────────────────────────────
-  static const String walletTitle      = 'رصيد كارم';
-  static const String availableBalance = 'الرصيد المتاح';
-  static const String walletInfo       = 'يمكنك استخدام رصيد كارم عند إتمام الطلب كخصم مباشر من إجمالي الفاتورة.';
-  static const String transactions     = 'سجل المعاملات';
-  static const String noTransactions   = 'لا توجد معاملات بعد';
-  static const String deposit          = 'إيداع';
-  static const String deduction        = 'خصم';
-
-  // ── Errors & States ───────────────────────────────────────────────────────
-  static const String networkError     = 'تعذّر الاتصال بالخادم. تحقق من اتصالك وأعد المحاولة.';
-  static const String loadError        = 'تعذّر التحميل';
-  static const String retry            = 'إعادة المحاولة';
-  static const String errorPrefix      = 'خطأ:';
-  static const String orderFailed      = 'فشل الطلب';
-  static const String loading          = 'جاري التحميل...';
-  static const String noData           = 'لا توجد بيانات';
-
-  // ── Update screen ────────────────────────────────────────────────────────
-  static const String updateRequired   = 'تحديث مطلوب';
-  static const String updateBody       = 'يتوفر تحديث إلزامي جديد. يرجى تحديث التطبيق للمتابعة.';
-  static const String updateNow        = 'تحديث الآن';
-
-  // ── About dialog ─────────────────────────────────────────────────────────
-  static const String aboutTitle       = 'عن كارم';
-  static const String aboutBody        = 'منصة الجملة العراقية';
-  static const String ok               = 'حسناً';
-  static const String version          = 'الإصدار';
-  static const String devModeHint      = '🔧 وضع التطوير — الرمز:';
+  static String t(String lang, String key) {
+    final map = lang == 'ar' ? ar : en;
+    return map[key] ?? key;
+  }
 }

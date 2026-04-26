@@ -1,223 +1,338 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/widgets/product_card.dart';
-import '../../features/products/product_model.dart';
-import '../merchants/merchant_provider.dart';
+import '../../theme/app_colors.dart';
+import '../../core/providers/app_providers.dart';
+import '../../core/models/merchant_model.dart';
+import '../../core/models/product_model.dart';
+import '../../core/widgets/karum_widgets.dart';
+import '../../constants/app_strings.dart';
+import '../product/product_screen.dart';
 
 class MerchantScreen extends ConsumerStatefulWidget {
-  final String merchantId;
-  final String merchantName;
-  final String bannerUrl;
-  final String logoUrl;
-
-  const MerchantScreen({
-    super.key,
-    required this.merchantId,
-    required this.merchantName,
-    this.bannerUrl = '',
-    this.logoUrl = '',
-  });
+  final MerchantModel merchant;
+  const MerchantScreen({super.key, required this.merchant});
 
   @override
   ConsumerState<MerchantScreen> createState() => _MerchantScreenState();
 }
 
 class _MerchantScreenState extends ConsumerState<MerchantScreen> {
-  String _searchQuery = '';
   String? _selectedCategory;
-
-  final List<String> subCategories = [
-    'الكل', 'منتجات الألبان', 'المعلبات', 'المشروبات',
-    'السكاكر والحلويات', 'الاجباس والمكسرات', 'الزيوت', 'ايسكريم',
-    'صلصات وتتبيلات', 'المنتجات المثلجة', 'المنضفات', 'الكوزمتك'
-  ];
 
   @override
   Widget build(BuildContext context) {
-    final productsAsync = ref.watch(merchantProductsProvider(widget.merchantId));
+    final lang = ref.watch(languageProvider);
+    final s = (String k) => AppStrings.t(lang, k);
+    final m = widget.merchant;
+
+    final products = ref.watch(productsProvider({
+      'merchantId': m.id,
+      'category': _selectedCategory,
+      'search': null,
+    }));
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       body: CustomScrollView(
+        physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverAppBar(
-            expandedHeight: 220.0,
-            floating: false,
-            pinned: true,
-            iconTheme: const IconThemeData(color: Colors.white),
-            flexibleSpace: FlexibleSpaceBar(
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.logoUrl.isNotEmpty)
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundImage: NetworkImage(widget.logoUrl),
-                      backgroundColor: Colors.white24,
-                    ),
-                  if (widget.logoUrl.isNotEmpty) const SizedBox(width: 8),
-                  Text(
-                    widget.merchantName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                    ),
-                  ),
-                ],
-              ),
-              background: widget.bannerUrl.isNotEmpty
-                  ? Image.network(
-                      widget.bannerUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (c, e, s) =>
-                          Container(color: const Color(0xFFB87333)),
-                    )
-                  : Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFFB87333), Color(0xFF7A4A1E)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-
-          // Search bar
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF4F6F8),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: TextField(
-                  onChanged: (v) => setState(() => _searchQuery = v.toLowerCase()),
-                  decoration: const InputDecoration(
-                    hintText: 'البحث في المتجر...',
-                    prefixIcon: Icon(Icons.search, color: Colors.grey),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Sub-categories row
-          SliverToBoxAdapter(
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: SizedBox(
-                height: 90,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: subCategories.length,
-                  itemBuilder: (context, index) {
-                    final title = subCategories[index];
-                    final isSelected = (_selectedCategory == title) ||
-                        (_selectedCategory == null && title == 'الكل');
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 12),
-                      child: InkWell(
-                        onTap: () => setState(
-                            () => _selectedCategory = title == 'الكل' ? null : title),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? const Color(0xFFB87333)
-                                    : const Color(0xFFF4F6F8),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(Icons.category,
-                                  color: isSelected ? Colors.white : Colors.grey),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(title,
-                                style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w900
-                                        : FontWeight.normal,
-                                    color: isSelected
-                                        ? const Color(0xFFB87333)
-                                        : Colors.black87)),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-
-          // Products grid — scoped to this merchant only
-          productsAsync.when(
-            data: (rawProducts) {
-              var products = rawProducts
-                  .map((j) => Product.fromJson(Map<String, dynamic>.from(j)))
-                  .toList();
-
-              if (_searchQuery.isNotEmpty) {
-                products = products
-                    .where((p) => p.name.toLowerCase().contains(_searchQuery))
-                    .toList();
-              }
-              if (_selectedCategory != null) {
-                products = products
-                    .where((p) => p.category == _selectedCategory)
-                    .toList();
-              }
-
-              if (products.isEmpty) {
+          _buildHeader(context, m, lang, s),
+          SliverToBoxAdapter(child: _buildStats(m, s)),
+          SliverToBoxAdapter(child: _buildCategoryFilter(products, lang)),
+          products.when(
+            data: (list) {
+              final filtered = _selectedCategory != null
+                  ? list.where((p) => p.category == _selectedCategory).toList()
+                  : list;
+              if (filtered.isEmpty) {
                 return const SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(60),
-                    child: Center(child: Text('لا توجد منتجات في هذا القسم')),
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: Text('No products found', style: TextStyle(color: AppColors.textSec))),
                   ),
                 );
               }
-
               return SliverPadding(
                 padding: const EdgeInsets.all(16),
                 sliver: SliverGrid(
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                    mainAxisExtent: 260,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.72,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => ProductCard(product: products[index]),
-                    childCount: products.length,
+                    (ctx, i) => ProductCard(
+                      product: filtered[i],
+                      lang: lang,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => ProductScreen(product: filtered[i])),
+                      ),
+                    ),
+                    childCount: filtered.length,
                   ),
                 ),
               );
             },
             loading: () => const SliverToBoxAdapter(
-              child: SizedBox(
-                  height: 200,
-                  child: Center(child: CircularProgressIndicator())),
+              child: Center(child: Padding(
+                padding: EdgeInsets.all(40),
+                child: CircularProgressIndicator(color: AppColors.primary),
+              )),
             ),
-            error: (e, s) => const SliverToBoxAdapter(
-              child: SizedBox(
-                  height: 200,
-                  child: Center(child: Text('خطأ في الاتصال'))),
+            error: (_, __) => const SliverToBoxAdapter(child: SizedBox()),
+          ),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
+        ],
+      ),
+      bottomSheet: _CartBar(merchantId: m.id, merchantName: m.storeName),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, MerchantModel m, String lang, String Function(String) s) {
+    final color = _hexColor(m.color);
+    return SliverAppBar(
+      expandedHeight: 200,
+      pinned: true,
+      backgroundColor: color,
+      leading: GestureDetector(
+        onTap: () => Navigator.pop(context),
+        child: Container(
+          margin: const EdgeInsets.all(8),
+          decoration: const BoxDecoration(
+            color: Colors.white24,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.arrow_back, color: Colors.white),
+        ),
+      ),
+      flexibleSpace: FlexibleSpaceBar(
+        background: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [color, color.withOpacity(0.7)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
           ),
+          child: Stack(
+            children: [
+              // Decorative circles
+              Positioned(right: -30, top: -30,
+                child: Container(width: 150, height: 150,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.08)))),
+              Positioned(right: 40, bottom: -20,
+                child: Container(width: 100, height: 100,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.06)))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 80, 20, 20),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: m.logoUrl != null
+                          ? ClipOval(child: Image.network(m.logoUrl!, fit: BoxFit.cover))
+                          : Center(
+                              child: Text(
+                                m.storeName.isNotEmpty ? m.storeName[0].toUpperCase() : 'M',
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white),
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                m.storeName,
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white),
+                              ),
+                              if (m.isVerified) ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.verified, color: Colors.white, size: 18),
+                              ],
+                            ],
+                          ),
+                          if (m.taglineEn != null || m.taglineAr != null)
+                            Text(
+                              lang == 'ar' ? (m.taglineAr ?? m.taglineEn ?? '') : (m.taglineEn ?? ''),
+                              style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.8)),
+                            ),
+                          Text(m.city, style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.7))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStats(MerchantModel m, String Function(String) s) {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          _StatItem(label: s('min_order'), value: fmtIQD(m.minimumOrderValueIQD)),
+          _divider(),
+          _StatItem(label: s('delivery'), value: '${m.deliveryDays}d'),
+          _divider(),
+          _StatItem(label: 'Net', value: 'Net ${m.paymentTermsDays}'),
+          _divider(),
+          _StatItem(label: '⭐', value: m.rating.toStringAsFixed(1)),
         ],
+      ),
+    );
+  }
+
+  Widget _divider() => Container(width: 1, height: 36, color: AppColors.border, margin: const EdgeInsets.symmetric(horizontal: 8));
+
+  Widget _buildCategoryFilter(AsyncValue<List<ProductModel>> products, String lang) {
+    return products.when(
+      data: (list) {
+        final cats = list.map((p) => p.category).toSet().toList();
+        if (cats.isEmpty) return const SizedBox();
+        return SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _FilterChip(label: 'All', active: _selectedCategory == null, onTap: () => setState(() => _selectedCategory = null)),
+              ...cats.map((c) => _FilterChip(
+                label: c,
+                active: _selectedCategory == c,
+                onTap: () => setState(() => _selectedCategory = c == _selectedCategory ? null : c),
+              )),
+            ],
+          ),
+        );
+      },
+      loading: () => const SizedBox(height: 44),
+      error: (_, __) => const SizedBox(),
+    );
+  }
+
+  Color _hexColor(String hex) {
+    try {
+      return Color(int.parse(hex.replaceFirst('#', '0xFF')));
+    } catch (_) {
+      return AppColors.primary;
+    }
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  final String label;
+  final String value;
+  const _StatItem({required this.label, required this.value});
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  const _FilterChip({required this.label, required this.active, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: active ? AppColors.primary : AppColors.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : AppColors.textSec),
+        ),
+      ),
+    );
+  }
+}
+
+class _CartBar extends ConsumerWidget {
+  final String merchantId;
+  final String merchantName;
+  const _CartBar({required this.merchantId, required this.merchantName});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cart = ref.watch(cartProvider);
+    final merchantItems = cart.values.where((i) => i.product.merchantId == merchantId).toList();
+    if (merchantItems.isEmpty) return const SizedBox();
+    final total = merchantItems.fold(0.0, (s, i) => s + i.subtotal);
+    final count = merchantItems.fold(0, (s, i) => s + i.quantity);
+    return Container(
+      color: AppColors.surface,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      child: SafeArea(
+        top: false,
+        child: GestureDetector(
+          onTap: () {},
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('$count', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('View Cart', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+                Text(fmtIQD(total), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

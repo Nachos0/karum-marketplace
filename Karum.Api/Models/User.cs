@@ -15,7 +15,8 @@ namespace Karum.Api.Models
         Unverified,
         Pending,
         Verified,
-        Premium
+        Premium,
+        Rejected
     }
 
     public abstract class User

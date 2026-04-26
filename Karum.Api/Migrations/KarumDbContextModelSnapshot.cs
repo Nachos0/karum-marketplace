@@ -719,11 +719,20 @@ namespace Karum.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal>("CommissionRate")
+                        .HasColumnType("numeric");
+
                     b.Property<decimal>("CurrentExchangeRate")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime>("LastUpdated")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MaintenanceMode")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MinOrderIQD")
+                        .HasColumnType("numeric");
 
                     b.HasKey("Id");
 

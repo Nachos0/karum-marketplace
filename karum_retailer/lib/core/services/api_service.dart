@@ -1,98 +1,178 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/local_cart_item.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.10.176:5091/api';
+  static const String _baseUrl = 'http://10.0.2.2:5000/api';
+  static String? _token;
 
-  // ── Auth header ────────────────────────────────────────────────────────────
-
-  static Future<Map<String, String>> _authHeaders() async {
+  static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? '';
-    return {
-      'Content-Type': 'application/json',
-      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
+    _token = prefs.getString('auth_token');
   }
 
-  // ── Generic helpers ────────────────────────────────────────────────────────
-
-  static Future<dynamic> get(String path) async {
-    final res = await http.get(
-      Uri.parse('$baseUrl$path'),
-      headers: await _authHeaders(),
-    );
-    return _decode(res);
+  static Future<void> setToken(String token) async {
+    _token = token;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('auth_token', token);
   }
 
-  static Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
+  static Future<void> clearToken() async {
+    _token = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('auth_token');
+  }
+
+  static bool get isLoggedIn => _token != null && _token!.isNotEmpty;
+
+  static Map<String, String> get _headers => {
+    'Content-Type': 'application/json',
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
+
+  // ── Auth ───────────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> sendOtp(String phone) async {
     final res = await http.post(
-      Uri.parse('$baseUrl$path'),
-      headers: await _authHeaders(),
-      body: body != null ? jsonEncode(body) : null,
+      Uri.parse('$_baseUrl/auth/send-otp'),
+      headers: _headers,
+      body: jsonEncode({'phoneNumber': phone}),
     );
-    return _decode(res);
+    return _parse(res);
   }
 
-  static Future<dynamic> patch(String path, [Map<String, dynamic>? body]) async {
-    final res = await http.patch(
-      Uri.parse('$baseUrl$path'),
-      headers: await _authHeaders(),
-      body: body != null ? jsonEncode(body) : null,
+  static Future<Map<String, dynamic>> verifyOtp({
+    required String phone,
+    required String code,
+    String? fullName,
+    String? storeName,
+    String? referralCode,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/auth/verify-otp'),
+      headers: _headers,
+      body: jsonEncode({
+        'phoneNumber': phone,
+        'code': code,
+        if (fullName != null) 'fullName': fullName,
+        if (storeName != null) 'storeName': storeName,
+        if (referralCode != null) 'referralCode': referralCode,
+      }),
     );
-    return _decode(res);
+    return _parse(res);
   }
 
-  static Future<dynamic> delete(String path) async {
-    final res = await http.delete(
-      Uri.parse('$baseUrl$path'),
-      headers: await _authHeaders(),
+  // ── Merchants ──────────────────────────────────────────────────────────────
+  static Future<List<dynamic>> getMerchants() async {
+    final res = await http.get(Uri.parse('$_baseUrl/merchants'), headers: _headers);
+    final data = _parse(res);
+    return data['data'] ?? data;
+  }
+
+  static Future<Map<String, dynamic>> getMerchant(String id) async {
+    final res = await http.get(Uri.parse('$_baseUrl/merchants/$id'), headers: _headers);
+    return _parse(res);
+  }
+
+  // ── Products ───────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getProducts({
+    int page = 1,
+    int pageSize = 20,
+    String? category,
+    String? merchantId,
+    String? search,
+  }) async {
+    final params = {
+      'page': page.toString(),
+      'pageSize': pageSize.toString(),
+      if (category != null) 'category': category,
+      if (merchantId != null) 'merchantId': merchantId,
+      if (search != null) 'search': search,
+    };
+    final uri = Uri.parse('$_baseUrl/products').replace(queryParameters: params);
+    final res = await http.get(uri, headers: _headers);
+    return _parse(res);
+  }
+
+  static Future<Map<String, dynamic>> getProduct(String id) async {
+    final res = await http.get(Uri.parse('$_baseUrl/products/$id'), headers: _headers);
+    return _parse(res);
+  }
+
+  // ── Search ─────────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> search(String q) async {
+    final uri = Uri.parse('$_baseUrl/search').replace(queryParameters: {'q': q});
+    final res = await http.get(uri, headers: _headers);
+    return _parse(res);
+  }
+
+  // ── Orders ─────────────────────────────────────────────────────────────────
+  static Future<List<dynamic>> getMyOrders({String? status}) async {
+    final params = {if (status != null) 'status': status};
+    final uri = Uri.parse('$_baseUrl/orders/my').replace(queryParameters: params);
+    final res = await http.get(uri, headers: _headers);
+    final data = _parse(res);
+    return data['data'] ?? data;
+  }
+
+  static Future<Map<String, dynamic>> placeOrder(Map<String, dynamic> body) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/orders'),
+      headers: _headers,
+      body: jsonEncode(body),
     );
-    return _decode(res);
+    return _parse(res);
   }
 
-  static dynamic _decode(http.Response res) {
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      if (res.body.isEmpty) return null;
-      return jsonDecode(res.body);
-    }
-    String msg = 'خطأ في الاتصال';
-    try {
-      final b = jsonDecode(res.body);
-      msg = b['message'] ?? msg;
-    } catch (_) {}
-    throw Exception(msg);
+  // ── Settings ───────────────────────────────────────────────────────────────
+  static Future<double> getExchangeRate() async {
+    final res = await http.get(Uri.parse('$_baseUrl/settings/exchange-rate'), headers: _headers);
+    final data = _parse(res);
+    return (data['rate'] ?? 1310).toDouble();
   }
 
-  // ── Legacy methods (kept for backward compat) ──────────────────────────────
-
-  Future<List<dynamic>> fetchCatalog() async {
-    try {
-      final res = await get('/products');
-      final data = res['data'];
-      if (data is List) return data;
-      return [];
-    } catch (_) {
-      return [];
-    }
+  // ── Notifications ──────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getNotifications({int page = 1}) async {
+    final uri = Uri.parse('$_baseUrl/notifications/me').replace(queryParameters: {'page': page.toString()});
+    final res = await http.get(uri, headers: _headers);
+    return _parse(res);
   }
 
-  Future<bool> checkout(String merchantId, List<LocalCartItem> items) async {
-    try {
-      await post('/orders', {
-        'merchantId': merchantId,
-        'items': items.map((i) => {
-          'productId': i.productId,
-          'quantity': i.quantity,
-        }).toList(),
-        'paymentMethod': 'COD',
-        'deliveryAddress': '',
-      });
-      return true;
-    } catch (_) {
-      return false;
+  static Future<void> markAllNotificationsRead() async {
+    await http.post(Uri.parse('$_baseUrl/notifications/me/read-all'), headers: _headers);
+  }
+
+  // ── User profile ───────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getProfile() async {
+    final res = await http.get(Uri.parse('$_baseUrl/user/profile'), headers: _headers);
+    return _parse(res);
+  }
+
+  // ── Promotions ─────────────────────────────────────────────────────────────
+  static Future<List<dynamic>> getActivePromotions() async {
+    final res = await http.get(Uri.parse('$_baseUrl/promotions/active'), headers: _headers);
+    final data = _parse(res);
+    return data['data'] ?? data;
+  }
+
+  // ── Reorder suggestions ────────────────────────────────────────────────────
+  static Future<List<dynamic>> getReorderSuggestions() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me/reorder-suggestions'), headers: _headers);
+    final data = _parse(res);
+    return data['data'] ?? data;
+  }
+
+  // ── Wallet / Credit ────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getCredit() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me/credit'), headers: _headers);
+    return _parse(res);
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  static Map<String, dynamic> _parse(http.Response res) {
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 400) {
+      throw Exception(body['message'] ?? 'Request failed (${res.statusCode})');
     }
+    return body;
   }
 }

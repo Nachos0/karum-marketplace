@@ -88,7 +88,7 @@ namespace Karum.Api.Controllers
 
         private Guid GetCurrentUserId()
         {
-            var val = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
         }
     }

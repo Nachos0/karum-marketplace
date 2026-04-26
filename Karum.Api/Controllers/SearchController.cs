@@ -29,38 +29,50 @@ namespace Karum.Api.Controllers
 
             var products = await _context.Products
                 .Include(p => p.Merchant)
-                .Where(p => p.IsActive && 
-                            (EF.Functions.ILike(p.NameAr, searchStr) || 
+                .Include(p => p.PriceTiers)
+                .Where(p => p.IsActive && p.StockQuantity > 0 &&
+                            (EF.Functions.ILike(p.NameAr, searchStr) ||
                              EF.Functions.ILike(p.NameEn, searchStr) ||
                              EF.Functions.ILike(p.Category, searchStr)))
-                .Take(20)
-                .Select(p => new
-                {
-                    p.Id,
-                    p.NameAr,
-                    p.ImageUrl,
-                    p.Category,
-                    p.BasePriceUSD, // Optional: parse exchange rate logic here if needed
-                    MerchantName = p.Merchant != null ? p.Merchant.StoreName : ""
-                })
+                .OrderByDescending(p => p.IsFeatured)
+                .Take(30)
                 .ToListAsync();
 
             var merchants = await _context.Merchants
                 .Where(m => m.IsActive && EF.Functions.ILike(m.StoreName, searchStr))
                 .Take(10)
-                .Select(m => new
-                {
-                    m.Id,
-                    m.StoreName,
-                    m.LogoUrl,
-                    m.City
-                })
                 .ToListAsync();
 
             return Ok(new
             {
-                Products = products,
-                Merchants = merchants
+                products = products.Select(p => new
+                {
+                    p.Id,
+                    p.NameAr,
+                    p.NameEn,
+                    p.ImageUrl,
+                    p.Category,
+                    p.BasePriceIQD,
+                    p.BasePriceUSD,
+                    p.MerchantId,
+                    MerchantName = p.Merchant != null ? p.Merchant.StoreName : "",
+                    Unit = p.Unit.ToString(),
+                    p.StockQuantity,
+                    p.MinOrderQuantity,
+                    p.IsFeatured,
+                    p.IsActive,
+                    PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD })
+                }),
+                merchants = merchants.Select(m => new
+                {
+                    m.Id,
+                    m.StoreName,
+                    m.LogoUrl,
+                    m.BannerUrl,
+                    m.City,
+                    m.MinimumOrderValueIQD,
+                    VerificationStatus = m.VerificationStatus.ToString()
+                })
             });
         }
     }

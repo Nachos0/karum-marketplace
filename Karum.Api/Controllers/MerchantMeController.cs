@@ -315,6 +315,53 @@ namespace Karum.Api.Controllers
             return Ok(new { success = true, message = "تم التحديث" });
         }
 
+        // ── GET /api/merchants/me/products/{id} ─────────────────────────────────
+        [HttpGet("products/{id}")]
+        public async Task<IActionResult> GetProduct(Guid id)
+        {
+            var merchantId = GetCurrentUserId();
+            if (merchantId == Guid.Empty) return Unauthorized();
+
+            var product = await _context.Products
+                .Include(p => p.PriceTiers)
+                .FirstOrDefaultAsync(p => p.Id == id && p.MerchantId == merchantId);
+            if (product == null) return NotFound(new { success = false, message = "المنتج غير موجود" });
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    product.Id, product.NameAr, product.NameEn, product.Category, product.SubCategory,
+                    product.BasePriceIQD, product.BasePriceUSD, product.ImageUrl,
+                    Unit = product.Unit.ToString(), product.StockQuantity, product.MinOrderQuantity,
+                    product.ReorderPoint, product.IsActive, product.IsFeatured, product.CreatedAt,
+                    PriceTiers = product.PriceTiers.Select(t => new { t.Id, t.MinQuantity, t.PriceIQD })
+                }
+            });
+        }
+
+        // ── PATCH /api/merchants/me/products/{id} ───────────────────────────────
+        [HttpPatch("products/{id}")]
+        public async Task<IActionResult> PatchProduct(Guid id, [FromBody] ProductPatchDto request)
+        {
+            var merchantId = GetCurrentUserId();
+            if (merchantId == Guid.Empty) return Unauthorized();
+
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.MerchantId == merchantId);
+            if (product == null) return NotFound(new { success = false, message = "المنتج غير موجود" });
+
+            if (request.IsActive.HasValue) product.IsActive = request.IsActive.Value;
+            if (request.IsFeatured.HasValue) product.IsFeatured = request.IsFeatured.Value;
+            if (request.BasePriceIQD.HasValue && request.BasePriceIQD.Value > 0) product.BasePriceIQD = request.BasePriceIQD.Value;
+            if (request.StockQuantity.HasValue && request.StockQuantity.Value >= 0) product.StockQuantity = request.StockQuantity.Value;
+
+            product.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { success = true, message = "تم التحديث" });
+        }
+
         // ── DELETE /api/merchants/me/products/{id} ──────────────────────────────
         [HttpDelete("products/{id}")]
         public async Task<IActionResult> DeleteProduct(Guid id)
@@ -752,7 +799,7 @@ namespace Karum.Api.Controllers
 
         private Guid GetCurrentUserId()
         {
-            var val = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
         }
     }
@@ -824,5 +871,13 @@ namespace Karum.Api.Controllers
     public class VerificationSubmitDto
     {
         public string? LicenseDocumentUrl { get; set; }
+    }
+
+    public class ProductPatchDto
+    {
+        public bool? IsActive { get; set; }
+        public bool? IsFeatured { get; set; }
+        public decimal? BasePriceIQD { get; set; }
+        public int? StockQuantity { get; set; }
     }
 }

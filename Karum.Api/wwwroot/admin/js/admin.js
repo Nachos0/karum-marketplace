@@ -228,7 +228,9 @@ async function loadMerchants(filter = '') {
                     actions += ` <button class="btn btn-ghost btn-sm" onclick="openDocModal('${m.id}','${m.storeName}','${m.licenseDocumentUrl}')">عرض الوثيقة</button>`;
                 }
             } else if (m.isActive) {
-                actions += `<button class="btn btn-red btn-sm" onclick="deactivateMerchant('${m.id}')">تعطيل</button>`;
+                actions += `<button class="btn btn-red btn-sm" onclick="toggleMerchantActive('${m.id}', false)">تعطيل</button>`;
+            } else {
+                actions += `<button class="btn btn-green btn-sm" onclick="toggleMerchantActive('${m.id}', true)">تفعيل</button>`;
             }
 
             return `<tr>
@@ -260,11 +262,12 @@ async function verifyMerchant(id, status) {
     }
 }
 
-async function deactivateMerchant(id) {
-    if (!confirm('هل تريد تعطيل هذا التاجر؟')) return;
+async function toggleMerchantActive(id, activate) {
+    const msg = activate ? 'هل تريد تفعيل هذا التاجر؟' : 'هل تريد تعطيل هذا التاجر؟';
+    if (!confirm(msg)) return;
     try {
         await apiPatch(`${API}/merchants/${id}/deactivate`, {});
-        showToast('تم تعطيل الحساب');
+        showToast(activate ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب');
         loadMerchants('');
     } catch (e) {
         showToast(e.message || 'فشل', 'error');
@@ -297,15 +300,14 @@ async function loadRetailers() {
             return;
         }
         tbody.innerHTML = retailers.map(r => {
-            const credit = r.retailerCredit || {};
-            const limitIQD = credit.creditLimitIQD ?? r.creditLimitIQD ?? 0;
-            const usedIQD = credit.creditUsedIQD ?? r.creditUsedIQD ?? 0;
+            const limitIQD = r.creditLimitIQD ?? 0;
+            const usedIQD = r.creditUsedIQD ?? 0;
             const score = r.reputationScore ?? 0;
             const scoreBadge = score >= 75 ? 'badge-green' : score >= 50 ? 'badge-yellow' : 'badge-red';
 
             return `<tr>
                 <td><strong>${r.fullName || '—'}</strong></td>
-                <td>${r.shopName || '—'}</td>
+                <td>${r.storeName || '—'}</td>
                 <td style="font-size:12px;">${r.phoneNumber || '—'}</td>
                 <td>
                     <div style="font-size:13px;"><strong>${fmtIQD(limitIQD)}</strong></div>
@@ -366,8 +368,8 @@ async function loadDisputes(filter = '') {
             return;
         }
         const typeMap = {
-            'WrongItem': 'منتج خاطئ', 'DamagedItem': 'منتج تالف',
-            'MissingItem': 'منتج مفقود', 'QuantityIssue': 'مشكلة كمية', 'Other': 'أخرى'
+            'WrongProduct': 'منتج خاطئ', 'NotDelivered': 'لم يُسلَّم',
+            'QualityIssue': 'مشكلة جودة', 'PaymentDispute': 'نزاع مالي'
         };
         const statusBadge = {
             'Open': 'badge-yellow', 'Resolved': 'badge-green', 'Closed': 'badge-gray'
@@ -381,8 +383,8 @@ async function loadDisputes(filter = '') {
             const canResolve = d.status === 'Open';
             return `<tr>
                 <td><strong style="font-family:monospace;">#${(d.orderId||'').toString().slice(-6).toUpperCase()}</strong></td>
-                <td>${d.retailerName || d.retailer?.shopName || '—'}</td>
-                <td>${d.merchantName || d.merchant?.storeName || '—'}</td>
+                <td>${d.retailerName || d.raisedByName || '—'}</td>
+                <td>${d.merchantName || '—'}</td>
                 <td>${typeMap[d.type] || d.type || '—'}</td>
                 <td style="max-width:200px;font-size:12px;color:#64748b;">${(d.description || '').slice(0, 80)}${d.description?.length > 80 ? '...' : ''}</td>
                 <td><span class="badge ${sClass}">${sLabel}</span></td>
@@ -430,8 +432,8 @@ async function submitResolution() {
 async function loadExchangeRate() {
     try {
         const data = await apiGet(`${API}/exchange-rate`);
-        // Current rate
-        const currentRate = data.currentRate || data.rate || data;
+        // Current rate — backend returns { current: {...}, history: [...] }
+        const currentRate = data.current || data.currentRate || data.rate;
         if (currentRate?.usdToIQD) {
             setText('current-rate', Number(currentRate.usdToIQD).toLocaleString('ar-IQ') + ' د.ع');
             setText('rate-updated', `آخر تحديث: ${fmtDateTime(currentRate.createdAt || currentRate.updatedAt)}`);
@@ -471,7 +473,7 @@ async function loadRewards() {
                 <td><strong>${r.referrerName || r.referrer?.fullName || '—'}</strong><br>
                     <span style="font-size:11px;color:#64748b;">${r.referrerPhone || ''}</span></td>
                 <td>${r.refereeName || r.referee?.fullName || '—'}</td>
-                <td><strong style="color:#B87333;">${fmtIQD(r.amountIQD)}</strong></td>
+                <td><strong style="color:#B87333;">${fmtIQD(r.rewardAmountIQD)}</strong></td>
                 <td><span style="font-family:monospace;font-size:12px;">#${(r.triggerOrderId||'').toString().slice(-6).toUpperCase()}</span></td>
                 <td>${fmtDate(r.createdAt)}</td>
                 <td>

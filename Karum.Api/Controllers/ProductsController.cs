@@ -87,7 +87,7 @@ namespace Karum.Api.Controllers
 
             // Retailer's last order of this product (if authenticated)
             object? lastOrder = null;
-            var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userIdStr = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (Guid.TryParse(userIdStr, out var userId))
             {
                 var lastOrderItem = await _context.OrderItems

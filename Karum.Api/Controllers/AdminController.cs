@@ -12,7 +12,7 @@ namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("api/admin")]
-    [Authorize]
+    [Authorize(Roles = "SuperAdmin")]
     public class AdminController : ControllerBase
     {
         private readonly KarumDbContext _context;
@@ -73,7 +73,8 @@ namespace Karum.Api.Controllers
                     m.Id, m.FullName, m.StoreName, m.Email, m.PhoneNumber,
                     m.LogoUrl, m.City, m.IsActive,
                     VerificationStatus = m.VerificationStatus.ToString(),
-                    m.VerifiedAt, m.CreatedAt
+                    m.VerifiedAt, m.CreatedAt,
+                    licenseDocumentUrl = m.VerificationDocUrl
                 })
                 .OrderByDescending(m => m.CreatedAt)
                 .ToListAsync();
@@ -118,17 +119,26 @@ namespace Karum.Api.Controllers
         public async Task<IActionResult> GetRetailers()
         {
             var retailers = await _context.Retailers
-                .Select(r => new
+                .OrderByDescending(r => r.CreatedAt)
+                .ToListAsync();
+
+            var creditMap = await _context.RetailerCredits
+                .ToDictionaryAsync(c => c.RetailerId, c => c);
+
+            var result = retailers.Select(r => {
+                creditMap.TryGetValue(r.Id, out var credit);
+                return new
                 {
                     r.Id, r.FullName, r.StoreName, r.PhoneNumber,
                     r.City, r.ReputationScore, r.TotalOrdersCompleted,
                     r.DisputeCount, r.OnTimePaymentRate, r.CreatedAt,
-                    VerificationStatus = r.VerificationStatus.ToString()
-                })
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
+                    VerificationStatus = r.VerificationStatus.ToString(),
+                    creditLimitIQD = credit?.CreditLimitIQD ?? 0m,
+                    creditUsedIQD = credit?.UsedCreditIQD ?? 0m
+                };
+            });
 
-            return Ok(new { success = true, data = retailers });
+            return Ok(new { success = true, data = result });
         }
 
         // ── PATCH /api/admin/retailers/{id}/credit-limit ────────────────────────
@@ -167,7 +177,8 @@ namespace Karum.Api.Controllers
         public async Task<IActionResult> GetDisputes([FromQuery] string? status = null)
         {
             var query = _context.Disputes
-                .Include(d => d.Order)
+                .Include(d => d.Order).ThenInclude(o => o != null ? o.Merchant : null)
+                .Include(d => d.Order).ThenInclude(o => o != null ? o.Retailer : null)
                 .Include(d => d.RaisedByUser)
                 .AsQueryable();
 
@@ -187,6 +198,8 @@ namespace Karum.Api.Controllers
                     d.Resolution,
                     d.ResolvedAt,
                     raisedByName = d.RaisedByUser != null ? d.RaisedByUser.FullName : "",
+                    retailerName = d.Order != null && d.Order.Retailer != null ? d.Order.Retailer.StoreName : "",
+                    merchantName = d.Order != null && d.Order.Merchant != null ? d.Order.Merchant.StoreName : "",
                     orderTotal = d.Order != null ? d.Order.FinalTotalIQD : 0m
                 })
                 .ToListAsync();
@@ -359,7 +372,7 @@ namespace Karum.Api.Controllers
 
         private Guid GetCurrentUserId()
         {
-            var val = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
         }
     }

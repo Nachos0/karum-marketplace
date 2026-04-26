@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/widgets/product_card.dart';
-import '../../core/widgets/merchant_card.dart';
-import '../products/category_provider.dart';
-import '../search/search_provider.dart';
-import '../merchants/merchant_provider.dart';
+import '../../theme/app_colors.dart';
+import '../../core/providers/app_providers.dart';
+import '../../core/services/api_service.dart';
+import '../../core/models/product_model.dart';
+import '../../core/models/merchant_model.dart';
+import '../../core/widgets/karum_widgets.dart';
+import '../../constants/app_strings.dart';
+import '../merchant/merchant_screen.dart';
+import '../product/product_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -14,197 +18,257 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  late TextEditingController _searchController;
+  final _ctrl = TextEditingController();
+  final _focus = FocusNode();
+  bool _loading = false;
+  String _query = '';
+  List<ProductModel> _products = [];
+  List<MerchantModel> _merchants = [];
+  List<String> _recent = [];
 
-  @override
-  void initState() {
-    super.initState();
-    // Pre-populate the search screen textfield natively with whatever query was passed from the Home screen global provider tab routing
-    _searchController = TextEditingController(text: ref.read(searchQueryProvider));
+  static const _popularCategories = [
+    ('🥤', 'Beverages'),
+    ('🍬', 'Snacks'),
+    ('🧴', 'Household'),
+    ('🧹', 'Cleaning'),
+    ('🥫', 'Canned'),
+    ('🧊', 'Frozen'),
+    ('🥛', 'Dairy'),
+    ('🫙', 'Grains'),
+  ];
+
+  Future<void> _search(String q) async {
+    if (q.trim().isEmpty) {
+      setState(() { _query = ''; _products = []; _merchants = []; });
+      return;
+    }
+    setState(() { _query = q; _loading = true; });
+    try {
+      final res = await ApiService.search(q);
+      final prods = (res['products'] as List? ?? []).map((j) => ProductModel.fromJson(j)).toList();
+      final mercs = (res['merchants'] as List? ?? []).map((j) => MerchantModel.fromJson(j)).toList();
+      if (!_recent.contains(q)) {
+        _recent = [q, ..._recent].take(5).toList();
+      }
+      setState(() { _products = prods; _merchants = mercs; _loading = false; });
+    } catch (_) {
+      setState(() => _loading = false);
+    }
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _ctrl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Keeps the input field in sync if we navigated to this tab and the provider text updated
-    ref.listen<String>(searchQueryProvider, (previous, next) {
-      if (_searchController.text != next) {
-        _searchController.text = next;
-      }
-    });
-    
-    final currentQuery = ref.watch(searchQueryProvider).toLowerCase();
-    
+    final lang = ref.watch(languageProvider);
+    final s = (String k) => AppStrings.t(lang, k);
+
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: CustomScrollView(
-        slivers: [
-          // Top Header: Active TextField with autofocus
-          SliverToBoxAdapter(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildSearchBar(s),
+            Expanded(
+              child: _query.isEmpty ? _buildDiscover(s, lang) : _buildResults(lang),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(String Function(String) s) {
+    return Container(
+      color: AppColors.bg,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
             child: Container(
-              color: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: SafeArea(
-                bottom: false,
-                child: Container(
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF4F6F8),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    autofocus: true,
-                    onChanged: (val) => ref.read(searchQueryProvider.notifier).state = val,
-                    decoration: const InputDecoration(
-                      hintText: 'البحث عن متجر أو عنصر...',
-                      prefixIcon: Icon(Icons.search, color: Colors.grey),
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: TextField(
+                controller: _ctrl,
+                focusNode: _focus,
+                onSubmitted: _search,
+                onChanged: (v) {
+                  if (v.isEmpty) setState(() { _query = ''; _products = []; _merchants = []; });
+                },
+                decoration: InputDecoration(
+                  hintText: s('search_hint'),
+                  hintStyle: const TextStyle(color: AppColors.textTer, fontSize: 14),
+                  prefixIcon: const Icon(Icons.search, color: AppColors.textSec, size: 20),
+                  suffixIcon: _ctrl.text.isNotEmpty
+                      ? GestureDetector(
+                          onTap: () { _ctrl.clear(); setState(() { _query = ''; _products = []; _merchants = []; }); },
+                          child: const Icon(Icons.close, color: AppColors.textSec, size: 18),
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 ),
               ),
             ),
           ),
-          
-          // Section 1: Title "بحث سريع"
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text('بحث سريع', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Container(
-              height: 120, // 1 row
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Consumer(builder: (context, ref, _) {
-                final subCategories = ['الكل', 'منتجات الألبان', 'المعلبات', 'المشروبات', 'السكاكر والحلويات', 'الاجباس والمكسرات', 'الزيوت', 'ايسكريم', 'صلصات وتتبيلات', 'المنتجات المثلجة', 'المنضفات', 'الكوزمتك'];
-                final selected = ref.watch(selectedCategoryProvider);
-                
-                return ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: subCategories.length,
-                  itemBuilder: (context, index) {
-                    final title = subCategories[index];
-                    final isSelected = selected == (title == 'الكل' ? null : title);
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 16, top: 8),
-                      child: InkWell(
-                        onTap: () => ref.read(selectedCategoryProvider.notifier).state = title == 'الكل' ? null : title,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                                width: 70, height: 70,
-                                decoration: BoxDecoration(
-                                  color: isSelected ? const Color(0xFFB87333) : const Color(0xFFF4F6F8),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Icon(Icons.flash_on, color: isSelected ? Colors.white : Colors.grey),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isSelected ? const Color(0xFFB87333) : Colors.black)),
-                          ]
-                        ),
-                      ),
-                    );
-                  }
-                );
-              }),
-            ),
-          ),
-
-          // Section 2: Title "منتجات مقترحة"
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              child: Text('منتجات مقترحة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-          ),
-          ref.watch(searchResultsProvider).when(
-            data: (products) {
-              if (products.isEmpty) {
-                 return const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: Text('عفوا، لا توجد نتائج مطابقة', style: TextStyle(fontSize: 16, color: Colors.grey)))));
-              }
-              
-              return SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                    mainAxisExtent: 260, // Fixed height logic
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => ProductCard(product: products[index]),
-                    childCount: products.length,
-                  ),
-                ),
-              );
-            },
-            loading: () => const SliverToBoxAdapter(child: SizedBox(height: 536, child: Center(child: CircularProgressIndicator()))),
-            error: (e, s) => const SliverToBoxAdapter(child: SizedBox(height: 536, child: Center(child: Text('خطأ في الاتصال')))),
-          ),
-
-          // Section 3: Merchant Cards — live from DB, filtered by search query
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              child: Text('تجار وشركات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-          ),
-          ref.watch(merchantsProvider).when(
-            data: (allMerchants) {
-              final displayedMerchants = currentQuery.isEmpty
-                  ? allMerchants
-                  : allMerchants
-                      .where((m) => m.businessName.toLowerCase().contains(currentQuery))
-                      .toList();
-
-              if (displayedMerchants.isEmpty) {
-                return const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                    child: Text('لا توجد شركات تطابق هذا البحث',
-                        style: TextStyle(color: Colors.grey)),
-                  ),
-                );
-              }
-
-              return SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final m = displayedMerchants[index];
-                    return MerchantCard(
-                      merchantId: m.id,
-                      name: m.businessName,
-                      bannerUrl: m.bannerUrl,
-                      logoUrl: m.logoUrl,
-                      rating: 4.5,
-                    );
-                  },
-                  childCount: displayedMerchants.length,
-                ),
-              );
-            },
-            loading: () => const SliverToBoxAdapter(
-              child: SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))),
-            error: (e, s) => const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('تعذر تحميل التجار', style: TextStyle(color: Colors.grey)))),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
       ),
+    );
+  }
+
+  Widget _buildDiscover(String Function(String) s, String lang) {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_recent.isNotEmpty) ...[
+            _SectionLabel(text: s('recent_searches')),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _recent.map((r) => GestureDetector(
+                onTap: () { _ctrl.text = r; _search(r); },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.history, size: 14, color: AppColors.textSec),
+                      const SizedBox(width: 6),
+                      Text(r, style: const TextStyle(fontSize: 13, color: AppColors.text)),
+                    ],
+                  ),
+                ),
+              )).toList(),
+            ),
+            const SizedBox(height: 20),
+          ],
+          _SectionLabel(text: s('categories')),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: _popularCategories.length,
+            itemBuilder: (ctx, i) {
+              final cat = _popularCategories[i];
+              return GestureDetector(
+                onTap: () { _ctrl.text = cat.$2; _search(cat.$2); },
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(cat.$1, style: const TextStyle(fontSize: 28)),
+                      const SizedBox(height: 4),
+                      Text(
+                        cat.$2,
+                        style: const TextStyle(fontSize: 11, color: AppColors.textSec, fontWeight: FontWeight.w500),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 100),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResults(String lang) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    }
+    if (_products.isEmpty && _merchants.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('🔍', style: TextStyle(fontSize: 48)),
+            const SizedBox(height: 12),
+            Text('No results for "$_query"', style: const TextStyle(color: AppColors.textSec, fontSize: 15)),
+          ],
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_merchants.isNotEmpty) ...[
+            _SectionLabel(text: 'Merchants (${_merchants.length})'),
+            ..._merchants.map((m) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: MerchantCardWidget(
+                merchant: m,
+                lang: lang,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MerchantScreen(merchant: m))),
+              ),
+            )),
+          ],
+          if (_products.isNotEmpty) ...[
+            _SectionLabel(text: 'Products (${_products.length})'),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 0.72,
+              ),
+              itemCount: _products.length,
+              itemBuilder: (ctx, i) => ProductCard(
+                product: _products[i],
+                lang: lang,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(product: _products[i]))),
+              ),
+            ),
+          ],
+          const SizedBox(height: 100),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel({required this.text});
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 12),
+      child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text)),
     );
   }
 }

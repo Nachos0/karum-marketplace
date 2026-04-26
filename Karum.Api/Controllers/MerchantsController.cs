@@ -95,19 +95,43 @@ namespace Karum.Api.Controllers
             return Ok(new { success = true, data = new { merchant, products } });
         }
 
-        // GET /api/merchants/{id}/products — merchant-scoped products only
+        // GET /api/merchants/{merchantId}/products
         [HttpGet("{merchantId}/products")]
         public async Task<IActionResult> GetMerchantProducts(Guid merchantId)
         {
+            var merchant = await _context.Merchants
+                .Where(m => m.Id == merchantId)
+                .Select(m => new { m.StoreName })
+                .FirstOrDefaultAsync();
+
             var products = await _context.Products
+                .Include(p => p.PriceTiers)
                 .Where(p => p.MerchantId == merchantId && p.IsActive)
-                .Select(p => new {
-                    p.Id, p.NameAr, p.Description,
-                    p.Category, p.BasePriceUSD,
-                    p.ImageUrl, p.MerchantId, p.StockQuantity
-                })
+                .OrderByDescending(p => p.IsFeatured)
+                .ThenByDescending(p => p.CreatedAt)
                 .ToListAsync();
-            return Ok(products);
+
+            var result = products.Select(p => new {
+                p.Id,
+                p.NameAr,
+                p.NameEn,
+                p.Description,
+                p.Category,
+                p.SubCategory,
+                p.BasePriceIQD,
+                p.BasePriceUSD,
+                p.ImageUrl,
+                p.MerchantId,
+                MerchantName = merchant?.StoreName ?? "",
+                p.StockQuantity,
+                p.MinOrderQuantity,
+                p.IsFeatured,
+                p.IsActive,
+                Unit = p.Unit.ToString(),
+                PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).ToList()
+            });
+
+            return Ok(result);
         }
 
         // GET /api/merchants/{id}/stats
@@ -173,7 +197,7 @@ namespace Karum.Api.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new {
-                token = "dummy-merchant-jwt-for-mvp",
+                token = GenerateJwt(merchant),
                 merchant = new { merchant.Id, merchant.Email, merchant.StoreName, merchant.FullName, Role = "Merchant" }
             });
         }
