@@ -82,8 +82,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> with SingleTicker
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           color: AppColors.surface,
-          child: p.imageUrl != null
-              ? Image.network(p.imageUrl!, fit: BoxFit.cover)
+          child: (p.imageUrl != null && p.imageUrl!.isNotEmpty)
+              ? Image.network(p.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: AppColors.primaryPale))
               : Container(
                   color: AppColors.primaryPale,
                   child: Center(

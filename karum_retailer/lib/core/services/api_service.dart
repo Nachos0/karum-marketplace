@@ -3,7 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String _baseUrl = 'http://10.0.2.2:5000/api';
+  // Android emulator uses 10.0.2.2 to reach host. Linux/desktop uses localhost.
+  static const String _baseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:5091/api');
   static String? _token;
 
   static Future<void> init() async {
@@ -108,7 +109,7 @@ class ApiService {
   // ── Orders ─────────────────────────────────────────────────────────────────
   static Future<List<dynamic>> getMyOrders({String? status}) async {
     final params = {if (status != null) 'status': status};
-    final uri = Uri.parse('$_baseUrl/orders/my').replace(queryParameters: params);
+    final uri = Uri.parse('$_baseUrl/orders/me').replace(queryParameters: params);
     final res = await http.get(uri, headers: _headers);
     final data = _parse(res);
     return data['data'] ?? data;
@@ -169,7 +170,14 @@ class ApiService {
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   static Map<String, dynamic> _parse(http.Response res) {
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      if (res.statusCode == 401) throw Exception('session_expired');
+      throw Exception('Request failed (${res.statusCode})');
+    }
+    if (res.statusCode == 401) throw Exception('session_expired');
     if (res.statusCode >= 400) {
       throw Exception(body['message'] ?? 'Request failed (${res.statusCode})');
     }

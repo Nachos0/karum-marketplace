@@ -64,7 +64,7 @@ class OrderModel {
     finalTotalIQD: (j['finalTotalIQD'] ?? 0).toDouble(),
     status: j['status'] ?? 'Pending',
     paymentMethod: j['paymentMethod'] ?? 'COD',
-    orderItems: (j['orderItems'] as List?)?.map((i) => OrderItemModel.fromJson(i)).toList() ?? [],
+    orderItems: ((j['items'] ?? j['orderItems']) as List?)?.map((i) => OrderItemModel.fromJson(i)).toList() ?? [],
     paymentDue: j['paymentDue'] != null ? DateTime.tryParse(j['paymentDue']) : null,
     invoiceReady: j['invoiceReady'] ?? false,
   );

@@ -25,11 +25,7 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
     final s = (String k) => AppStrings.t(lang, k);
     final m = widget.merchant;
 
-    final products = ref.watch(productsProvider({
-      'merchantId': m.id,
-      'category': _selectedCategory,
-      'search': null,
-    }));
+    final products = ref.watch(productsProvider('${_selectedCategory ?? ''}|${m.id}|'));
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -138,8 +134,8 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),
-                      child: m.logoUrl != null
-                          ? ClipOval(child: Image.network(m.logoUrl!, fit: BoxFit.cover))
+                      child: (m.logoUrl != null && m.logoUrl!.isNotEmpty)
+                          ? ClipOval(child: Image.network(m.logoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(m.storeName.isNotEmpty ? m.storeName[0].toUpperCase() : 'M', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white)))))
                           : Center(
                               child: Text(
                                 m.storeName.isNotEmpty ? m.storeName[0].toUpperCase() : 'M',

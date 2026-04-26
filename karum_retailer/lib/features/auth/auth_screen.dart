@@ -16,7 +16,7 @@ class AuthScreen extends ConsumerStatefulWidget {
 class _AuthScreenState extends ConsumerState<AuthScreen> {
   String _step = 'splash';
   final _phoneCtrl = TextEditingController();
-  final List<TextEditingController> _otpCtrls = List.generate(4, (_) => TextEditingController());
+  final List<TextEditingController> _otpCtrls = List.generate(6, (_) => TextEditingController());
   final _businessNameCtrl = TextEditingController();
   String? _devOtp;
   bool _loading = false;
@@ -187,15 +187,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(4, (i) {
+                children: List.generate(6, (i) {
                   return Container(
-                    width: 60, height: 68, margin: const EdgeInsets.symmetric(horizontal: 6),
+                    width: 46, height: 60, margin: const EdgeInsets.symmetric(horizontal: 4),
                     child: TextFormField(
                       controller: _otpCtrls[i],
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
                       maxLength: 1,
-                      style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                       decoration: InputDecoration(
                         counterText: '',
                         filled: true,
@@ -206,7 +206,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       onChanged: (v) {
                         setState(() {});
-                        if (v.isNotEmpty && i < 3) FocusScope.of(context).nextFocus();
+                        if (v.isNotEmpty && i < 5) FocusScope.of(context).nextFocus();
                       },
                     ),
                   );
@@ -288,6 +288,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Widget _label(String text) => Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSec));
 
+  String _friendlyError(Object e) {
+    final msg = e.toString();
+    if (msg.contains('SocketException') || msg.contains('Connection refused') || msg.contains('ClientException')) {
+      return _lang == 'ar' ? 'تعذّر الاتصال بالخادم. تأكد من تشغيل الباك-إند.' : 'Cannot reach server. Make sure the backend is running.';
+    }
+    return msg.replaceAll('Exception: ', '');
+  }
+
   Future<void> _sendOtp() async {
     final phone = _phoneCtrl.text.trim();
     if (phone.length < 8) {
@@ -297,33 +305,54 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final res = await ApiService.sendOtp(phone);
-      _devOtp = res['devCode']?.toString();
+      _devOtp = res['devCode']?.toString() ?? res['code']?.toString();
       setState(() { _loading = false; _step = 'otp'; });
     } catch (e) {
-      setState(() { _loading = false; _error = e.toString().replaceAll('Exception: ', ''); _step = 'otp'; _devOtp = '1234'; });
+      setState(() { _loading = false; _error = _friendlyError(e); });
     }
   }
 
   Future<void> _verifyOtp() async {
     final code = _otpCtrls.map((c) => c.text).join();
-    if (code.length < 4) {
+    if (code.length < 6) {
       setState(() => _error = _lang == 'ar' ? 'أدخل رمز التحقق كاملاً' : 'Enter the complete OTP');
       return;
     }
-    setState(() { _loading = false; _step = 'register'; });
+    setState(() { _loading = true; _error = null; });
+    try {
+      // Try verify — if user exists login directly, if new go to register
+      await ref.read(authProvider.notifier).loginWithOtp(
+        phone: _phoneCtrl.text.trim(),
+        code: code,
+      );
+      // loginWithOtp success = existing user, auth state updates → app navigates away
+    } catch (e) {
+      final msg = e.toString();
+      // "not found" / "register" / "new user" → go to register screen
+      if (msg.contains('not found') || msg.contains('register') || msg.contains('404') || msg.contains('new')) {
+        setState(() { _loading = false; _step = 'register'; });
+      } else {
+        setState(() { _loading = false; _error = _friendlyError(e); });
+      }
+    }
   }
 
   Future<void> _completeRegistration() async {
-    setState(() => _loading = true);
+    final name = _businessNameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = _lang == 'ar' ? 'أدخل اسم الشركة' : 'Enter your business name');
+      return;
+    }
+    setState(() { _loading = true; _error = null; });
     try {
       await ref.read(authProvider.notifier).loginWithOtp(
         phone: _phoneCtrl.text.trim(),
         code: _otpCtrls.map((c) => c.text).join(),
-        fullName: _businessNameCtrl.text.trim().isNotEmpty ? _businessNameCtrl.text.trim() : 'User',
-        storeName: _businessNameCtrl.text.trim().isNotEmpty ? _businessNameCtrl.text.trim() : 'New Store',
+        fullName: name,
+        storeName: name,
       );
     } catch (e) {
-      setState(() { _loading = false; _error = e.toString().replaceAll('Exception: ', ''); });
+      setState(() { _loading = false; _error = _friendlyError(e); });
     }
   }
 }

@@ -38,6 +38,10 @@ namespace Karum.Api.Controllers
             if (retailerId == Guid.Empty)
                 return Unauthorized(new { success = false, message = "يرجى تسجيل الدخول" });
 
+            var retailerExists = await _context.Users.AnyAsync(u => u.Id == retailerId);
+            if (!retailerExists)
+                return Unauthorized(new { success = false, message = "session_expired" });
+
             var merchant = await _context.Merchants.FindAsync(request.MerchantId);
             if (merchant == null || !merchant.IsActive)
                 return BadRequest(new { success = false, message = "التاجر غير موجود" });
@@ -81,6 +85,13 @@ namespace Karum.Api.Controllers
                 ScheduledDeliveryDate = request.ScheduledDeliveryDate
             };
 
+            var now = DateTime.UtcNow;
+            var activePromos = await _context.Promotions
+                .Where(p => productIds.Contains(p.ProductId) && p.IsActive
+                    && p.StartsAt <= now && p.EndsAt >= now
+                    && (p.MaxRedemptions == null || p.RedeemedCount < p.MaxRedemptions))
+                .ToListAsync();
+
             decimal totalIQD = 0m;
             foreach (var item in request.Items)
             {
@@ -95,11 +106,7 @@ namespace Karum.Api.Controllers
                 if (tier != null) basePriceIQD = tier.PriceIQD;
 
                 // Active promotion
-                var now = DateTime.UtcNow;
-                var promo = await _context.Promotions
-                    .FirstOrDefaultAsync(p => p.ProductId == item.ProductId && p.IsActive
-                        && p.StartsAt <= now && p.EndsAt >= now
-                        && (p.MaxRedemptions == null || p.RedeemedCount < p.MaxRedemptions));
+                var promo = activePromos.FirstOrDefault(p => p.ProductId == item.ProductId);
 
                 if (promo != null)
                 {

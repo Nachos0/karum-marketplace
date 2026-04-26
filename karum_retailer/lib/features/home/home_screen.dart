@@ -86,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     final s = (String k) => AppStrings.t(lang, k);
     final merchants = ref.watch(merchantsProvider);
     final category = _selectedCategory == 'All' ? null : _selectedCategory;
-    final products = ref.watch(productsProvider({'category': category, 'merchantId': null, 'search': null}));
+    final products = ref.watch(productsProvider('${category ?? ''}||'));
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -143,22 +143,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   Widget _buildAppBar(BuildContext context, String lang, String Function(String) s) {
     final auth = ref.watch(authProvider);
     final name = auth?['fullName'] as String? ?? '';
-    return SliverAppBar(
-      backgroundColor: AppColors.bg,
-      elevation: 0,
-      floating: true,
-      pinned: false,
-      expandedHeight: 70,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
+    return SliverToBoxAdapter(
+      child: SafeArea(
+        bottom: false,
+        child: Container(
           color: AppColors.bg,
-          padding: const EdgeInsets.fromLTRB(16, 48, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Text(s('good_morning'), style: const TextStyle(fontSize: 12, color: AppColors.textSec)),
                     Text(
@@ -193,7 +188,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
           ),
           const SizedBox(height: 10),
           AnimatedSmoothIndicator(
-            activeIndex: _heroPage,
+            activeIndex: _heroPage.clamp(0, _heroSlides.length - 1),
             count: _heroSlides.length,
             effect: ExpandingDotsEffect(
               dotHeight: 6,
@@ -246,10 +241,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
 
   Widget _buildCategories() {
     return SizedBox(
-      height: 80,
+      height: 100,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         itemCount: _categories.length,
         itemBuilder: (ctx, i) {
           final cat = _categories[i];

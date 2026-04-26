@@ -147,9 +147,9 @@ class MerchantCardWidget extends StatelessWidget {
                   Container(
                     width: 46, height: 46,
                     decoration: BoxDecoration(color: Colors.white.withOpacity(0.3), borderRadius: BorderRadius.circular(14)),
-                    child: merchant.logoUrl != null
-                        ? ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(merchant.logoUrl!, fit: BoxFit.cover))
-                        : Center(child: Text(name.substring(0, 1), style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.w900))),
+                    child: (merchant.logoUrl != null && merchant.logoUrl!.isNotEmpty)
+                        ? ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(merchant.logoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(name.isNotEmpty ? name[0].toUpperCase() : '🏪', style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.w900)))))
+                        : Center(child: Text(name.isNotEmpty ? name[0].toUpperCase() : '🏪', style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.w900))),
                   ),
                   const SizedBox(height: 10),
                   Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.white)),
@@ -190,11 +190,10 @@ class MerchantCardWidget extends StatelessWidget {
 class CategoryChip extends StatelessWidget {
   final String emoji;
   final String label;
-  final Color color;
-  final bool active;
+  final bool isActive;
   final VoidCallback onTap;
 
-  const CategoryChip({super.key, required this.emoji, required this.label, required this.color, required this.active, required this.onTap});
+  const CategoryChip({super.key, required this.emoji, required this.label, required this.isActive, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -206,17 +205,17 @@ class CategoryChip extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             width: 60, height: 60,
             decoration: BoxDecoration(
-              color: active ? AppColors.primary : color.withOpacity(0.25),
+              color: isActive ? AppColors.primary : AppColors.primaryPale,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: active ? AppColors.primary : Colors.transparent, width: 2),
-              boxShadow: active ? [BoxShadow(color: AppColors.primary.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 3))] : [],
+              border: Border.all(color: isActive ? AppColors.primary : Colors.transparent, width: 2),
+              boxShadow: isActive ? [BoxShadow(color: AppColors.primary.withOpacity(0.35), blurRadius: 12, offset: const Offset(0, 3))] : [],
             ),
             child: Center(child: Text(emoji, style: const TextStyle(fontSize: 26))),
           ),
           const SizedBox(height: 6),
           SizedBox(
             width: 60,
-            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: active ? AppColors.primary : AppColors.textSec), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isActive ? AppColors.primary : AppColors.textSec), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
         ],
       ),
@@ -312,7 +311,7 @@ class ProductCard extends ConsumerWidget {
                           Text(_fmtIQD(price), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primary)),
                         ],
                       ),
-                      if (product.inStock) _addButton(),
+                      if (product.inStock) _addButton(cartQty, onAddDelta),
                     ],
                   ),
                 ],
@@ -332,26 +331,26 @@ class ProductCard extends ConsumerWidget {
     child: Text(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
   );
 
-  Widget _addButton() {
-    if (cartQty > 0) {
+  Widget _addButton(int qty, void Function(int) addDelta) {
+    if (qty > 0) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(color: AppColors.primaryPale, borderRadius: BorderRadius.circular(20)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _qtyBtn('−', () => onAddDelta(-1)),
+            _qtyBtn('−', () => addDelta(-1)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('$cartQty', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+              child: Text('$qty', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
             ),
-            _qtyBtn('+', () => onAddDelta(1)),
+            _qtyBtn('+', () => addDelta(1)),
           ],
         ),
       );
     }
     return GestureDetector(
-      onTap: () => onAddDelta(1),
+      onTap: () => addDelta(1),
       child: Container(
         width: 32, height: 32,
         decoration: BoxDecoration(

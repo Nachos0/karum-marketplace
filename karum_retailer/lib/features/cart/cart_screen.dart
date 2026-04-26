@@ -100,7 +100,6 @@ class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
         'items': widget.group.items.map((i) => {
           'productId': i.product.id,
           'quantity': i.quantity,
-          'unitPriceIQD': i.product.effectivePrice,
         }).toList(),
       };
       await ApiService.placeOrder(body);
@@ -115,10 +114,15 @@ class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
         );
       }
     } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      if (msg == 'session_expired') {
+        await ref.read(authProvider.notifier).logout();
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            content: Text(msg),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
           ),
@@ -264,10 +268,10 @@ class _CartItemRow extends ConsumerWidget {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.border),
             ),
-            child: p.imageUrl != null
+            child: (p.imageUrl != null && p.imageUrl!.isNotEmpty)
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.network(p.imageUrl!, fit: BoxFit.cover),
+                    child: Image.network(p.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(name.isNotEmpty ? name[0] : '?', style: const TextStyle(fontSize: 20)))),
                   )
                 : Center(child: Text(name.isNotEmpty ? name[0] : '?', style: const TextStyle(fontSize: 20))),
           ),
@@ -356,8 +360,8 @@ class _MerchantAvatar extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: logoUrl != null
-          ? ClipOval(child: Image.network(logoUrl!, fit: BoxFit.cover))
+      child: (logoUrl != null && logoUrl!.isNotEmpty)
+          ? ClipOval(child: Image.network(logoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(name.isNotEmpty ? name[0].toUpperCase() : 'M', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)))))
           : Center(
               child: Text(
                 name.isNotEmpty ? name[0].toUpperCase() : 'M',

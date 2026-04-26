@@ -133,11 +133,16 @@ final merchantsProvider = FutureProvider<List<MerchantModel>>((ref) async {
 });
 
 // ── Products ───────────────────────────────────────────────────────────────
-final productsProvider = FutureProvider.family<List<ProductModel>, Map<String, String?>>((ref, params) async {
+// Key is "category|merchantId|search" — string equality is safe for FutureProvider.family
+final productsProvider = FutureProvider.family<List<ProductModel>, String>((ref, key) async {
+  final parts = key.split('|');
+  final category  = parts.length > 0 && parts[0].isNotEmpty ? parts[0] : null;
+  final merchantId = parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null;
+  final search    = parts.length > 2 && parts[2].isNotEmpty ? parts[2] : null;
   final data = await ApiService.getProducts(
-    category: params['category'],
-    merchantId: params['merchantId'],
-    search: params['search'],
+    category: category,
+    merchantId: merchantId,
+    search: search,
   );
   final items = data['data'] as List? ?? [];
   return items.map((j) => ProductModel.fromJson(j)).toList();
