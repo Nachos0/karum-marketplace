@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
@@ -13,6 +14,7 @@ namespace Karum.Api.Models
         public User? User { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum WalletSourceType
     {
         Referral,
@@ -21,6 +23,7 @@ namespace Karum.Api.Models
         Promotion
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum WalletTransactionType
     {
         Credit,

@@ -101,6 +101,7 @@ class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
           'productId': i.product.id,
           'quantity': i.quantity,
         }).toList(),
+        'paymentMethod': 'COD',
       };
       await ApiService.placeOrder(body);
       ref.read(cartProvider.notifier).clearMerchant(widget.group.merchantId);

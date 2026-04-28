@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Karum.Api.Data;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Diagnostics;
+using System;
 using System.Security.Claims;
+using Karum.Api.Data;
+using Karum.Api.Services;
 
 namespace Karum.Api.Controllers
 {
@@ -28,125 +31,146 @@ namespace Karum.Api.Controllers
             [FromQuery] decimal? minPrice = null,
             [FromQuery] decimal? maxPrice = null)
         {
-            var exchangeRate = await GetExchangeRateAsync();
-
-            var query = _context.Products
-                .Include(p => p.Merchant)
-                .Include(p => p.PriceTiers)
-                .Where(p => p.IsActive);
-
-            if (!string.IsNullOrEmpty(category))
-                query = query.Where(p => p.Category == category);
-
-            if (merchantId.HasValue && merchantId.Value != Guid.Empty)
-                query = query.Where(p => p.MerchantId == merchantId.Value);
-
-            if (!string.IsNullOrEmpty(search))
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var s = $"%{search}%";
-                query = query.Where(p => EF.Functions.ILike(p.NameAr, s) || EF.Functions.ILike(p.NameEn ?? "", s));
+                var exchangeRate = await GetExchangeRateAsync();
+
+                var query = _context.Products
+                    .Include(p => p.Merchant)
+                    .Include(p => p.PriceTiers)
+                    .Where(p => p.IsActive);
+
+                if (!string.IsNullOrEmpty(category))
+                    query = query.Where(p => p.Category == category);
+
+                if (merchantId.HasValue && merchantId.Value != Guid.Empty)
+                    query = query.Where(p => p.MerchantId == merchantId.Value);
+
+                if (!string.IsNullOrEmpty(search))
+                {
+                    var s = $"%{search}%";
+                    query = query.Where(p => EF.Functions.ILike(p.NameAr, s) || EF.Functions.ILike(p.NameEn ?? "", s));
+                }
+
+                if (minPrice.HasValue)
+                    query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) >= minPrice.Value);
+
+                if (maxPrice.HasValue)
+                    query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) <= maxPrice.Value);
+
+                var totalCount = await query.CountAsync();
+
+                var products = await query
+                    .OrderByDescending(p => p.IsFeatured)
+                    .ThenByDescending(p => p.CreatedAt)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync();
+
+                var result = products.Select(p => MapProductSummary(p, exchangeRate));
+
+                return Ok(new
+                {
+                    success = true,
+                    data = result,
+                    pagination = new { page, pageSize, total = totalCount }
+                });
             }
-
-            if (minPrice.HasValue)
-                query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) >= minPrice.Value);
-
-            if (maxPrice.HasValue)
-                query = query.Where(p => (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) <= maxPrice.Value);
-
-            var totalCount = await query.CountAsync();
-
-            var products = await query
-                .OrderByDescending(p => p.IsFeatured)
-                .ThenByDescending(p => p.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            var result = products.Select(p => MapProductSummary(p, exchangeRate));
-
-            return Ok(new
+            catch (Exception ex)
             {
-                success = true,
-                data = result,
-                pagination = new { page, pageSize, total = totalCount }
-            });
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetProduct(Guid id)
         {
-            var exchangeRate = await GetExchangeRateAsync();
-
-            var product = await _context.Products
-                .Include(p => p.Merchant)
-                .Include(p => p.PriceTiers)
-                .FirstOrDefaultAsync(p => p.Id == id);
-
-            if (product == null)
-                return NotFound(new { success = false, message = "المنتج غير موجود" });
-
-            // Retailer's last order of this product (if authenticated)
-            object? lastOrder = null;
-            var userIdStr = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (Guid.TryParse(userIdStr, out var userId))
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var lastOrderItem = await _context.OrderItems
-                    .Include(oi => oi.Order)
-                    .Where(oi => oi.ProductId == id && oi.Order != null && oi.Order.RetailerId == userId)
-                    .OrderByDescending(oi => oi.Order!.OrderDate)
-                    .FirstOrDefaultAsync();
+                var exchangeRate = await GetExchangeRateAsync();
 
-                if (lastOrderItem != null)
-                    lastOrder = new
-                    {
-                        orderId = lastOrderItem.OrderId,
-                        date = lastOrderItem.Order!.OrderDate,
-                        quantity = lastOrderItem.Quantity,
-                        unitPriceIQD = lastOrderItem.UnitPriceIQD
-                    };
-            }
+                var product = await _context.Products
+                    .Include(p => p.Merchant)
+                    .Include(p => p.PriceTiers)
+                    .FirstOrDefaultAsync(p => p.Id == id);
 
-            var basePriceIQD = product.BasePriceIQD > 0 ? product.BasePriceIQD : product.BasePriceUSD * exchangeRate;
-            string stockStatus = product.StockQuantity == 0 ? "نفدت الكمية"
-                : product.StockQuantity <= product.ReorderPoint ? "كمية محدودة"
-                : "متوفر";
+                if (product == null)
+                    return NotFound(new { success = false, message = "المنتج غير موجود" });
 
-            return Ok(new
-            {
-                success = true,
-                data = new
+                object? lastOrder = null;
+                var userIdStr = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (Guid.TryParse(userIdStr, out var userId))
                 {
-                    product.Id,
-                    product.NameAr,
-                    product.NameEn,
-                    product.Description,
-                    product.Category,
-                    product.SubCategory,
-                    product.BasePriceUSD,
-                    BasePriceIQD = basePriceIQD,
-                    Unit = product.Unit.ToString(),
-                    product.ImageUrl,
-                    product.StockQuantity,
-                    product.MinOrderQuantity,
-                    product.ReorderPoint,
-                    product.IsActive,
-                    product.IsFeatured,
-                    StockStatus = stockStatus,
-                    PriceTiers = product.PriceTiers
-                        .Select(t => new { t.MinQuantity, t.PriceIQD })
-                        .OrderBy(t => t.MinQuantity),
-                    Merchant = product.Merchant == null ? null : new
-                    {
-                        product.Merchant.Id,
-                        product.Merchant.StoreName,
-                        product.Merchant.LogoUrl,
-                        product.Merchant.PhoneNumber,
-                        product.Merchant.City,
-                        VerificationStatus = product.Merchant.VerificationStatus.ToString()
-                    },
-                    lastOrder
+                    var lastOrderItem = await _context.OrderItems
+                        .Include(oi => oi.Order)
+                        .Where(oi => oi.ProductId == id && oi.Order != null && oi.Order.RetailerId == userId)
+                        .OrderByDescending(oi => oi.Order!.OrderDate)
+                        .FirstOrDefaultAsync();
+
+                    if (lastOrderItem != null)
+                        lastOrder = new
+                        {
+                            orderId = lastOrderItem.OrderId,
+                            date = lastOrderItem.Order!.OrderDate,
+                            quantity = lastOrderItem.Quantity,
+                            unitPriceIQD = lastOrderItem.UnitPriceIQD
+                        };
                 }
-            });
+
+                var basePriceIQD = product.BasePriceIQD > 0 ? product.BasePriceIQD : product.BasePriceUSD * exchangeRate;
+                string stockStatus = product.StockQuantity == 0 ? "نفدت الكمية"
+                    : product.StockQuantity <= product.ReorderPoint ? "كمية محدودة"
+                    : "متوفر";
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        product.Id,
+                        product.NameAr,
+                        product.NameEn,
+                        product.Description,
+                        product.Category,
+                        product.SubCategory,
+                        product.BasePriceUSD,
+                        BasePriceIQD = basePriceIQD,
+                        Unit = product.Unit.ToString(),
+                        product.ImageUrl,
+                        product.StockQuantity,
+                        product.MinOrderQuantity,
+                        product.ReorderPoint,
+                        product.IsActive,
+                        product.IsFeatured,
+                        StockStatus = stockStatus,
+                        PriceTiers = product.PriceTiers
+                            .Select(t => new { t.MinQuantity, t.PriceIQD })
+                            .OrderBy(t => t.MinQuantity),
+                        Merchant = product.Merchant == null ? null : new
+                        {
+                            product.Merchant.Id,
+                            product.Merchant.StoreName,
+                            product.Merchant.LogoUrl,
+                            product.Merchant.PhoneNumber,
+                            product.Merchant.City,
+                            VerificationStatus = product.Merchant.VerificationStatus.ToString()
+                        },
+                        lastOrder
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         private async Task<decimal> GetExchangeRateAsync()

@@ -34,6 +34,7 @@ namespace Karum.Api.Data
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<ExchangeRate> ExchangeRates { get; set; }
         public DbSet<RetailerProductHistory> RetailerProductHistories { get; set; }
+        public DbSet<ErrorLog> ErrorLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

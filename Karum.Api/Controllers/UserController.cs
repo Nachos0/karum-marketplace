@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using System.Threading.Tasks;
-using Karum.Api.Data;
+using System.Diagnostics;
 using System;
+using Karum.Api.Data;
+using Karum.Api.Services;
 
 namespace Karum.Api.Controllers
 {
@@ -21,78 +23,122 @@ namespace Karum.Api.Controllers
         [HttpGet("{userId}/wallet")]
         public async Task<IActionResult> GetWallet(Guid userId)
         {
-            var wallet = await _context.Wallets
-                .FirstOrDefaultAsync(w => w.UserId == userId);
-
-            if (wallet == null) return NotFound("Wallet not initialized.");
-
-            var transactions = await _context.WalletTransactions
-                .Where(t => t.WalletId == wallet.Id)
-                .OrderByDescending(t => t.CreatedAt)
-                .Take(20)
-                .ToListAsync();
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                BalanceIQD = wallet.BalanceIQD,
-                Transactions = transactions
-            });
+                var wallet = await _context.Wallets
+                    .FirstOrDefaultAsync(w => w.UserId == userId);
+
+                if (wallet == null) return NotFound("Wallet not initialized.");
+
+                var transactions = await _context.WalletTransactions
+                    .Where(t => t.WalletId == wallet.Id)
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Take(20)
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    BalanceIQD = wallet.BalanceIQD,
+                    Transactions = transactions
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpGet("{userId}/notifications")]
         public async Task<IActionResult> GetNotifications(Guid userId)
         {
-            var notifications = await _context.Notifications
-                .Where(n => n.UserId == userId)
-                .OrderByDescending(n => n.CreatedAt)
-                .Take(50)
-                .ToListAsync();
-
-            var unreadCount = notifications.Count(n => !n.IsRead);
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                UnreadCount = unreadCount,
-                Notifications = notifications
-            });
+                var notifications = await _context.Notifications
+                    .Where(n => n.UserId == userId)
+                    .OrderByDescending(n => n.CreatedAt)
+                    .Take(50)
+                    .ToListAsync();
+
+                var unreadCount = notifications.Count(n => !n.IsRead);
+
+                return Ok(new
+                {
+                    UnreadCount = unreadCount,
+                    Notifications = notifications
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpPatch("{userId}/notifications/{notificationId}/read")]
         public async Task<IActionResult> MarkNotificationRead(Guid userId, int notificationId)
         {
-            var notification = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == notificationId && n.UserId == userId);
-            if (notification != null)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                notification.IsRead = true;
-                await _context.SaveChangesAsync();
+                var notification = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == notificationId && n.UserId == userId);
+                if (notification != null)
+                {
+                    notification.IsRead = true;
+                    await _context.SaveChangesAsync();
+                }
+                return Ok();
             }
-            return Ok();
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpGet("{userId}/referrals")]
         public async Task<IActionResult> GetReferrals(Guid userId)
         {
-            var user = await _context.Users.FindAsync(userId);
-            if (user == null) return NotFound();
-
-            var rewards = await _context.ReferralRewards
-                .Include(r => r.Referred)
-                .Where(r => r.ReferrerId == userId)
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                ReferralCode = user.ReferralCode,
-                Rewards = rewards.Select(r => new
+                var user = await _context.Users.FindAsync(userId);
+                if (user == null) return NotFound();
+
+                var rewards = await _context.ReferralRewards
+                    .Include(r => r.Referred)
+                    .Where(r => r.ReferrerId == userId)
+                    .OrderByDescending(r => r.CreatedAt)
+                    .ToListAsync();
+
+                return Ok(new
                 {
-                    r.Id,
-                    ReferredUser = r.Referred?.FullName ?? "مستخدم جديد",
-                    r.RewardAmountIQD,
-                    Status = r.Status.ToString(),
-                    r.CreatedAt
-                })
-            });
+                    ReferralCode = user.ReferralCode,
+                    Rewards = rewards.Select(r => new
+                    {
+                        r.Id,
+                        ReferredUser = r.Referred?.FullName ?? "مستخدم جديد",
+                        r.RewardAmountIQD,
+                        Status = r.Status.ToString(),
+                        r.CreatedAt
+                    })
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
     }
 }

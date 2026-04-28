@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum UserRole
     {
         SuperAdmin,
@@ -10,6 +12,7 @@ namespace Karum.Api.Models
         Retailer
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum VerificationStatus
     {
         Unverified,

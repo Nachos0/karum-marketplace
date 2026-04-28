@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum OrderStatus
     {
         Pending,
@@ -14,6 +16,7 @@ namespace Karum.Api.Models
         Disputed
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PaymentMethod
     {
         COD,
@@ -21,6 +24,7 @@ namespace Karum.Api.Models
         Wallet
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum PaymentStatus
     {
         Pending,

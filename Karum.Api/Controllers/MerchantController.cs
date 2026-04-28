@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
 using Karum.Api.Models;
+using Karum.Api.Services;
 using System;
+using System.Diagnostics;
 using ClosedXML.Excel;
 
 namespace Karum.Api.Controllers
@@ -12,9 +14,9 @@ namespace Karum.Api.Controllers
     public class MerchantController : ControllerBase
     {
         private readonly KarumDbContext _context;
-        private readonly Karum.Api.Services.INotificationDeliveryService _notificationService;
+        private readonly INotificationDeliveryService _notificationService;
 
-        public MerchantController(KarumDbContext context, Karum.Api.Services.INotificationDeliveryService notificationService)
+        public MerchantController(KarumDbContext context, INotificationDeliveryService notificationService)
         {
             _context = context;
             _notificationService = notificationService;
@@ -23,25 +25,47 @@ namespace Karum.Api.Controllers
         [HttpGet("{merchantId}/orders")]
         public async Task<IActionResult> GetPendingOrders(Guid merchantId)
         {
-            var orders = await _context.Orders
-                .Include(o => o.OrderItems)
-                .ThenInclude(oi => oi.Product)
-                .Where(o => o.MerchantId == merchantId && o.Status == OrderStatus.Pending)
-                .ToListAsync();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var orders = await _context.Orders
+                    .Include(o => o.OrderItems)
+                    .ThenInclude(oi => oi.Product)
+                    .Where(o => o.MerchantId == merchantId && o.Status == OrderStatus.Pending)
+                    .ToListAsync();
 
-            return Ok(orders);
+                return Ok(orders);
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpGet("all/orders")]
         public async Task<IActionResult> GetAllPendingOrders()
         {
-            var orders = await _context.Orders
-                .Include(o => o.OrderItems)
-                .ThenInclude(oi => oi.Product)
-                .Where(o => o.Status == OrderStatus.Pending)
-                .ToListAsync();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var orders = await _context.Orders
+                    .Include(o => o.OrderItems)
+                    .ThenInclude(oi => oi.Product)
+                    .Where(o => o.Status == OrderStatus.Pending)
+                    .ToListAsync();
 
-            return Ok(orders);
+                return Ok(orders);
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         public class OrderItemUpdateDto
@@ -53,69 +77,82 @@ namespace Karum.Api.Controllers
         [HttpPut("order/{orderId}/update")]
         public async Task<IActionResult> UpdateOrderPartialFulfillment(Guid orderId, [FromBody] List<OrderItemUpdateDto> updates)
         {
-            var order = await _context.Orders
-                .Include(o => o.OrderItems)
-                .FirstOrDefaultAsync(o => o.Id == orderId);
-
-            if (order == null || order.Status != OrderStatus.Pending)
-                return NotFound("Order not found or not pending.");
-
-            foreach (var update in updates)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var item = order.OrderItems.FirstOrDefault(i => i.Id == update.OrderItemId);
-                if (item != null)
+                var order = await _context.Orders
+                    .Include(o => o.OrderItems)
+                    .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                if (order == null || order.Status != OrderStatus.Pending)
+                    return NotFound("Order not found or not pending.");
+
+                foreach (var update in updates)
                 {
-                    item.FulfilledQuantity = update.NewQuantity;
+                    var item = order.OrderItems.FirstOrDefault(i => i.Id == update.OrderItemId);
+                    if (item != null)
+                        item.FulfilledQuantity = update.NewQuantity;
                 }
-            }
 
-            // Recalculate FinalTotalIQD
-            decimal newTotalUsd = 0;
-            foreach (var item in order.OrderItems)
+                decimal newTotalUsd = 0;
+                foreach (var item in order.OrderItems)
+                    newTotalUsd += item.LockedPriceUSD * item.FulfilledQuantity;
+
+                order.FinalTotalIQD = newTotalUsd * order.ExchangeRateAtCheckout;
+
+                await _context.SaveChangesAsync();
+
+                return Ok(order);
+            }
+            catch (Exception ex)
             {
-                newTotalUsd += item.LockedPriceUSD * item.FulfilledQuantity;
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
             }
-
-            order.FinalTotalIQD = newTotalUsd * order.ExchangeRateAtCheckout;
-
-            await _context.SaveChangesAsync();
-
-            return Ok(order);
         }
 
         [HttpPost("order/{orderId}/accept")]
         public async Task<IActionResult> AcceptOrder(Guid orderId)
         {
-            var order = await _context.Orders
-                .Include(o => o.OrderItems)
-                .ThenInclude(oi => oi.Product)
-                .FirstOrDefaultAsync(o => o.Id == orderId);
-
-            if (order == null) return NotFound("Order not found.");
-
-            order.Status = OrderStatus.Preparing;
-
-            // ── #3: Decrement stock for each fulfilled item ────────────────────
-            foreach (var item in order.OrderItems)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                if (item.Product != null && item.FulfilledQuantity > 0)
+                var order = await _context.Orders
+                    .Include(o => o.OrderItems)
+                    .ThenInclude(oi => oi.Product)
+                    .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                if (order == null) return NotFound("Order not found.");
+
+                order.Status = OrderStatus.Preparing;
+
+                foreach (var item in order.OrderItems)
                 {
-                    item.Product.StockQuantity = Math.Max(0, item.Product.StockQuantity - item.FulfilledQuantity);
+                    if (item.Product != null && item.FulfilledQuantity > 0)
+                        item.Product.StockQuantity = Math.Max(0, item.Product.StockQuantity - item.FulfilledQuantity);
                 }
+
+                await _context.SaveChangesAsync();
+
+                await _notificationService.SendNotificationAsync(
+                    order.RetailerId,
+                    "الطلب قيد التجهيز",
+                    $"التاجر وافق على طلبك رقم #{order.Id.ToString().Substring(0, 6)} وبدأ بتجهيزه.",
+                    NotificationType.StatusUpdate,
+                    order.Id.ToString()
+                );
+
+                return Ok(order);
             }
-
-            await _context.SaveChangesAsync();
-
-            // Send push notification
-            await _notificationService.SendNotificationAsync(
-                order.RetailerId,
-                "الطلب قيد التجهيز",
-                $"التاجر وافق على طلبك رقم #{order.Id.ToString().Substring(0, 6)} وبدأ بتجهيزه.",
-                NotificationType.StatusUpdate,
-                order.Id.ToString()
-            );
-
-            return Ok(order);
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         public class OrderStatusUpdateDto
@@ -126,35 +163,45 @@ namespace Karum.Api.Controllers
         [HttpPut("order/{orderId}/status")]
         public async Task<IActionResult> UpdateOrderStatus(Guid orderId, [FromBody] OrderStatusUpdateDto request)
         {
-            var order = await _context.Orders.FindAsync(orderId);
-            if (order == null) return NotFound("Order not found.");
-
-            if (!Enum.TryParse<OrderStatus>(request.Status, true, out var newStatus))
-                return BadRequest($"Invalid status: {request.Status}. Valid values: Pending, Processing, Delivered, Cancelled");
-
-            order.Status = newStatus;
-            await _context.SaveChangesAsync();
-
-            // Generate localized status string
-            string statusStr = newStatus switch
+            var sw = Stopwatch.StartNew();
+            try
             {
-                OrderStatus.Delivered => "مكتمل",
-                OrderStatus.Cancelled => "ملغي",
-                OrderStatus.Pending => "معلق",
-                OrderStatus.Preparing => "قيد التجهيز",
-                OrderStatus.OutForDelivery => "في الطريق إليك",
-                _ => "تم تحديث الطلب"
-            };
+                var order = await _context.Orders.FindAsync(orderId);
+                if (order == null) return NotFound("Order not found.");
 
-            await _notificationService.SendNotificationAsync(
-                order.RetailerId,
-                "تم تحديث حالة الطلب",
-                $"حالة طلبك رقم #{order.Id.ToString().Substring(0, 6)} أصبحت: {statusStr}",
-                NotificationType.StatusUpdate,
-                order.Id.ToString()
-            );
+                if (!Enum.TryParse<OrderStatus>(request.Status, true, out var newStatus))
+                    return BadRequest($"Invalid status: {request.Status}. Valid values: Pending, Processing, Delivered, Cancelled");
 
-            return Ok(new { order.Id, Status = order.Status.ToString() });
+                order.Status = newStatus;
+                await _context.SaveChangesAsync();
+
+                string statusStr = newStatus switch
+                {
+                    OrderStatus.Delivered => "مكتمل",
+                    OrderStatus.Cancelled => "ملغي",
+                    OrderStatus.Pending => "معلق",
+                    OrderStatus.Preparing => "قيد التجهيز",
+                    OrderStatus.OutForDelivery => "في الطريق إليك",
+                    _ => "تم تحديث الطلب"
+                };
+
+                await _notificationService.SendNotificationAsync(
+                    order.RetailerId,
+                    "تم تحديث حالة الطلب",
+                    $"حالة طلبك رقم #{order.Id.ToString().Substring(0, 6)} أصبحت: {statusStr}",
+                    NotificationType.StatusUpdate,
+                    order.Id.ToString()
+                );
+
+                return Ok(new { order.Id, Status = order.Status.ToString() });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         public class ProductCreateDto
@@ -168,41 +215,63 @@ namespace Karum.Api.Controllers
         [HttpGet("/api/merchant/{merchantId}/products")]
         public async Task<IActionResult> GetProducts(string merchantId)
         {
-            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
-            if (mId == Guid.Empty)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
-                if (firstMerchant != null) mId = firstMerchant.Id;
-            }
+                var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+                if (mId == Guid.Empty)
+                {
+                    var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                    if (firstMerchant != null) mId = firstMerchant.Id;
+                }
 
-            var products = await _context.Products.Where(p => p.MerchantId == mId && p.IsActive).ToListAsync();
-            return Ok(products);
+                var products = await _context.Products.Where(p => p.MerchantId == mId && p.IsActive).ToListAsync();
+                return Ok(products);
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpPost("/api/merchant/{merchantId}/products")]
         public async Task<IActionResult> CreateProduct(string merchantId, [FromBody] ProductCreateDto request)
         {
-            if (request == null) return BadRequest("Invalid Data");
-
-            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
-            if (mId == Guid.Empty)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
-                if (firstMerchant != null) mId = firstMerchant.Id;
+                if (request == null) return BadRequest("Invalid Data");
+
+                var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+                if (mId == Guid.Empty)
+                {
+                    var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                    if (firstMerchant != null) mId = firstMerchant.Id;
+                }
+
+                var product = new Product
+                {
+                    Id = Guid.NewGuid(),
+                    NameAr = request.NameAr,
+                    BasePriceUSD = request.BasePriceUSD,
+                    Category = request.Category,
+                    ImageUrl = request.ImageUrl,
+                    MerchantId = mId
+                };
+                _context.Products.Add(product);
+                await _context.SaveChangesAsync();
+                return Ok(product);
             }
-
-            var product = new Product
+            catch (Exception ex)
             {
-                Id = Guid.NewGuid(),
-                NameAr = request.NameAr,
-                BasePriceUSD = request.BasePriceUSD,
-                Category = request.Category,
-                ImageUrl = request.ImageUrl,
-                MerchantId = mId
-            };
-            _context.Products.Add(product);
-            await _context.SaveChangesAsync();
-            return Ok(product);
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         public class StockUpdateDto { public int Quantity { get; set; } }
@@ -210,67 +279,87 @@ namespace Karum.Api.Controllers
         [HttpPut("/api/merchant/{merchantId}/products/{productId}/stock")]
         public async Task<IActionResult> UpdateStock(string merchantId, string productId, [FromBody] StockUpdateDto request)
         {
-            var pId = Guid.TryParse(productId, out var pp) ? pp : Guid.Empty;
-            var product = await _context.Products.FindAsync(pId);
-            if (product == null) return NotFound();
-            product.StockQuantity = Math.Max(0, request.Quantity);
-            await _context.SaveChangesAsync();
-            return Ok(new { product.Id, product.StockQuantity });
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var pId = Guid.TryParse(productId, out var pp) ? pp : Guid.Empty;
+                var product = await _context.Products.FindAsync(pId);
+                if (product == null) return NotFound();
+                product.StockQuantity = Math.Max(0, request.Quantity);
+                await _context.SaveChangesAsync();
+                return Ok(new { product.Id, product.StockQuantity });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         [HttpPost("/api/merchant/{merchantId}/products/upload")]
         public async Task<IActionResult> UploadProductsExcel(string merchantId, IFormFile file)
         {
-            if (file == null || !file.FileName.EndsWith(".xlsx"))
-                return BadRequest("Invalid Excel file.");
-
-            var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
-            if (mId == Guid.Empty)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
-                if (firstMerchant != null) mId = firstMerchant.Id;
-            }
+                if (file == null || !file.FileName.EndsWith(".xlsx"))
+                    return BadRequest("Invalid Excel file.");
 
-            var products = new List<Product>();
-
-            using (var stream = new MemoryStream())
-            {
-                await file.CopyToAsync(stream);
-                using (var workbook = new XLWorkbook(stream))
+                var mId = Guid.TryParse(merchantId, out var parsed) ? parsed : Guid.Empty;
+                if (mId == Guid.Empty)
                 {
-                    var worksheet = workbook.Worksheets.First();
-                    var rowCount = worksheet.RowsUsed().Count();
+                    var firstMerchant = await _context.Merchants.FirstOrDefaultAsync();
+                    if (firstMerchant != null) mId = firstMerchant.Id;
+                }
 
-                    // Skip row 1 (header)
-                    for (int row = 2; row <= rowCount; row++)
+                var products = new List<Product>();
+
+                using (var stream = new MemoryStream())
+                {
+                    await file.CopyToAsync(stream);
+                    using (var workbook = new XLWorkbook(stream))
                     {
-                        var name = worksheet.Cell(row, 1).GetString();
-                        if (string.IsNullOrWhiteSpace(name)) continue;
-                        
-                        // Parse Price safely
-                        decimal price = 0;
-                        if (worksheet.Cell(row, 2).TryGetValue<decimal>(out var parsedPrice)) price = parsedPrice;
+                        var worksheet = workbook.Worksheets.First();
+                        var rowCount = worksheet.RowsUsed().Count();
 
-                        var category = worksheet.Cell(row, 3).GetString();
-                        var imageUrl = worksheet.Cell(row, 4).GetString();
-
-                        products.Add(new Product
+                        for (int row = 2; row <= rowCount; row++)
                         {
-                            Id = Guid.NewGuid(),
-                            MerchantId = mId,
-                            NameAr = name,
-                            BasePriceUSD = price,
-                            Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
-                            ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? "" : imageUrl
-                        });
+                            var name = worksheet.Cell(row, 1).GetString();
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+
+                            decimal price = 0;
+                            if (worksheet.Cell(row, 2).TryGetValue<decimal>(out var parsedPrice)) price = parsedPrice;
+
+                            var category = worksheet.Cell(row, 3).GetString();
+                            var imageUrl = worksheet.Cell(row, 4).GetString();
+
+                            products.Add(new Product
+                            {
+                                Id = Guid.NewGuid(),
+                                MerchantId = mId,
+                                NameAr = name,
+                                BasePriceUSD = price,
+                                Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
+                                ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? "" : imageUrl
+                            });
+                        }
                     }
                 }
+
+                await _context.Products.AddRangeAsync(products);
+                await _context.SaveChangesAsync();
+
+                return Ok(new { count = products.Count });
             }
-
-            await _context.Products.AddRangeAsync(products);
-            await _context.SaveChangesAsync();
-
-            return Ok(new { count = products.Count });
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
     }
 }

@@ -1,7 +1,9 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum DiscountType
     {
         Percentage,

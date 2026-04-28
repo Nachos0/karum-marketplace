@@ -159,5 +159,5 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/8mid0pik1d-{0}-gzsrqlv3zd-gzsrqlv3zd.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/1bxr90qr31-{0}-0vaztiex6q-0vaztiex6q.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/lyggrf9tzv-{0}-04ppfvzjkv-04ppfvzjkv.gz
-/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/5qiwlljq6s-{0}-81qlied14p-81qlied14p.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/klrer92lq4-{0}-0v0khycycj-0v0khycycj.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/5qiwlljq6s-{0}-ou5p0vb4h2-ou5p0vb4h2.gz

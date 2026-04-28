@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
@@ -17,6 +18,7 @@ namespace Karum.Api.Models
         public Retailer? Retailer { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum CreditTransactionType
     {
         Debit,
@@ -41,6 +43,7 @@ namespace Karum.Api.Models
         public Order? Order { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum RepaymentStatus
     {
         Pending,

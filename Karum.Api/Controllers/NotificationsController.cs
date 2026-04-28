@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using Karum.Api.Data;
-using Microsoft.AspNetCore.Authorization;
+using System.Diagnostics;
 using System;
+using Karum.Api.Data;
+using Karum.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
@@ -17,73 +19,103 @@ namespace Karum.Api.Controllers
 
         public NotificationsController(KarumDbContext context) { _context = context; }
 
-        // GET /api/notifications/me?page=
         [HttpGet("me")]
         public async Task<IActionResult> GetMyNotifications([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
-            var userId = GetCurrentUserId();
-            if (userId == Guid.Empty) return Unauthorized();
-
-            var total = await _context.Notifications.CountAsync(n => n.UserId == userId);
-
-            var notifications = await _context.Notifications
-                .Where(n => n.UserId == userId)
-                .OrderByDescending(n => n.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .Select(n => new
-                {
-                    n.Id,
-                    n.Title,
-                    n.Body,
-                    Type = n.Type.ToString(),
-                    n.IsRead,
-                    n.RelatedEntityId,
-                    n.RelatedEntityType,
-                    n.CreatedAt
-                })
-                .ToListAsync();
-
-            var unreadCount = await _context.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                success = true,
-                data = notifications,
-                unreadCount,
-                pagination = new { page, pageSize, total }
-            });
+                var userId = GetCurrentUserId();
+                if (userId == Guid.Empty) return Unauthorized();
+
+                var total = await _context.Notifications.CountAsync(n => n.UserId == userId);
+
+                var notifications = await _context.Notifications
+                    .Where(n => n.UserId == userId)
+                    .OrderByDescending(n => n.CreatedAt)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .Select(n => new
+                    {
+                        n.Id,
+                        n.Title,
+                        n.Body,
+                        Type = n.Type.ToString(),
+                        n.IsRead,
+                        n.RelatedEntityId,
+                        n.RelatedEntityType,
+                        n.CreatedAt
+                    })
+                    .ToListAsync();
+
+                var unreadCount = await _context.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
+
+                return Ok(new
+                {
+                    success = true,
+                    data = notifications,
+                    unreadCount,
+                    pagination = new { page, pageSize, total }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // POST /api/notifications/me/read-all
         [HttpPost("me/read-all")]
         public async Task<IActionResult> MarkAllRead()
         {
-            var userId = GetCurrentUserId();
-            if (userId == Guid.Empty) return Unauthorized();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var userId = GetCurrentUserId();
+                if (userId == Guid.Empty) return Unauthorized();
 
-            await _context.Notifications
-                .Where(n => n.UserId == userId && !n.IsRead)
-                .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+                await _context.Notifications
+                    .Where(n => n.UserId == userId && !n.IsRead)
+                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
 
-            return Ok(new { success = true, message = "تم تعليم كل الإشعارات كمقروءة" });
+                return Ok(new { success = true, message = "تم تعليم كل الإشعارات كمقروءة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // PATCH /api/notifications/{id}/read
         [HttpPatch("{id}/read")]
         public async Task<IActionResult> MarkRead(int id)
         {
-            var userId = GetCurrentUserId();
-            if (userId == Guid.Empty) return Unauthorized();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var userId = GetCurrentUserId();
+                if (userId == Guid.Empty) return Unauthorized();
 
-            var notification = await _context.Notifications
-                .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
-            if (notification == null) return NotFound();
+                var notification = await _context.Notifications
+                    .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
+                if (notification == null) return NotFound();
 
-            notification.IsRead = true;
-            await _context.SaveChangesAsync();
+                notification.IsRead = true;
+                await _context.SaveChangesAsync();
 
-            return Ok(new { success = true });
+                return Ok(new { success = true });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         private Guid GetCurrentUserId()

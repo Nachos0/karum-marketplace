@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Security.Claims;
+using System.Diagnostics;
 using System;
 using Karum.Api.Data;
 using Karum.Api.Models;
+using Karum.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
@@ -19,480 +21,615 @@ namespace Karum.Api.Controllers
 
         public RetailerController(KarumDbContext context) { _context = context; }
 
-        // ── GET /api/retailers/me/credit ────────────────────────────────────────
         [HttpGet("me/credit")]
         public async Task<IActionResult> GetCredit()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var credit = await _context.RetailerCredits
-                .FirstOrDefaultAsync(c => c.RetailerId == retailerId);
-
-            if (credit == null)
-                return NotFound(new { success = false, message = "حساب الائتمان غير موجود" });
-
-            var upcoming = await _context.RepaymentSchedules
-                .Where(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Pending && r.DueDate > DateTime.UtcNow)
-                .OrderBy(r => r.DueDate)
-                .Select(r => new { r.Id, r.DueDate, r.AmountIQD, Status = r.Status.ToString() })
-                .ToListAsync();
-
-            var overdue = await _context.RepaymentSchedules
-                .Where(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Overdue)
-                .OrderBy(r => r.DueDate)
-                .Select(r => new { r.Id, r.DueDate, r.AmountIQD, Status = r.Status.ToString() })
-                .ToListAsync();
-
-            var recentTx = await _context.CreditTransactions
-                .Where(t => t.RetailerId == retailerId)
-                .OrderByDescending(t => t.CreatedAt)
-                .Take(10)
-                .Select(t => new { t.Id, t.Type, t.AmountIQD, t.BalanceAfterIQD, t.CreatedAt, t.Notes })
-                .ToListAsync();
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                success = true,
-                data = new
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var credit = await _context.RetailerCredits
+                    .FirstOrDefaultAsync(c => c.RetailerId == retailerId);
+
+                if (credit == null)
+                    return NotFound(new { success = false, message = "حساب الائتمان غير موجود" });
+
+                var upcoming = await _context.RepaymentSchedules
+                    .Where(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Pending && r.DueDate > DateTime.UtcNow)
+                    .OrderBy(r => r.DueDate)
+                    .Select(r => new { r.Id, r.DueDate, r.AmountIQD, Status = r.Status.ToString() })
+                    .ToListAsync();
+
+                var overdue = await _context.RepaymentSchedules
+                    .Where(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Overdue)
+                    .OrderBy(r => r.DueDate)
+                    .Select(r => new { r.Id, r.DueDate, r.AmountIQD, Status = r.Status.ToString() })
+                    .ToListAsync();
+
+                var recentTx = await _context.CreditTransactions
+                    .Where(t => t.RetailerId == retailerId)
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Take(10)
+                    .Select(t => new { t.Id, t.Type, t.AmountIQD, t.BalanceAfterIQD, t.CreatedAt, t.Notes })
+                    .ToListAsync();
+
+                return Ok(new
                 {
-                    credit.CreditLimitIQD,
-                    credit.UsedCreditIQD,
-                    credit.AvailableCreditIQD,
-                    credit.CreditScore,
-                    upcomingRepayments = upcoming,
-                    overdueRepayments = overdue,
-                    recentTransactions = recentTx
-                }
-            });
+                    success = true,
+                    data = new
+                    {
+                        credit.CreditLimitIQD,
+                        credit.UsedCreditIQD,
+                        credit.AvailableCreditIQD,
+                        credit.CreditScore,
+                        upcomingRepayments = upcoming,
+                        overdueRepayments = overdue,
+                        recentTransactions = recentTx
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── POST /api/retailers/me/credit/repay ─────────────────────────────────
         [HttpPost("me/credit/repay")]
         public async Task<IActionResult> RepayCredit([FromBody] RepayDto request)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var schedule = await _context.RepaymentSchedules
-                .FirstOrDefaultAsync(r => r.Id == request.RepaymentScheduleId && r.RetailerId == retailerId);
-            if (schedule == null)
-                return NotFound(new { success = false, message = "جدول السداد غير موجود" });
-
-            var credit = await _context.RetailerCredits
-                .FirstOrDefaultAsync(c => c.RetailerId == retailerId);
-            if (credit == null)
-                return BadRequest(new { success = false, message = "حساب الائتمان غير موجود" });
-
-            schedule.Status = RepaymentStatus.Paid;
-            schedule.PaidAt = DateTime.UtcNow;
-
-            credit.UsedCreditIQD = Math.Max(0, credit.UsedCreditIQD - request.AmountIQD);
-            credit.LastUpdatedAt = DateTime.UtcNow;
-
-            // Recalculate credit score: simple formula
-            var overdueCount = await _context.RepaymentSchedules
-                .CountAsync(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Overdue);
-            var totalRepayments = await _context.RepaymentSchedules
-                .CountAsync(r => r.RetailerId == retailerId);
-            if (totalRepayments > 0)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var onTimeRate = 1.0m - ((decimal)overdueCount / totalRepayments);
-                credit.CreditScore = (int)(onTimeRate * 100);
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var schedule = await _context.RepaymentSchedules
+                    .FirstOrDefaultAsync(r => r.Id == request.RepaymentScheduleId && r.RetailerId == retailerId);
+                if (schedule == null)
+                    return NotFound(new { success = false, message = "جدول السداد غير موجود" });
+
+                var credit = await _context.RetailerCredits
+                    .FirstOrDefaultAsync(c => c.RetailerId == retailerId);
+                if (credit == null)
+                    return BadRequest(new { success = false, message = "حساب الائتمان غير موجود" });
+
+                schedule.Status = RepaymentStatus.Paid;
+                schedule.PaidAt = DateTime.UtcNow;
+
+                credit.UsedCreditIQD = Math.Max(0, credit.UsedCreditIQD - request.AmountIQD);
+                credit.LastUpdatedAt = DateTime.UtcNow;
+
+                var overdueCount = await _context.RepaymentSchedules
+                    .CountAsync(r => r.RetailerId == retailerId && r.Status == RepaymentStatus.Overdue);
+                var totalRepayments = await _context.RepaymentSchedules
+                    .CountAsync(r => r.RetailerId == retailerId);
+                if (totalRepayments > 0)
+                {
+                    var onTimeRate = 1.0m - ((decimal)overdueCount / totalRepayments);
+                    credit.CreditScore = (int)(onTimeRate * 100);
+                }
+
+                _context.CreditTransactions.Add(new CreditTransaction
+                {
+                    RetailerId = retailerId,
+                    OrderId = schedule.OrderId,
+                    Type = CreditTransactionType.Repayment,
+                    AmountIQD = request.AmountIQD,
+                    BalanceAfterIQD = credit.UsedCreditIQD,
+                    Notes = "سداد قسط"
+                });
+
+                await _context.SaveChangesAsync();
+
+                return Ok(new { success = true, message = "تم السداد بنجاح", newUsedCreditIQD = credit.UsedCreditIQD });
             }
-
-            _context.CreditTransactions.Add(new CreditTransaction
+            catch (Exception ex)
             {
-                RetailerId = retailerId,
-                OrderId = schedule.OrderId,
-                Type = CreditTransactionType.Repayment,
-                AmountIQD = request.AmountIQD,
-                BalanceAfterIQD = credit.UsedCreditIQD,
-                Notes = "سداد قسط"
-            });
-
-            await _context.SaveChangesAsync();
-
-            return Ok(new { success = true, message = "تم السداد بنجاح", newUsedCreditIQD = credit.UsedCreditIQD });
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/retailers/me/wallet ────────────────────────────────────────
         [HttpGet("me/wallet")]
         public async Task<IActionResult> GetWallet()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var wallet = await _context.Wallets
-                .FirstOrDefaultAsync(w => w.UserId == retailerId);
-            if (wallet == null)
-                return NotFound(new { success = false, message = "المحفظة غير موجودة" });
-
-            var transactions = await _context.WalletTransactions
-                .Where(t => t.WalletId == wallet.Id)
-                .OrderByDescending(t => t.CreatedAt)
-                .Take(20)
-                .Select(t => new
-                {
-                    t.Id, t.Type, t.AmountIQD, t.BalanceAfterIQD,
-                    t.SourceType, t.CreatedAt, t.Notes
-                })
-                .ToListAsync();
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                success = true,
-                data = new { wallet.BalanceIQD, wallet.LastUpdatedAt, transactions }
-            });
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var wallet = await _context.Wallets
+                    .FirstOrDefaultAsync(w => w.UserId == retailerId);
+                if (wallet == null)
+                    return NotFound(new { success = false, message = "المحفظة غير موجودة" });
+
+                var transactions = await _context.WalletTransactions
+                    .Where(t => t.WalletId == wallet.Id)
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Take(20)
+                    .Select(t => new
+                    {
+                        t.Id, t.Type, t.AmountIQD, t.BalanceAfterIQD,
+                        t.SourceType, t.CreatedAt, t.Notes
+                    })
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new { wallet.BalanceIQD, wallet.LastUpdatedAt, transactions }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/retailers/me/reorder-suggestions ───────────────────────────
         [HttpGet("me/reorder-suggestions")]
         public async Task<IActionResult> GetReorderSuggestions()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            var exchangeRate = await GetExchangeRateAsync();
-            var now = DateTime.UtcNow;
+                var exchangeRate = await GetExchangeRateAsync();
+                var now = DateTime.UtcNow;
 
-            var suggestions = await _context.RetailerProductHistories
-                .Include(h => h.Product).ThenInclude(p => p!.Merchant)
-                .Where(h => h.RetailerId == retailerId && h.Product != null && h.Product.IsActive)
-                .ToListAsync();
+                var suggestions = await _context.RetailerProductHistories
+                    .Include(h => h.Product).ThenInclude(p => p!.Merchant)
+                    .Where(h => h.RetailerId == retailerId && h.Product != null && h.Product.IsActive)
+                    .ToListAsync();
 
-            var result = suggestions
-                .Select(h => new
-                {
-                    history = h,
-                    daysSinceLast = (now - h.LastOrderedDate).TotalDays,
-                    urgencyScore = h.AverageOrderIntervalDays > 0
-                        ? (decimal)(now - h.LastOrderedDate).TotalDays / h.AverageOrderIntervalDays
-                        : 0m
-                })
-                .Where(x => x.daysSinceLast >= (double)x.history.AverageOrderIntervalDays * 0.8)
-                .OrderByDescending(x => x.urgencyScore)
-                .Take(10)
-                .Select(x => new
-                {
-                    productId = x.history.ProductId,
-                    productName = x.history.Product!.NameAr,
-                    merchantName = x.history.Product.Merchant?.StoreName ?? "",
-                    imageUrl = x.history.Product.ImageUrl,
-                    unitPriceIQD = x.history.Product.BasePriceIQD > 0
-                        ? x.history.Product.BasePriceIQD
-                        : x.history.Product.BasePriceUSD * exchangeRate,
-                    averageQuantity = x.history.AverageQuantity,
-                    daysSinceLastOrder = (int)x.daysSinceLast,
-                    isOverdue = x.daysSinceLast > (double)x.history.AverageOrderIntervalDays,
-                    urgencyScore = x.urgencyScore
-                })
-                .ToList();
+                var result = suggestions
+                    .Select(h => new
+                    {
+                        history = h,
+                        daysSinceLast = (now - h.LastOrderedDate).TotalDays,
+                        urgencyScore = h.AverageOrderIntervalDays > 0
+                            ? (decimal)(now - h.LastOrderedDate).TotalDays / h.AverageOrderIntervalDays
+                            : 0m
+                    })
+                    .Where(x => x.daysSinceLast >= (double)x.history.AverageOrderIntervalDays * 0.8)
+                    .OrderByDescending(x => x.urgencyScore)
+                    .Take(10)
+                    .Select(x => new
+                    {
+                        productId = x.history.ProductId,
+                        productName = x.history.Product!.NameAr,
+                        merchantName = x.history.Product.Merchant?.StoreName ?? "",
+                        imageUrl = x.history.Product.ImageUrl,
+                        unitPriceIQD = x.history.Product.BasePriceIQD > 0
+                            ? x.history.Product.BasePriceIQD
+                            : x.history.Product.BasePriceUSD * exchangeRate,
+                        averageQuantity = x.history.AverageQuantity,
+                        daysSinceLastOrder = (int)x.daysSinceLast,
+                        isOverdue = x.daysSinceLast > (double)x.history.AverageOrderIntervalDays,
+                        urgencyScore = x.urgencyScore
+                    })
+                    .ToList();
 
-            return Ok(new { success = true, data = result });
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/retailers/me/referral ──────────────────────────────────────
         [HttpGet("me/referral")]
         public async Task<IActionResult> GetReferral()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var user = await _context.Users.FindAsync(retailerId);
-            if (user == null) return NotFound();
-
-            var rewards = await _context.ReferralRewards
-                .Include(r => r.Referred)
-                .Where(r => r.ReferrerId == retailerId)
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
-
-            var totalReferrals = rewards.Count;
-            var pendingRewards = rewards.Where(r => r.Status == RewardStatus.Pending).Sum(r => r.RewardAmountIQD);
-            var creditedRewards = rewards.Where(r => r.Status == RewardStatus.Credited).Sum(r => r.RewardAmountIQD);
-
-            return Ok(new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                success = true,
-                data = new
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var user = await _context.Users.FindAsync(retailerId);
+                if (user == null) return NotFound();
+
+                var rewards = await _context.ReferralRewards
+                    .Include(r => r.Referred)
+                    .Where(r => r.ReferrerId == retailerId)
+                    .OrderByDescending(r => r.CreatedAt)
+                    .ToListAsync();
+
+                var totalReferrals = rewards.Count;
+                var pendingRewards = rewards.Where(r => r.Status == RewardStatus.Pending).Sum(r => r.RewardAmountIQD);
+                var creditedRewards = rewards.Where(r => r.Status == RewardStatus.Credited).Sum(r => r.RewardAmountIQD);
+
+                return Ok(new
                 {
-                    referralCode = user.ReferralCode,
-                    referralLink = $"https://karum.iq/join?ref={user.ReferralCode}",
-                    totalReferrals,
-                    pendingRewards,
-                    creditedRewards,
-                    referralHistory = rewards.Select(r => new
+                    success = true,
+                    data = new
                     {
-                        r.Id,
-                        referredName = r.Referred?.FullName ?? "مستخدم جديد",
-                        r.RewardAmountIQD,
-                        Status = r.Status.ToString(),
-                        r.CreatedAt
-                    })
-                }
-            });
+                        referralCode = user.ReferralCode,
+                        referralLink = $"https://karum.iq/join?ref={user.ReferralCode}",
+                        totalReferrals,
+                        pendingRewards,
+                        creditedRewards,
+                        referralHistory = rewards.Select(r => new
+                        {
+                            r.Id,
+                            referredName = r.Referred?.FullName ?? "مستخدم جديد",
+                            r.RewardAmountIQD,
+                            Status = r.Status.ToString(),
+                            r.CreatedAt
+                        })
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/favorites ───────────────────────────────────────────────────
         [HttpGet("/api/favorites")]
         public async Task<IActionResult> GetFavorites()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var exchangeRate = await GetExchangeRateAsync();
-
-            var favorites = await _context.Favorites
-                .Include(f => f.Product).ThenInclude(p => p!.Merchant)
-                .Where(f => f.RetailerId == retailerId)
-                .OrderByDescending(f => f.AddedAt)
-                .ToListAsync();
-
-            var result = favorites.Select(f => new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                f.Id,
-                f.AddedAt,
-                product = f.Product == null ? null : new
-                {
-                    f.Product.Id,
-                    f.Product.NameAr,
-                    f.Product.ImageUrl,
-                    f.Product.Category,
-                    BasePriceIQD = f.Product.BasePriceIQD > 0
-                        ? f.Product.BasePriceIQD
-                        : f.Product.BasePriceUSD * exchangeRate,
-                    Unit = f.Product.Unit.ToString(),
-                    MerchantName = f.Product.Merchant?.StoreName ?? "",
-                    f.Product.StockQuantity
-                }
-            });
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, data = result });
+                var exchangeRate = await GetExchangeRateAsync();
+
+                var favorites = await _context.Favorites
+                    .Include(f => f.Product).ThenInclude(p => p!.Merchant)
+                    .Where(f => f.RetailerId == retailerId)
+                    .OrderByDescending(f => f.AddedAt)
+                    .ToListAsync();
+
+                var result = favorites.Select(f => new
+                {
+                    f.Id,
+                    f.AddedAt,
+                    product = f.Product == null ? null : new
+                    {
+                        f.Product.Id,
+                        f.Product.NameAr,
+                        f.Product.ImageUrl,
+                        f.Product.Category,
+                        BasePriceIQD = f.Product.BasePriceIQD > 0
+                            ? f.Product.BasePriceIQD
+                            : f.Product.BasePriceUSD * exchangeRate,
+                        Unit = f.Product.Unit.ToString(),
+                        MerchantName = f.Product.Merchant?.StoreName ?? "",
+                        f.Product.StockQuantity
+                    }
+                });
+
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── POST /api/favorites ──────────────────────────────────────────────────
         [HttpPost("/api/favorites")]
         public async Task<IActionResult> AddFavorite([FromBody] FavoriteDto request)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var exists = await _context.Favorites
-                .AnyAsync(f => f.RetailerId == retailerId && f.ProductId == request.ProductId);
-            if (exists)
-                return Ok(new { success = true, message = "المنتج موجود في المفضلة بالفعل" });
-
-            _context.Favorites.Add(new Favorite
+            var sw = Stopwatch.StartNew();
+            try
             {
-                RetailerId = retailerId,
-                ProductId = request.ProductId,
-                AddedAt = DateTime.UtcNow
-            });
-            await _context.SaveChangesAsync();
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, message = "تم الإضافة للمفضلة" });
+                var exists = await _context.Favorites
+                    .AnyAsync(f => f.RetailerId == retailerId && f.ProductId == request.ProductId);
+                if (exists)
+                    return Ok(new { success = true, message = "المنتج موجود في المفضلة بالفعل" });
+
+                _context.Favorites.Add(new Favorite
+                {
+                    RetailerId = retailerId,
+                    ProductId = request.ProductId,
+                    AddedAt = DateTime.UtcNow
+                });
+                await _context.SaveChangesAsync();
+
+                return Ok(new { success = true, message = "تم الإضافة للمفضلة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── DELETE /api/favorites/{productId} ────────────────────────────────────
         [HttpDelete("/api/favorites/{productId}")]
         public async Task<IActionResult> RemoveFavorite(Guid productId)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            var fav = await _context.Favorites
-                .FirstOrDefaultAsync(f => f.RetailerId == retailerId && f.ProductId == productId);
-            if (fav == null)
-                return NotFound(new { success = false, message = "غير موجود في المفضلة" });
+                var fav = await _context.Favorites
+                    .FirstOrDefaultAsync(f => f.RetailerId == retailerId && f.ProductId == productId);
+                if (fav == null)
+                    return NotFound(new { success = false, message = "غير موجود في المفضلة" });
 
-            _context.Favorites.Remove(fav);
-            await _context.SaveChangesAsync();
+                _context.Favorites.Remove(fav);
+                await _context.SaveChangesAsync();
 
-            return Ok(new { success = true, message = "تم الحذف من المفضلة" });
+                return Ok(new { success = true, message = "تم الحذف من المفضلة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/saved-lists ─────────────────────────────────────────────────
         [HttpGet("/api/saved-lists")]
         public async Task<IActionResult> GetSavedLists()
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var lists = await _context.SavedLists
-                .Include(l => l.Items).ThenInclude(i => i.Product)
-                .Where(l => l.RetailerId == retailerId)
-                .OrderByDescending(l => l.CreatedAt)
-                .ToListAsync();
-
-            var result = lists.Select(l => new
+            var sw = Stopwatch.StartNew();
+            try
             {
-                l.Id,
-                l.NameAr,
-                l.CreatedAt,
-                itemCount = l.Items.Count,
-                items = l.Items.Select(i => new
-                {
-                    i.Id,
-                    i.ProductId,
-                    i.DefaultQuantity,
-                    productName = i.Product?.NameAr ?? "",
-                    imageUrl = i.Product?.ImageUrl ?? ""
-                })
-            });
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, data = result });
+                var lists = await _context.SavedLists
+                    .Include(l => l.Items).ThenInclude(i => i.Product)
+                    .Where(l => l.RetailerId == retailerId)
+                    .OrderByDescending(l => l.CreatedAt)
+                    .ToListAsync();
+
+                var result = lists.Select(l => new
+                {
+                    l.Id,
+                    l.NameAr,
+                    l.CreatedAt,
+                    itemCount = l.Items.Count,
+                    items = l.Items.Select(i => new
+                    {
+                        i.Id,
+                        i.ProductId,
+                        i.DefaultQuantity,
+                        productName = i.Product?.NameAr ?? "",
+                        imageUrl = i.Product?.ImageUrl ?? ""
+                    })
+                });
+
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── POST /api/saved-lists ────────────────────────────────────────────────
         [HttpPost("/api/saved-lists")]
         public async Task<IActionResult> CreateSavedList([FromBody] SavedListDto request)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var list = new SavedList
+            var sw = Stopwatch.StartNew();
+            try
             {
-                RetailerId = retailerId,
-                NameAr = request.NameAr,
-                CreatedAt = DateTime.UtcNow
-            };
-            _context.SavedLists.Add(list);
-            await _context.SaveChangesAsync();
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, data = new { list.Id, list.NameAr }, message = "تم إنشاء القائمة" });
+                var list = new SavedList
+                {
+                    RetailerId = retailerId,
+                    NameAr = request.NameAr,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.SavedLists.Add(list);
+                await _context.SaveChangesAsync();
+
+                return Ok(new { success = true, data = new { list.Id, list.NameAr }, message = "تم إنشاء القائمة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── POST /api/saved-lists/{id}/items ─────────────────────────────────────
         [HttpPost("/api/saved-lists/{id}/items")]
         public async Task<IActionResult> AddSavedListItem(int id, [FromBody] SavedListItemDto request)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var list = await _context.SavedLists.FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
-            if (list == null) return NotFound(new { success = false, message = "القائمة غير موجودة" });
-
-            var existing = await _context.SavedListItems
-                .FirstOrDefaultAsync(i => i.SavedListId == id && i.ProductId == request.ProductId);
-            if (existing != null)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                existing.DefaultQuantity = request.DefaultQuantity;
-            }
-            else
-            {
-                _context.SavedListItems.Add(new SavedListItem
-                {
-                    SavedListId = id,
-                    ProductId = request.ProductId,
-                    DefaultQuantity = request.DefaultQuantity
-                });
-            }
-            await _context.SaveChangesAsync();
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, message = "تم الإضافة للقائمة" });
+                var list = await _context.SavedLists.FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
+                if (list == null) return NotFound(new { success = false, message = "القائمة غير موجودة" });
+
+                var existing = await _context.SavedListItems
+                    .FirstOrDefaultAsync(i => i.SavedListId == id && i.ProductId == request.ProductId);
+                if (existing != null)
+                    existing.DefaultQuantity = request.DefaultQuantity;
+                else
+                    _context.SavedListItems.Add(new SavedListItem
+                    {
+                        SavedListId = id,
+                        ProductId = request.ProductId,
+                        DefaultQuantity = request.DefaultQuantity
+                    });
+
+                await _context.SaveChangesAsync();
+
+                return Ok(new { success = true, message = "تم الإضافة للقائمة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── DELETE /api/saved-lists/{id}/items/{productId} ───────────────────────
         [HttpDelete("/api/saved-lists/{id}/items/{productId}")]
         public async Task<IActionResult> RemoveSavedListItem(int id, Guid productId)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
-
-            var list = await _context.SavedLists.FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
-            if (list == null) return NotFound();
-
-            var item = await _context.SavedListItems
-                .FirstOrDefaultAsync(i => i.SavedListId == id && i.ProductId == productId);
-            if (item != null)
+            var sw = Stopwatch.StartNew();
+            try
             {
-                _context.SavedListItems.Remove(item);
-                await _context.SaveChangesAsync();
-            }
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            return Ok(new { success = true, message = "تم الحذف" });
+                var list = await _context.SavedLists.FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
+                if (list == null) return NotFound();
+
+                var item = await _context.SavedListItems
+                    .FirstOrDefaultAsync(i => i.SavedListId == id && i.ProductId == productId);
+                if (item != null)
+                {
+                    _context.SavedListItems.Remove(item);
+                    await _context.SaveChangesAsync();
+                }
+
+                return Ok(new { success = true, message = "تم الحذف" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── POST /api/saved-lists/{id}/add-to-cart ───────────────────────────────
         [HttpPost("/api/saved-lists/{id}/add-to-cart")]
         public async Task<IActionResult> SavedListToCart(int id)
         {
-            var retailerId = GetCurrentUserId();
-            if (retailerId == Guid.Empty) return Unauthorized();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
 
-            var list = await _context.SavedLists
-                .Include(l => l.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Merchant)
-                .FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
+                var list = await _context.SavedLists
+                    .Include(l => l.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Merchant)
+                    .FirstOrDefaultAsync(l => l.Id == id && l.RetailerId == retailerId);
 
-            if (list == null) return NotFound(new { success = false, message = "القائمة غير موجودة" });
+                if (list == null) return NotFound(new { success = false, message = "القائمة غير موجودة" });
 
-            var exchangeRate = await GetExchangeRateAsync();
+                var exchangeRate = await GetExchangeRateAsync();
 
-            // Group by merchant
-            var grouped = list.Items
-                .Where(i => i.Product != null && i.Product.IsActive)
-                .GroupBy(i => i.Product!.MerchantId)
-                .Select(g => new
-                {
-                    merchantId = g.Key,
-                    merchantName = g.First().Product!.Merchant?.StoreName ?? "",
-                    items = g.Select(i => new
+                var grouped = list.Items
+                    .Where(i => i.Product != null && i.Product.IsActive)
+                    .GroupBy(i => i.Product!.MerchantId)
+                    .Select(g => new
                     {
-                        productId = i.ProductId,
-                        productName = i.Product!.NameAr,
-                        quantity = i.DefaultQuantity,
-                        unitPriceIQD = i.Product.BasePriceIQD > 0
-                            ? i.Product.BasePriceIQD
-                            : i.Product.BasePriceUSD * exchangeRate,
-                        imageUrl = i.Product.ImageUrl
-                    }).ToList()
-                }).ToList();
+                        merchantId = g.Key,
+                        merchantName = g.First().Product!.Merchant?.StoreName ?? "",
+                        items = g.Select(i => new
+                        {
+                            productId = i.ProductId,
+                            productName = i.Product!.NameAr,
+                            quantity = i.DefaultQuantity,
+                            unitPriceIQD = i.Product.BasePriceIQD > 0
+                                ? i.Product.BasePriceIQD
+                                : i.Product.BasePriceUSD * exchangeRate,
+                            imageUrl = i.Product.ImageUrl
+                        }).ToList()
+                    }).ToList();
 
-            return Ok(new { success = true, data = grouped });
+                return Ok(new { success = true, data = grouped });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
-        // ── GET /api/promotions/active ────────────────────────────────────────────
         [HttpGet("/api/promotions/active")]
         [AllowAnonymous]
         public async Task<IActionResult> GetActivePromotions()
         {
-            var now = DateTime.UtcNow;
-            var exchangeRate = await GetExchangeRateAsync();
-
-            var promos = await _context.Promotions
-                .Include(p => p.Product).ThenInclude(p => p!.Merchant)
-                .Where(p => p.IsActive && p.StartsAt <= now && p.EndsAt >= now
-                    && p.Product != null && p.Product.IsActive
-                    && (p.MaxRedemptions == null || p.RedeemedCount < p.MaxRedemptions))
-                .OrderBy(p => p.EndsAt)
-                .ToListAsync();
-
-            var result = promos.Select(p =>
+            var sw = Stopwatch.StartNew();
+            try
             {
-                var basePriceIQD = p.Product!.BasePriceIQD > 0 ? p.Product.BasePriceIQD : p.Product.BasePriceUSD * exchangeRate;
-                var dealPriceIQD = p.DiscountType == DiscountType.Percentage
-                    ? basePriceIQD * (1 - p.DiscountValue / 100)
-                    : Math.Max(0, basePriceIQD - p.DiscountValue);
+                var now = DateTime.UtcNow;
+                var exchangeRate = await GetExchangeRateAsync();
 
-                return new
+                var promos = await _context.Promotions
+                    .Include(p => p.Product).ThenInclude(p => p!.Merchant)
+                    .Where(p => p.IsActive && p.StartsAt <= now && p.EndsAt >= now
+                        && p.Product != null && p.Product.IsActive
+                        && (p.MaxRedemptions == null || p.RedeemedCount < p.MaxRedemptions))
+                    .OrderBy(p => p.EndsAt)
+                    .ToListAsync();
+
+                var result = promos.Select(p =>
                 {
-                    p.Id,
-                    p.ProductId,
-                    productName = p.Product.NameAr,
-                    imageUrl = p.Product.ImageUrl,
-                    merchantName = p.Product.Merchant?.StoreName ?? "",
-                    originalPriceIQD = basePriceIQD,
-                    dealPriceIQD,
-                    discountType = p.DiscountType.ToString(),
-                    p.DiscountValue,
-                    p.StartsAt,
-                    p.EndsAt,
-                    secondsRemaining = (int)(p.EndsAt - now).TotalSeconds
-                };
-            });
+                    var basePriceIQD = p.Product!.BasePriceIQD > 0 ? p.Product.BasePriceIQD : p.Product.BasePriceUSD * exchangeRate;
+                    var dealPriceIQD = p.DiscountType == DiscountType.Percentage
+                        ? basePriceIQD * (1 - p.DiscountValue / 100)
+                        : Math.Max(0, basePriceIQD - p.DiscountValue);
 
-            return Ok(new { success = true, data = result });
+                    return new
+                    {
+                        p.Id,
+                        p.ProductId,
+                        productName = p.Product.NameAr,
+                        imageUrl = p.Product.ImageUrl,
+                        merchantName = p.Product.Merchant?.StoreName ?? "",
+                        originalPriceIQD = basePriceIQD,
+                        dealPriceIQD,
+                        discountType = p.DiscountType.ToString(),
+                        p.DiscountValue,
+                        p.StartsAt,
+                        p.EndsAt,
+                        secondsRemaining = (int)(p.EndsAt - now).TotalSeconds
+                    };
+                });
+
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
         }
 
         private Guid GetCurrentUserId()

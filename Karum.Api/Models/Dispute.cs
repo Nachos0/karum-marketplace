@@ -1,7 +1,9 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Karum.Api.Models
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum DisputeType
     {
         WrongProduct,
@@ -10,6 +12,7 @@ namespace Karum.Api.Models
         PaymentDispute
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public enum DisputeStatus
     {
         Open,

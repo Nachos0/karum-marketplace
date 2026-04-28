@@ -373,14 +373,10 @@ async function loadStats() {
 // ── Orders ─────────────────────────────────────────────────────────────────────
 async function loadOrders() {
     try {
-        // Load Pending and Accepted orders separately (backend takes one status at a time)
-        const [pendingData, acceptedData, preparingData] = await Promise.all([
-            apiGet('/merchants/me/orders?status=Pending&pageSize=50').catch(() => []),
-            apiGet('/merchants/me/orders?status=Accepted&pageSize=50').catch(() => []),
-            apiGet('/merchants/me/orders?status=Preparing&pageSize=50').catch(() => []),
-        ]);
+        // Active list = Pending only
+        const pendingData = await apiGet('/merchants/me/orders?status=Pending&pageSize=50').catch(() => []);
         const toArr = (d) => Array.isArray(d) ? d : (d?.items || []);
-        const orders = [...toArr(pendingData), ...toArr(acceptedData), ...toArr(preparingData)]
+        const orders = toArr(pendingData)
             .sort((a, b) => new Date(b.orderDate || b.createdAt) - new Date(a.orderDate || a.createdAt));
 
         const container = el('ordersContainer');
@@ -394,6 +390,7 @@ async function loadOrders() {
         orders.forEach(order => {
             const div = document.createElement('div');
             div.className = 'order-card';
+            div.dataset.orderId = order.id;
             const date = new Date(order.orderDate || order.createdAt).toLocaleDateString('ar-IQ');
             const shortId = (order.id || '').slice(-6).toUpperCase();
             const total = fmtIQD(order.totalAmountIQD || order.finalTotalIQD);
@@ -485,10 +482,69 @@ function selectOrder(order, element) {
 async function updateOrderStatus(orderId, newStatus) {
     try {
         await apiPatch(`/merchants/me/orders/${orderId}/status`, { status: newStatus });
-        showToast('تم تحديث حالة الطلب');
-        loadOrders();
-        el('detailsContainer').innerHTML = '';
-        currentOrder = null;
+
+        const activeStatuses = ['Pending'];
+        const statusLabels = { Pending: 'معلق', Accepted: 'مقبول', Preparing: 'جاري التجهيز', OutForDelivery: 'في الطريق', Delivered: 'تم التسليم', Cancelled: 'ملغي' };
+        const statusColors = { Pending: '#e65100', Accepted: '#1565c0', Preparing: '#6a1b9a', OutForDelivery: '#e65100', Delivered: '#2e7d32', Cancelled: '#c62828' };
+
+        // Find the order card in the active list
+        const container = el('ordersContainer');
+        const cards = container ? container.querySelectorAll('.order-card') : [];
+        let targetCard = null;
+        cards.forEach(card => {
+            if (card.dataset.orderId === orderId) targetCard = card;
+        });
+
+        if (!activeStatuses.includes(newStatus)) {
+            // Fade out and remove the card from active list
+            if (targetCard) {
+                targetCard.style.transition = 'opacity 300ms ease, transform 300ms ease';
+                targetCard.style.opacity = '0';
+                targetCard.style.transform = 'translateX(20px)';
+                setTimeout(() => { if (targetCard.parentNode) targetCard.parentNode.removeChild(targetCard); }, 310);
+            }
+
+            // Update sidebar badge count
+            const badgeEl = el('stat-active-orders');
+            if (badgeEl) {
+                const current = parseInt(badgeEl.textContent) || 0;
+                if (current > 0) badgeEl.textContent = current - 1;
+            }
+
+            // Clear detail pane if showing this order
+            if (currentOrder && currentOrder.id === orderId) {
+                el('detailsContainer').innerHTML = '';
+                currentOrder = null;
+            }
+
+            // Switch to past-orders tab and reload so the order appears there immediately
+            setTimeout(() => {
+                loadPastOrders();
+                document.querySelectorAll('.nav-links a').forEach(l => l.classList.remove('active'));
+                document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+                const pastLink = document.querySelector('.nav-links a[data-target="past-orders"]');
+                const pastSection = el('past-orders');
+                if (pastLink) pastLink.classList.add('active');
+                if (pastSection) pastSection.classList.add('active');
+            }, 320);
+        } else {
+            // Update status badge on card in-place
+            if (targetCard) {
+                const badgeSpan = targetCard.querySelector('span[style*="font-weight:700"]');
+                if (badgeSpan) {
+                    badgeSpan.textContent = statusLabels[newStatus] || newStatus;
+                    badgeSpan.style.color = statusColors[newStatus] || '#888';
+                }
+            }
+
+            // Update detail pane status buttons if open
+            if (currentOrder && currentOrder.id === orderId) {
+                currentOrder.status = newStatus;
+                selectOrder(currentOrder, targetCard);
+            }
+        }
+
+        showToast('تم تحديث حالة الطلب بنجاح');
     } catch (e) {
         showToast(e.message || 'فشل تحديث الحالة', 'error');
     }
@@ -520,13 +576,20 @@ function acceptAndPrint() {
 // ── Past Orders ────────────────────────────────────────────────────────────────
 async function loadPastOrders() {
     try {
-        const [deliveredData, cancelledData] = await Promise.all([
+        // Past list = everything that left Pending: Accepted, Preparing, OutForDelivery, Delivered, Cancelled, Disputed
+        const [acceptedData, preparingData, outForDeliveryData, deliveredData, cancelledData, disputedData] = await Promise.all([
+            apiGet('/merchants/me/orders?status=Accepted&pageSize=100').catch(() => []),
+            apiGet('/merchants/me/orders?status=Preparing&pageSize=100').catch(() => []),
+            apiGet('/merchants/me/orders?status=OutForDelivery&pageSize=100').catch(() => []),
             apiGet('/merchants/me/orders?status=Delivered&pageSize=100').catch(() => []),
             apiGet('/merchants/me/orders?status=Cancelled&pageSize=100').catch(() => []),
+            apiGet('/merchants/me/orders?status=Disputed&pageSize=100').catch(() => []),
         ]);
         const toArr = (d) => Array.isArray(d) ? d : (d?.items || []);
-        const orders = [...toArr(deliveredData), ...toArr(cancelledData)]
-            .sort((a, b) => new Date(b.orderDate || b.createdAt) - new Date(a.orderDate || a.createdAt));
+        const orders = [
+            ...toArr(acceptedData), ...toArr(preparingData), ...toArr(outForDeliveryData),
+            ...toArr(deliveredData), ...toArr(cancelledData), ...toArr(disputedData)
+        ].sort((a, b) => new Date(b.orderDate || b.createdAt) - new Date(a.orderDate || a.createdAt));
         const tbody = el('past-orders-tbody');
         if (!tbody) return;
         tbody.innerHTML = '';
