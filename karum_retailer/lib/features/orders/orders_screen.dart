@@ -176,7 +176,7 @@ class _OrderCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
                       ),
                       const SizedBox(height: 2),
-                      Text('Order #${order.id.length > 8 ? order.id.substring(0, 8) : order.id}',
+                      Text(order.orderNumber,
                         style: const TextStyle(fontSize: 12, color: AppColors.textSec)),
                       Text(dateStr, style: const TextStyle(fontSize: 12, color: AppColors.textTer)),
                     ],

@@ -219,6 +219,13 @@ namespace Karum.Api.Controllers
 
                 order.FinalTotalIQD = finalBillIQD;
 
+                // Generate human-readable order number: KRM-YYYYMMDD-XXXX
+                var today = DateTime.UtcNow.Date;
+                var todayCount = await _context.Orders
+                    .CountAsync(o => o.OrderDate >= today && o.OrderDate < today.AddDays(1));
+                var seq = (todayCount + 1).ToString().PadLeft(4, '0');
+                order.OrderNumber = $"KRM-{today:yyyyMMdd}-{seq}";
+
                 foreach (var item in request.Items)
                 {
                     var product = products.First(p => p.Id == item.ProductId);
@@ -277,7 +284,7 @@ namespace Karum.Api.Controllers
                 return Ok(new
                 {
                     success = true,
-                    data = new { orderId = order.Id, totalIQD = order.TotalAmountIQD, finalTotalIQD = order.FinalTotalIQD },
+                    data = new { orderId = order.Id, orderNumber = order.OrderNumber, totalIQD = order.TotalAmountIQD, finalTotalIQD = order.FinalTotalIQD },
                     message = "تم إرسال طلبك بنجاح"
                 });
             }
@@ -320,6 +327,7 @@ namespace Karum.Api.Controllers
                     .Select(o => new
                     {
                         o.Id,
+                        o.OrderNumber,
                         o.OrderDate,
                         o.TotalAmountIQD,
                         o.FinalTotalIQD,
@@ -388,6 +396,7 @@ namespace Karum.Api.Controllers
                     data = new
                     {
                         order.Id,
+                        order.OrderNumber,
                         order.OrderDate,
                         order.TotalAmountIQD,
                         order.FinalTotalIQD,

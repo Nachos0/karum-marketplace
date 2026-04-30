@@ -21,6 +21,49 @@ namespace Karum.Api.Controllers
 
         public RetailerController(KarumDbContext context) { _context = context; }
 
+        [HttpGet("me")]
+        public async Task<IActionResult> GetMe()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var retailer = await _context.Retailers
+                    .Include(r => r.NeighborhoodZone)
+                    .FirstOrDefaultAsync(r => r.Id == retailerId);
+
+                if (retailer == null) return NotFound(new { success = false, message = "البقال غير موجود" });
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        retailer.Id,
+                        retailer.FullName,
+                        shopName = retailer.StoreName,
+                        retailer.PhoneNumber,
+                        retailer.PhotoUrl,
+                        neighborhoodZoneId = retailer.NeighborhoodZoneId,
+                        neighborhoodZoneName = retailer.NeighborhoodZone != null ? retailer.NeighborhoodZone.NeighborhoodName : "",
+                        retailer.City,
+                        retailer.ReputationScore,
+                        retailer.TotalOrdersCompleted,
+                        retailer.Email
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
         [HttpGet("me/credit")]
         public async Task<IActionResult> GetCredit()
         {

@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_colors.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/models/local_cart_item.dart';
-import '../../core/services/api_service.dart';
 import '../../core/widgets/karum_widgets.dart';
 import '../../constants/app_strings.dart';
+import 'checkout_screen.dart';
 
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
@@ -89,49 +89,10 @@ class _MerchantGroup extends ConsumerStatefulWidget {
 }
 
 class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
-  bool _placing = false;
-
-  Future<void> _placeOrder() async {
-    final s = (String k) => AppStrings.t(widget.lang, k);
-    setState(() => _placing = true);
-    try {
-      final body = {
-        'merchantId': widget.group.merchantId,
-        'items': widget.group.items.map((i) => {
-          'productId': i.product.id,
-          'quantity': i.quantity,
-        }).toList(),
-        'paymentMethod': 'COD',
-      };
-      await ApiService.placeOrder(body);
-      ref.read(cartProvider.notifier).clearMerchant(widget.group.merchantId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Order placed with ${widget.group.merchantName}!'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
-      if (msg == 'session_expired') {
-        await ref.read(authProvider.notifier).logout();
-        return;
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _placing = false);
-    }
+  void _openCheckout() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CheckoutScreen(group: widget.group)),
+    );
   }
 
   @override
@@ -213,7 +174,7 @@ class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
                 ),
                 const SizedBox(height: 12),
                 GestureDetector(
-                  onTap: meetsMin && !_placing ? _placeOrder : null,
+                  onTap: meetsMin ? _openCheckout : null,
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -222,20 +183,14 @@ class _MerchantGroupState extends ConsumerState<_MerchantGroup> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Center(
-                      child: _placing
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                            )
-                          : Text(
-                              s('place_order'),
-                              style: TextStyle(
-                                color: meetsMin ? Colors.white : AppColors.textSec,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
+                      child: Text(
+                        s('place_order'),
+                        style: TextStyle(
+                          color: meetsMin ? Colors.white : AppColors.textSec,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -30,6 +30,7 @@ class OrderItemModel {
 
 class OrderModel {
   final String id;
+  final String orderNumber;
   final String merchantId;
   final String? merchantName;
   final String? merchantLogoUrl;
@@ -43,6 +44,7 @@ class OrderModel {
 
   const OrderModel({
     required this.id,
+    required this.orderNumber,
     required this.merchantId,
     this.merchantName,
     this.merchantLogoUrl,
@@ -57,6 +59,9 @@ class OrderModel {
 
   factory OrderModel.fromJson(Map<String, dynamic> j) => OrderModel(
     id: j['id']?.toString() ?? '',
+    orderNumber: (j['orderNumber'] != null && j['orderNumber'].toString().isNotEmpty)
+        ? j['orderNumber'].toString()
+        : () { final s = j['id']?.toString() ?? ''; return '#${s.length > 6 ? s.substring(s.length - 6) : s}'.toUpperCase(); }(),
     merchantId: j['merchantId']?.toString() ?? '',
     merchantName: j['merchantName'],
     merchantLogoUrl: j['merchantLogoUrl'],

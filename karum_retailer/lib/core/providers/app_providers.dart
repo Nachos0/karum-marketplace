@@ -156,3 +156,10 @@ final promotionsProvider = FutureProvider<List<dynamic>>((ref) => ApiService.get
 
 // ── Reorder suggestions ────────────────────────────────────────────────────
 final reorderSuggestionsProvider = FutureProvider<List<dynamic>>((ref) => ApiService.getReorderSuggestions());
+
+// ── Retailer profile ───────────────────────────────────────────────────────
+// Fetches full profile from GET /api/retailers/me and caches it.
+// Invalidate via ref.invalidate(retailerProfileProvider) after profile update.
+final retailerProfileProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  return ApiService.getRetailerProfile();
+});

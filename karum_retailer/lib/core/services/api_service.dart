@@ -144,8 +144,15 @@ class ApiService {
 
   // ── User profile ───────────────────────────────────────────────────────────
   static Future<Map<String, dynamic>> getProfile() async {
-    final res = await http.get(Uri.parse('$_baseUrl/user/profile'), headers: _headers);
-    return _parse(res);
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
+  }
+
+  static Future<Map<String, dynamic>> getRetailerProfile() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
   }
 
   // ── Promotions ─────────────────────────────────────────────────────────────
@@ -165,7 +172,14 @@ class ApiService {
   // ── Wallet / Credit ────────────────────────────────────────────────────────
   static Future<Map<String, dynamic>> getCredit() async {
     final res = await http.get(Uri.parse('$_baseUrl/retailers/me/credit'), headers: _headers);
-    return _parse(res);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
+  }
+
+  static Future<Map<String, dynamic>> getWallet() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me/wallet'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────

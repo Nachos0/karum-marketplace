@@ -365,8 +365,9 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadStats() {
     try {
         const stats = await apiGet('/merchants/me/analytics?period=30d');
-        setText('stat-active-orders', stats.activeOrders ?? 0);
-        setText('stat-products', stats.productCount ?? 0);
+        // active orders count comes from live orders load; analytics has totalOrders
+        // productCount is loaded separately in loadProducts
+        if (stats.totalOrders !== undefined) setText('stat-total-orders', stats.totalOrders);
     } catch (e) { /* ignore */ }
 }
 
@@ -392,7 +393,7 @@ async function loadOrders() {
             div.className = 'order-card';
             div.dataset.orderId = order.id;
             const date = new Date(order.orderDate || order.createdAt).toLocaleDateString('ar-IQ');
-            const shortId = (order.id || '').slice(-6).toUpperCase();
+            const shortId = order.orderNumber || ('#' + (order.id || '').slice(-6).toUpperCase());
             const total = fmtIQD(order.totalAmountIQD || order.finalTotalIQD);
             const statusLabel = { Pending: 'معلق', Accepted: 'مقبول', Preparing: 'جاري التجهيز' }[order.status] || order.status;
             const statusColor = { Pending: '#e65100', Accepted: '#1565c0', Preparing: '#6a1b9a' }[order.status] || '#888';
@@ -421,33 +422,46 @@ function selectOrder(order, element) {
     currentOrder = order;
     const container = el('detailsContainer');
     const date = new Date(order.orderDate || order.createdAt).toLocaleString('ar-IQ');
-    const shortId = (order.id || '').slice(-6).toUpperCase();
+    const shortId = order.orderNumber || ('#' + (order.id || '').slice(-6).toUpperCase());
     const items = order.items || order.orderItems || [];
 
-    // Next valid status options based on current status
-    const nextStatusMap = {
-        Pending: ['Accepted', 'Cancelled'],
-        Accepted: ['Preparing', 'Cancelled'],
-        Preparing: ['OutForDelivery'],
-        OutForDelivery: ['Delivered'],
+    // Primary action button based on current status
+    const primaryActionMap = {
+        Pending:         { label: 'قبول الطلب ✓',       next: 'Accepted' },
+        Accepted:        { label: 'بدأ التحضير →',       next: 'Preparing' },
+        Preparing:       { label: 'أرسل للتوصيل 🚗',     next: 'OutForDelivery' },
+        OutForDelivery:  { label: 'تأكيد التسليم ✓',     next: 'Delivered' },
     };
-    const statusLabels = {
-        Accepted: 'قبول الطلب ✓',
-        Preparing: 'جاري التجهيز',
-        OutForDelivery: 'في الطريق 🚗',
-        Delivered: 'تسليم مكتمل ✓',
-        Cancelled: 'إلغاء الطلب ✗',
-    };
-    const nextStatuses = nextStatusMap[order.status] || [];
-    const statusBtns = nextStatuses.map(s => `
-        <button onclick="updateOrderStatus('${order.id}','${s}')" class="btn ${s === 'Cancelled' ? 'btn-small danger' : 'primary-btn'}" style="margin-left:8px;">
-            ${statusLabels[s] || s}
-        </button>`).join('');
+    const primaryAction = primaryActionMap[order.status];
+    const canCancel = order.status === 'Pending' || order.status === 'Accepted';
+
+    const primaryBtn = primaryAction ? `
+        <button id="primary-action-btn" onclick="updateOrderStatusPrimary('${order.id}','${primaryAction.next}',this)"
+            style="width:100%;padding:13px;background:#B87333;color:#fff;border:none;border-radius:10px;
+                   font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;margin-bottom:10px;
+                   display:flex;align-items:center;justify-content:center;gap:8px;">
+            ${primaryAction.label}
+        </button>` : '';
+
+    const secondaryRow = `
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+            <button onclick="printOrder()"
+                style="flex:1;padding:9px;border:1.5px solid #B87333;color:#B87333;background:#fff;
+                       border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">
+                🖨️ طباعة الفاتورة
+            </button>
+            ${canCancel ? `<button onclick="updateOrderStatus('${order.id}','Cancelled')"
+                style="flex:1;padding:9px;border:1.5px solid #c62828;color:#c62828;background:#fff;
+                       border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;">
+                ❌ إلغاء الطلب
+            </button>` : ''}
+        </div>`;
 
     let html = `
-        <h2 style="color:#B87333;margin-top:0;">الطلب #${shortId}</h2>
+        <h2 style="color:#B87333;margin-top:0;">${shortId}</h2>
         <p style="color:#666;font-size:13px;">${date} — ${order.retailerName || ''}</p>
-        <div style="margin-bottom:16px;">${statusBtns}</div>
+        ${primaryBtn}
+        ${secondaryRow}
         <div id="itemsContainer">`;
 
     items.forEach(item => {
@@ -477,6 +491,18 @@ function selectOrder(order, element) {
     container.innerHTML = html;
     const emptyState = el('orderDetails').querySelector('.empty-state');
     if (emptyState) emptyState.style.display = 'none';
+}
+
+async function updateOrderStatusPrimary(orderId, newStatus, btn) {
+    // Show spinner in button
+    const origHTML = btn.innerHTML;
+    btn.innerHTML = '<span style="display:inline-block;width:18px;height:18px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .6s linear infinite;"></span>';
+    btn.disabled = true;
+    try {
+        await updateOrderStatus(orderId, newStatus);
+    } finally {
+        if (btn && btn.parentNode) { btn.innerHTML = origHTML; btn.disabled = false; }
+    }
 }
 
 async function updateOrderStatus(orderId, newStatus) {
@@ -544,7 +570,8 @@ async function updateOrderStatus(orderId, newStatus) {
             }
         }
 
-        showToast('تم تحديث حالة الطلب بنجاح');
+        const toastLabels = { Accepted: 'تم قبول الطلب ✓', Preparing: 'بدأ التحضير', OutForDelivery: 'تم إرسال للتوصيل', Delivered: 'تم التسليم ✓', Cancelled: 'تم إلغاء الطلب' };
+        showToast(toastLabels[newStatus] || 'تم تحديث حالة الطلب');
     } catch (e) {
         showToast(e.message || 'فشل تحديث الحالة', 'error');
     }
@@ -553,7 +580,7 @@ async function updateOrderStatus(orderId, newStatus) {
 function printOrder() {
     if (!currentOrder) return;
     const items = currentOrder.items || currentOrder.orderItems || [];
-    const shortId = (currentOrder.id || '').slice(-6).toUpperCase();
+    const shortId = currentOrder.orderNumber || ('#' + (currentOrder.id || '').slice(-6).toUpperCase());
     let receiptHtml = '';
     items.forEach(item => {
         const qty = item.quantity || item.requestedQuantity || 0;
@@ -574,9 +601,10 @@ function acceptAndPrint() {
 }
 
 // ── Past Orders ────────────────────────────────────────────────────────────────
+let _allPastOrders = [];
+
 async function loadPastOrders() {
     try {
-        // Past list = everything that left Pending: Accepted, Preparing, OutForDelivery, Delivered, Cancelled, Disputed
         const [acceptedData, preparingData, outForDeliveryData, deliveredData, cancelledData, disputedData] = await Promise.all([
             apiGet('/merchants/me/orders?status=Accepted&pageSize=100').catch(() => []),
             apiGet('/merchants/me/orders?status=Preparing&pageSize=100').catch(() => []),
@@ -586,55 +614,59 @@ async function loadPastOrders() {
             apiGet('/merchants/me/orders?status=Disputed&pageSize=100').catch(() => []),
         ]);
         const toArr = (d) => Array.isArray(d) ? d : (d?.items || []);
-        const orders = [
+        _allPastOrders = [
             ...toArr(acceptedData), ...toArr(preparingData), ...toArr(outForDeliveryData),
             ...toArr(deliveredData), ...toArr(cancelledData), ...toArr(disputedData)
         ].sort((a, b) => new Date(b.orderDate || b.createdAt) - new Date(a.orderDate || a.createdAt));
-        const tbody = el('past-orders-tbody');
-        if (!tbody) return;
-        tbody.innerHTML = '';
-        if (orders.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#aaa;">لا توجد طلبات مكتملة بعد</td></tr>';
-            return;
-        }
-        const statusMap = { 'Pending': 'معلق', 'Accepted': 'مقبول', 'Preparing': 'جاري التجهيز', 'OutForDelivery': 'في الطريق', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي' };
-        const statusColor = { 'Pending': '#e65100', 'Accepted': '#1565c0', 'Preparing': '#6a1b9a', 'OutForDelivery': '#e65100', 'Delivered': '#2e7d32', 'Cancelled': '#c62828' };
-        orders.forEach(o => {
-            const date = new Date(o.orderDate || o.createdAt).toLocaleDateString('ar-IQ');
-            const total = fmtIQD(o.finalTotalIQD || o.totalAmountIQD);
-            const shortId = (o.id || '').slice(-6).toUpperCase();
-            const color = statusColor[o.status] || '#888';
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td><strong style="font-family:monospace;">#${shortId}</strong></td>
-                <td>${date}</td>
-                <td><strong>${total}</strong></td>
-                <td>
-                    <select class="status-select" data-order-id="${o.id}"
-                        style="border:1.5px solid ${color};color:${color};border-radius:8px;padding:4px 10px;font-weight:700;font-family:inherit;background:#fff;cursor:pointer;">
-                        ${Object.entries(statusMap).map(([v, l]) => `<option value="${v}" ${o.status===v?'selected':''}>${l}</option>`).join('')}
-                    </select>
-                </td>`;
-            tbody.appendChild(tr);
-        });
-        tbody.querySelectorAll('.status-select').forEach(sel => {
-            sel.addEventListener('change', async (e) => {
-                const orderId = e.target.getAttribute('data-order-id');
-                const newStatus = e.target.value;
-                const colorMap = { 'Accepted': '#1565c0', 'Preparing': '#6a1b9a', 'OutForDelivery': '#e65100', 'Delivered': '#2e7d32', 'Cancelled': '#c62828' };
-                try {
-                    await apiPatch(`/merchants/me/orders/${orderId}/status`, { status: newStatus });
-                    e.target.style.borderColor = colorMap[newStatus] || '#888';
-                    e.target.style.color = colorMap[newStatus] || '#888';
-                    showToast('تم تحديث الحالة');
-                    loadStats();
-                } catch (err) {
-                    showToast(err.message || 'فشل تحديث الحالة — تأكد من التسلسل الصحيح للحالات', 'error');
-                    loadPastOrders();
-                }
-            });
-        });
+
+        renderPastOrdersTable(_allPastOrders);
     } catch (e) { console.error('Past orders load failed', e); }
+}
+
+function filterPastOrders(filter, btn) {
+    // Update active tab
+    document.querySelectorAll('.past-tab').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const activeStatuses = ['Accepted', 'Preparing', 'OutForDelivery'];
+    let filtered;
+    if (filter === 'all') {
+        filtered = _allPastOrders;
+    } else if (filter === 'active') {
+        filtered = _allPastOrders.filter(o => activeStatuses.includes(o.status));
+    } else {
+        filtered = _allPastOrders.filter(o => o.status === filter);
+    }
+    renderPastOrdersTable(filtered);
+}
+
+function renderPastOrdersTable(orders) {
+    const tbody = el('past-orders-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    if (orders.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#aaa;">لا توجد طلبات في هذه الفئة</td></tr>';
+        return;
+    }
+    const statusMap = { 'Pending': 'معلق', 'Accepted': 'مقبول', 'Preparing': 'جاري التجهيز', 'OutForDelivery': 'في الطريق', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي', 'Disputed': 'نزاع' };
+    const statusColor = { 'Pending': '#e65100', 'Accepted': '#1565c0', 'Preparing': '#6a1b9a', 'OutForDelivery': '#e65100', 'Delivered': '#2e7d32', 'Cancelled': '#c62828', 'Disputed': '#6d4c41' };
+    orders.forEach(o => {
+        const date = new Date(o.orderDate || o.createdAt).toLocaleDateString('ar-IQ');
+        const total = fmtIQD(o.finalTotalIQD || o.totalAmountIQD);
+        const displayId = o.orderNumber || ('#' + (o.id || '').slice(-6).toUpperCase());
+        const color = statusColor[o.status] || '#888';
+        const statusLabel = statusMap[o.status] || o.status;
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        tr.dataset.orderId = o.id;
+        tr.innerHTML = `
+            <td><strong style="font-family:monospace;">${displayId}</strong></td>
+            <td>${date}</td>
+            <td><strong>${total}</strong></td>
+            <td><span style="background:${color}18;color:${color};padding:4px 12px;border-radius:20px;font-weight:700;font-size:12px;">${statusLabel}</span></td>`;
+        tr.addEventListener('click', () => openPastOrderModal(o));
+        tbody.appendChild(tr);
+    });
 }
 
 // ── Products ───────────────────────────────────────────────────────────────────
@@ -801,30 +833,48 @@ async function saveTiers() {
 async function loadAnalytics(period) {
     try {
         const data = await apiGet(`/merchants/me/analytics?period=${period}`);
+        console.log('[Analytics] response:', data);
+
+        // API returns: totalOrders, deliveredOrders, totalRevenueIQD, commissionIQD,
+        //              netProfitIQD, uniqueRetailers, topProducts (array), revenueByDay
         setText('an-revenue', fmtIQD(data.totalRevenueIQD));
         setText('an-orders', (data.totalOrders || 0).toLocaleString('ar-IQ'));
-        setText('an-avg', fmtIQD(data.averageOrderValueIQD));
-        setText('an-customers', (data.activeCustomers || 0).toLocaleString('ar-IQ'));
-        setText('an-repeat', ((data.repeatOrderRate || 0) * 100).toFixed(1) + '%');
-        setText('an-top-product', data.topProduct || '—');
 
-        // Revenue by day chart
-        renderBarChart('daily-chart', data.revenueByDay || [], d => d.date?.slice(5), d => d.revenueIQD, false);
+        // Average order value: totalRevenue / deliveredOrders (avoid divide by zero)
+        const avgOrder = data.deliveredOrders > 0
+            ? Math.round(data.totalRevenueIQD / data.deliveredOrders)
+            : 0;
+        setText('an-avg', fmtIQD(avgOrder));
 
-        // Hourly chart
-        const hourly = data.ordersByHour || [];
-        renderBarChart('hourly-chart', hourly, (_, i) => i + ':00', d => d.count, true);
-        if (hourly.length) {
-            const peak = hourly.reduce((a, b) => (a.count > b.count ? a : b), { count: 0, hour: 0 });
-            const hourLabel = peak.hour >= 12 ? `${peak.hour - 12 || 12} مساءً` : `${peak.hour || 12} صباحاً`;
-            setText('peak-hour-label', `أعلى وقت للطلبات: ${hourLabel}`);
-        }
+        setText('an-customers', (data.uniqueRetailers || 0).toLocaleString('ar-IQ'));
+        setText('an-repeat', '—'); // not in API, hide gracefully
+
+        // Top product: first item of topProducts array
+        const topProd = (data.topProducts && data.topProducts.length > 0)
+            ? data.topProducts[0].productName
+            : '—';
+        setText('an-top-product', topProd);
+
+        // Revenue by day chart — API returns [{date, revenueIQD}]
+        const revByDay = data.revenueByDay || [];
+        renderBarChart('daily-chart', revByDay,
+            d => {
+                // date is a Date object serialized as ISO string, extract MM-DD
+                const s = typeof d.date === 'string' ? d.date : '';
+                return s.slice(5, 10); // "MM-DD"
+            },
+            d => d.revenueIQD, false);
+
+        // No hourly data from API — clear that section
+        const hourlyChart = el('hourly-chart');
+        if (hourlyChart) hourlyChart.innerHTML = '<p style="color:#aaa;font-size:13px;text-align:center;margin:auto;">لا توجد بيانات</p>';
+        setText('peak-hour-label', '');
 
         // Insight cards
         const insights = [
-            { label: 'أكثر منتج مبيعاً', value: data.topProduct || '—' },
-            { label: 'أفضل يوم', value: data.bestDay || '—' },
-            { label: 'نسبة الزبائن المتكررين', value: ((data.repeatOrderRate || 0) * 100).toFixed(0) + '%' },
+            { label: 'أكثر منتج مبيعاً', value: topProd },
+            { label: 'الطلبات المكتملة', value: (data.deliveredOrders || 0).toString() },
+            { label: 'إجمالي العملاء', value: (data.uniqueRetailers || 0).toString() },
         ];
         const ic = el('insight-cards');
         if (ic) {
@@ -837,6 +887,179 @@ async function loadAnalytics(period) {
     } catch (e) {
         console.error('Analytics load failed', e);
     }
+}
+
+// ── Past Order Detail Modal ────────────────────────────────────────────────────
+let _currentModalOrder = null;
+
+function openPastOrderModal(order) {
+    _currentModalOrder = order;
+    const statusMap = { Accepted: 'مقبول', Preparing: 'جاري التجهيز', OutForDelivery: 'في الطريق', Delivered: 'تم التسليم', Cancelled: 'ملغي', Disputed: 'نزاع' };
+    const statusColor = { Accepted: '#1565c0', Preparing: '#6a1b9a', OutForDelivery: '#e65100', Delivered: '#2e7d32', Cancelled: '#c62828', Disputed: '#6d4c41' };
+
+    const displayId = order.orderNumber || ('#' + (order.id || '').slice(-6).toUpperCase());
+    const date = new Date(order.orderDate || order.createdAt).toLocaleString('ar-IQ');
+    const color = statusColor[order.status] || '#888';
+    const label = statusMap[order.status] || order.status;
+
+    setText('modal-order-number', displayId);
+    setText('modal-order-date', date);
+
+    const badge = el('modal-status-badge');
+    if (badge) {
+        badge.textContent = label;
+        badge.style.background = color + '18';
+        badge.style.color = color;
+    }
+
+    // Retailer info
+    const retailerInfo = el('modal-retailer-info');
+    if (retailerInfo) {
+        const phone = order.retailerPhone || '';
+        const waText = encodeURIComponent(`السلام عليكم، بخصوص الطلب ${displayId}`);
+        retailerInfo.innerHTML = `
+            <div class="modal-info-row"><span class="label">اسم المحل</span><span class="value">${order.retailerName || '—'}</span></div>
+            <div class="modal-info-row"><span class="label">الاسم الكامل</span><span class="value">${order.retailerFullName || '—'}</span></div>
+            <div class="modal-info-row"><span class="label">الهاتف</span><span class="value">${phone ? `<a href="tel:${phone}" style="color:#B87333;">${phone}</a>` : '—'}</span></div>
+            <div class="modal-info-row"><span class="label">المنطقة</span><span class="value">${order.retailerNeighborhood || '—'}</span></div>
+            <div class="modal-info-row"><span class="label">السمعة</span><span class="value">${order.retailerReputationScore ?? '—'} / 100</span></div>`;
+
+        const waBtn = el('modal-whatsapp-btn');
+        if (waBtn) {
+            if (phone) {
+                waBtn.style.display = '';
+                waBtn.onclick = () => window.open(`https://wa.me/${phone.replace(/[^0-9]/g,'')}?text=${waText}`, '_blank');
+            } else {
+                waBtn.style.display = 'none';
+            }
+        }
+    }
+
+    // Items
+    const items = order.items || order.orderItems || [];
+    const tbody = el('modal-items-tbody');
+    const tfoot = el('modal-items-tfoot');
+    if (tbody) {
+        tbody.innerHTML = items.map(item => {
+            const price = item.unitPriceIQD || item.lockedPriceIQD || 0;
+            const qty = item.quantity || 0;
+            const subtotal = item.subtotalIQD || (price * qty);
+            return `<tr style="border-bottom:1px solid #f5f5f5;">
+                <td style="padding:8px;">${item.productName || '—'}</td>
+                <td style="padding:8px;text-align:center;">${qty}</td>
+                <td style="padding:8px;text-align:left;">${fmtIQD(price)}</td>
+                <td style="padding:8px;text-align:left;">${fmtIQD(subtotal)}</td>
+            </tr>`;
+        }).join('');
+    }
+    if (tfoot) {
+        const total = order.finalTotalIQD || order.totalAmountIQD || 0;
+        const commission = Math.round(total * 0.02);
+        const net = total - commission;
+        tfoot.innerHTML = `
+            <tr><td colspan="3" style="padding:6px 8px;text-align:right;color:#888;">المجموع الفرعي</td><td style="padding:6px 8px;font-weight:600;">${fmtIQD(total)}</td></tr>
+            <tr><td colspan="3" style="padding:4px 8px;text-align:right;color:#c62828;">عمولة المنصة (2%)</td><td style="padding:4px 8px;color:#c62828;">- ${fmtIQD(commission)}</td></tr>
+            <tr style="border-top:2px solid #eee;"><td colspan="3" style="padding:8px;text-align:right;font-weight:800;">الإجمالي</td><td style="padding:8px;font-weight:800;color:#B87333;font-size:15px;">${fmtIQD(net)}</td></tr>`;
+    }
+
+    // Delivery
+    const deliveryInfo = el('modal-delivery-info');
+    if (deliveryInfo) {
+        const sched = order.scheduledDeliveryDate ? new Date(order.scheduledDeliveryDate).toLocaleDateString('ar-IQ') : 'أسرع وقت';
+        deliveryInfo.innerHTML = `
+            <div class="modal-info-row"><span class="label">المنطقة</span><span class="value">${order.deliveryZoneId ? 'منطقة ' + order.deliveryZoneId : '—'}</span></div>
+            <div class="modal-info-row"><span class="label">العنوان</span><span class="value">${order.deliveryAddress || '—'}</span></div>
+            <div class="modal-info-row"><span class="label">موعد التوصيل</span><span class="value">${sched}</span></div>
+            ${order.notes ? `<div class="modal-info-row"><span class="label">ملاحظات</span><span class="value">${order.notes}</span></div>` : ''}`;
+    }
+
+    // Payment
+    const paymentInfo = el('modal-payment-info');
+    if (paymentInfo) {
+        const payLabel = { COD: 'الدفع عند الاستلام', Credit: 'الدفع الآجل', Wallet: 'رصيد كارم' }[order.paymentMethod] || order.paymentMethod;
+        const payStatusLabel = { Pending: 'قيد الانتظار', Paid: 'مدفوع', Overdue: 'متأخر' }[order.paymentStatus] || order.paymentStatus;
+        const psColor = { Pending: '#e65100', Paid: '#2e7d32', Overdue: '#c62828' }[order.paymentStatus] || '#888';
+        paymentInfo.innerHTML = `
+            <div class="modal-info-row"><span class="label">طريقة الدفع</span><span class="value">${payLabel}</span></div>
+            <div class="modal-info-row"><span class="label">حالة الدفع</span><span class="value" style="color:${psColor};font-weight:700;">${payStatusLabel}</span></div>`;
+    }
+
+    const modal = el('past-order-modal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
+function closePastOrderModal() {
+    const modal = el('past-order-modal');
+    if (modal) modal.style.display = 'none';
+    _currentModalOrder = null;
+}
+
+function downloadOrderPDF() {
+    if (!_currentModalOrder) return;
+    const o = _currentModalOrder;
+    const displayId = o.orderNumber || ('#' + (o.id || '').slice(-6).toUpperCase());
+    const date = new Date(o.orderDate || o.createdAt).toLocaleDateString('ar-IQ');
+    const items = o.items || o.orderItems || [];
+    const total = o.finalTotalIQD || o.totalAmountIQD || 0;
+    const commission = Math.round(total * 0.02);
+    const net = total - commission;
+
+    const itemRows = items.map(item => {
+        const price = item.unitPriceIQD || 0;
+        const qty = item.quantity || 0;
+        const sub = item.subtotalIQD || price * qty;
+        return `<tr>
+            <td style="padding:8px;border-bottom:1px solid #eee;">${item.productName || '—'}</td>
+            <td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${qty}</td>
+            <td style="padding:8px;border-bottom:1px solid #eee;">${fmtIQD(price)}</td>
+            <td style="padding:8px;border-bottom:1px solid #eee;font-weight:700;">${fmtIQD(sub)}</td>
+        </tr>`;
+    }).join('');
+
+    const content = el('order-pdf-content');
+    content.innerHTML = `
+        <div style="font-family:'Segoe UI',sans-serif;direction:rtl;padding:40px;max-width:700px;margin:auto;">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #B87333;padding-bottom:20px;margin-bottom:24px;">
+                <div>
+                    <h1 style="color:#B87333;margin:0;font-size:30px;">Kārum</h1>
+                    <p style="margin:4px 0 0;color:#888;font-size:13px;">تقرير الطلب</p>
+                </div>
+                <div style="text-align:left;">
+                    <div style="font-family:monospace;font-size:18px;font-weight:800;color:#1c1c1e;">${displayId}</div>
+                    <div style="font-size:13px;color:#888;">${date}</div>
+                    <div style="font-size:13px;font-weight:700;">${MERCHANT_NAME}</div>
+                </div>
+            </div>
+            <h3 style="color:#555;font-size:14px;margin:0 0 8px;">معلومات البقال</h3>
+            <p style="margin:0 0 4px;font-size:13px;"><strong>${o.retailerName || '—'}</strong></p>
+            <p style="margin:0 0 16px;font-size:13px;color:#888;">${o.retailerPhone || ''}</p>
+            <h3 style="color:#555;font-size:14px;margin:0 0 8px;">المنتجات</h3>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+                <thead><tr style="background:#f9f9f9;">
+                    <th style="padding:8px;text-align:right;">المنتج</th>
+                    <th style="padding:8px;text-align:center;">الكمية</th>
+                    <th style="padding:8px;">السعر</th>
+                    <th style="padding:8px;">المجموع</th>
+                </tr></thead>
+                <tbody>${itemRows}</tbody>
+                <tfoot>
+                    <tr><td colspan="3" style="padding:8px;text-align:right;font-weight:700;">المجموع</td><td style="padding:8px;font-weight:700;">${fmtIQD(total)}</td></tr>
+                    <tr><td colspan="3" style="padding:4px 8px;text-align:right;color:#c62828;">عمولة المنصة (2%)</td><td style="padding:4px 8px;color:#c62828;">- ${fmtIQD(commission)}</td></tr>
+                    <tr style="border-top:2px solid #eee;"><td colspan="3" style="padding:8px;text-align:right;font-weight:800;">الصافي</td><td style="padding:8px;font-weight:800;color:#B87333;font-size:15px;">${fmtIQD(net)}</td></tr>
+                </tfoot>
+            </table>
+            <div style="margin-top:60px;border-top:1px dashed #ccc;padding-top:16px;display:flex;justify-content:flex-end;">
+                <div style="width:200px;text-align:center;">
+                    <div style="font-size:12px;color:#888;margin-bottom:40px;">ختم التاجر / التوقيع</div>
+                    <div style="border-top:1px solid #333;padding-top:6px;font-size:11px;color:#888;">${MERCHANT_NAME}</div>
+                </div>
+            </div>
+            <p style="margin-top:30px;font-size:11px;color:#aaa;text-align:center;">تم إنشاء هذا التقرير بواسطة منصة Kārum — ${new Date().toLocaleDateString('ar-IQ')}</p>
+        </div>`;
+
+    el('order-pdf-printable').style.display = 'block';
+    window.print();
+    setTimeout(() => { el('order-pdf-printable').style.display = 'none'; }, 1000);
 }
 
 function renderBarChart(containerId, items, labelFn, valueFn, isPeak) {
@@ -874,25 +1097,33 @@ async function loadFinances() {
     const year = el('fin-year')?.value || new Date().getFullYear();
     try {
         const data = await apiGet(`/merchants/me/finances?month=${month}&year=${year}`);
+        console.log('[Finances] response:', data);
+
+        // API returns: totalOrders, totalRevenueIQD, platformCommissionIQD,
+        //              netProfitIQD, pendingCreditCollections, revenueByDay, topProducts
         setText('stat-revenue', fmtIQD(data.totalRevenueIQD));
         setText('stat-commission', '- ' + fmtIQD(data.platformCommissionIQD));
         setText('stat-net', fmtIQD(data.netProfitIQD));
         setText('stat-pending-credit', fmtIQD(data.pendingCreditCollections));
 
-        // Revenue breakdown
+        // Revenue breakdown — API gives revenueByDay: [{day, revenueIQD}]
         const tbody = el('finances-breakdown-tbody');
         if (tbody) {
-            const rows = data.orders || data.revenueByDay || [];
+            const rows = data.revenueByDay || [];
             if (rows.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#aaa;">لا توجد طلبات في هذا الشهر</td></tr>';
             } else {
-                tbody.innerHTML = rows.map(o => {
-                    const commission = Math.round((o.totalAmountIQD || 0) * 0.02);
-                    const net = (o.totalAmountIQD || 0) - commission;
+                const m = parseInt(month);
+                const y = parseInt(year);
+                tbody.innerHTML = rows.map(r => {
+                    const rev = r.revenueIQD || 0;
+                    const commission = Math.round(rev * 0.02);
+                    const net = rev - commission;
+                    const dateLabel = `${r.day}/${m}/${y}`;
                     return `<tr>
-                        <td><strong style="font-family:monospace;">#${(o.id||'').slice(-6).toUpperCase()}</strong></td>
-                        <td>${new Date(o.orderDate||o.createdAt).toLocaleDateString('ar-IQ')}</td>
-                        <td>${fmtIQD(o.totalAmountIQD)}</td>
+                        <td style="color:#aaa;font-size:12px;">${dateLabel}</td>
+                        <td colspan="0"></td>
+                        <td><strong>${fmtIQD(rev)}</strong></td>
                         <td class="text-danger">- ${fmtIQD(commission)}</td>
                         <td class="text-success">${fmtIQD(net)}</td>
                     </tr>`;

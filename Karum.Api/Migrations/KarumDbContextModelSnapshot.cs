@@ -316,6 +316,10 @@ namespace Karum.Api.Migrations
                     b.Property<DateTime>("OrderDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("PaymentMethod")
                         .HasColumnType("integer");
 

@@ -56,12 +56,16 @@ namespace Karum.Api.Controllers
                     .Take(pageSize)
                     .Select(o => new
                     {
-                        o.Id, o.OrderDate, o.TotalAmountIQD, o.FinalTotalIQD,
+                        o.Id, o.OrderNumber, o.OrderDate, o.TotalAmountIQD, o.FinalTotalIQD,
                         Status = o.Status.ToString(), o.StatusUpdatedAt,
                         PaymentMethod = o.PaymentMethod.ToString(),
                         RetailerName = o.Retailer != null ? o.Retailer.StoreName : "",
                         RetailerPhone = o.Retailer != null ? o.Retailer.PhoneNumber : "",
-                        o.DeliveryAddress, o.Notes,
+                        RetailerFullName = o.Retailer != null ? o.Retailer.FullName : "",
+                        RetailerNeighborhood = o.Retailer != null && o.Retailer.NeighborhoodZoneId.HasValue ? o.Retailer.NeighborhoodZoneId.Value.ToString() : "",
+                        RetailerReputationScore = o.Retailer != null ? o.Retailer.ReputationScore : 0,
+                        o.DeliveryAddress, o.Notes, o.DeliveryZoneId, o.ScheduledDeliveryDate,
+                        PaymentStatus = o.PaymentStatus.ToString(),
                         ItemCount = o.OrderItems.Count,
                         Items = o.OrderItems.Select(oi => new
                         {

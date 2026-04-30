@@ -133,6 +133,8 @@ class AppStrings {
     'about': 'About',
     'cancel': 'Cancel',
     'retailer': 'Retailer',
+    'reputation_score': 'Reputation',
+    'error_loading': 'Failed to load profile',
   };
 
   // ── Arabic ─────────────────────────────────────────────────────────────────
@@ -269,6 +271,8 @@ class AppStrings {
     'about': 'حول التطبيق',
     'cancel': 'إلغاء',
     'retailer': 'تاجر',
+    'reputation_score': 'نقاط السمعة',
+    'error_loading': 'تعذر تحميل الملف الشخصي',
   };
 
   static String t(String lang, String key) {

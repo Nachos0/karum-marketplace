@@ -6,69 +6,70 @@ import '../../core/services/api_service.dart';
 import '../../core/widgets/karum_widgets.dart';
 import '../../constants/app_strings.dart';
 
-class ProfileScreen extends ConsumerStatefulWidget {
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
-  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  Map<String, dynamic>? _profile;
-  Map<String, dynamic>? _credit;
-  bool _loadingProfile = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadProfile();
-  }
-
-  Future<void> _loadProfile() async {
-    try {
-      final profile = await ApiService.getProfile();
-      final credit = await ApiService.getCredit();
-      if (mounted) setState(() { _profile = profile; _credit = credit; _loadingProfile = false; });
-    } catch (_) {
-      if (mounted) setState(() => _loadingProfile = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(languageProvider);
     final s = (String k) => AppStrings.t(lang, k);
-    final auth = ref.watch(authProvider);
-    final name = auth?['fullName'] as String? ?? s('retailer');
-    final phone = auth?['phoneNumber'] as String? ?? '';
+    final profileAsync = ref.watch(retailerProfileProvider);
+    final creditAsync = ref.watch(_creditProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          _buildHeader(name, phone, s),
-          if (_loadingProfile)
-            const SliverToBoxAdapter(
-              child: Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: AppColors.primary))),
-            )
-          else ...[
-            if (_credit != null) SliverToBoxAdapter(child: _buildCreditCard(_credit!, s)),
-            SliverToBoxAdapter(child: _buildStats(s)),
-            SliverToBoxAdapter(child: _buildSettings(context, lang, s)),
-          ],
-          const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
-        ],
+    return profileAsync.when(
+      loading: () => Scaffold(
+        backgroundColor: AppColors.bg,
+        body: const Center(child: CircularProgressIndicator(color: AppColors.primary)),
       ),
+      error: (_, __) => Scaffold(
+        backgroundColor: AppColors.bg,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, color: AppColors.error, size: 40),
+              const SizedBox(height: 12),
+              Text(s('error_loading'), style: const TextStyle(color: AppColors.textSec)),
+              TextButton(onPressed: () => ref.invalidate(retailerProfileProvider), child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ),
+      data: (profile) {
+        final name = profile['fullName'] as String? ?? s('retailer');
+        final phone = profile['phoneNumber'] as String? ?? '';
+        final shopName = profile['shopName'] as String? ?? '';
+        final reputationScore = profile['reputationScore'] ?? 60;
+        final totalOrders = profile['totalOrdersCompleted'] ?? 0;
+        final zone = profile['neighborhoodZoneName'] as String? ?? '';
+
+        return Scaffold(
+          backgroundColor: AppColors.bg,
+          body: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              _buildHeader(name, phone, shopName, zone, s),
+              SliverToBoxAdapter(child: _buildReputationCard(reputationScore, totalOrders, s)),
+              creditAsync.when(
+                data: (credit) => SliverToBoxAdapter(child: _buildCreditCard(credit, s)),
+                loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+                error: (_, __) => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              ),
+              SliverToBoxAdapter(child: _buildSettings(context, lang, ref, s)),
+              const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildHeader(String name, String phone, String Function(String) s) {
+  Widget _buildHeader(String name, String phone, String shopName, String zone, String Function(String) s) {
     return SliverAppBar(
       backgroundColor: AppColors.bg,
       elevation: 0,
       floating: true,
-      expandedHeight: 160,
+      expandedHeight: 180,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
           decoration: const BoxDecoration(
@@ -111,8 +112,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                            if (shopName.isNotEmpty)
+                              Text(shopName, style: TextStyle(fontSize: 14, color: Colors.white.withOpacity(0.9), fontWeight: FontWeight.w600)),
                             if (phone.isNotEmpty)
                               Text(phone, style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.8))),
+                            if (zone.isNotEmpty)
+                              Text(zone, style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.75))),
                             Container(
                               margin: const EdgeInsets.only(top: 6),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -120,7 +125,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 color: Colors.white.withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: const Text('Retailer', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
+                              child: const Text('بقال', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600)),
                             ),
                           ],
                         ),
@@ -131,6 +136,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReputationCard(int reputationScore, int totalOrders, String Function(String) s) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  Text('$reputationScore', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.primary)),
+                  Text(s('reputation_score'), style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
+                ],
+              ),
+            ),
+            Container(width: 1, height: 40, color: AppColors.border),
+            Expanded(
+              child: Column(
+                children: [
+                  Text('$totalOrders', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.text)),
+                  Text(s('orders'), style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -210,29 +250,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildStats(String Function(String) s) {
-    final orders = _profile?['totalOrders'] ?? 0;
-    final spent = (_profile?['totalSpentIQD'] ?? 0.0).toDouble();
-    final suppliers = _profile?['suppliersCount'] ?? 0;
-    final points = _profile?['loyaltyPoints'] ?? 0;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          _StatBox(value: '$orders', label: s('orders')),
-          const SizedBox(width: 10),
-          _StatBox(value: fmtIQD(spent), label: s('total_spent')),
-          const SizedBox(width: 10),
-          _StatBox(value: '$suppliers', label: s('suppliers')),
-          const SizedBox(width: 10),
-          _StatBox(value: '$points', label: s('points')),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSettings(BuildContext context, String lang, String Function(String) s) {
+  Widget _buildSettings(BuildContext context, String lang, WidgetRef ref, String Function(String) s) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -257,7 +275,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               label: s('logout'),
               iconColor: AppColors.error,
               labelColor: AppColors.error,
-              onTap: () => _confirmLogout(context, s),
+              onTap: () => _confirmLogout(context, ref, s),
             ),
           ]),
         ],
@@ -265,12 +283,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _confirmLogout(BuildContext context, String Function(String) s) {
+  void _confirmLogout(BuildContext context, WidgetRef ref, String Function(String) s) {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
         title: Text(s('logout')),
-        content: const Text('Are you sure you want to log out?'),
+        content: const Text('هل تريد تسجيل الخروج؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(s('cancel'))),
           TextButton(
@@ -285,6 +303,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 }
+
+// Private provider for credit data used within profile screen
+final _creditProvider = FutureProvider<Map<String, dynamic>>((ref) => ApiService.getCredit());
 
 class _StatBox extends StatelessWidget {
   final String value;
