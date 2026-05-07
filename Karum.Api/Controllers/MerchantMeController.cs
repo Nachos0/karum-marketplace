@@ -714,7 +714,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("customers")]
-        public async Task<IActionResult> GetCustomers()
+        public async Task<IActionResult> GetCustomers([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
             var sw = Stopwatch.StartNew();
             try
@@ -722,23 +722,58 @@ namespace Karum.Api.Controllers
                 var merchantId = GetCurrentUserId();
                 if (merchantId == Guid.Empty) return Unauthorized();
 
-                var customerData = await _context.Orders
+                var rawGroups = await _context.Orders
                     .Where(o => o.MerchantId == merchantId)
                     .Include(o => o.Retailer)
                     .GroupBy(o => o.RetailerId)
                     .Select(g => new
                     {
                         retailerId = g.Key,
-                        retailerName = g.First().Retailer != null ? g.First().Retailer!.StoreName : "",
+                        retailer = g.First().Retailer,
                         totalSpentIQD = g.Sum(o => o.FinalTotalIQD),
                         orderCount = g.Count(),
-                        lastOrderDate = g.Max(o => o.OrderDate),
-                        reputationScore = g.First().Retailer != null ? g.First().Retailer!.ReputationScore : 0
+                        lastOrderDate = g.Max(o => o.OrderDate)
                     })
                     .OrderByDescending(c => c.totalSpentIQD)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
                     .ToListAsync();
 
-                return Ok(new { success = true, data = customerData });
+                var retailerIds = rawGroups.Select(g => g.retailerId).ToList();
+                var credits = await _context.RetailerCredits
+                    .Where(c => retailerIds.Contains(c.RetailerId))
+                    .ToListAsync();
+                var creditMap = credits.ToDictionary(c => c.RetailerId);
+
+                var customerData = rawGroups.Select(g =>
+                {
+                    creditMap.TryGetValue(g.retailerId, out var credit);
+                    return new
+                    {
+                        retailerId = g.retailerId,
+                        retailerName = g.retailer?.StoreName ?? "",
+                        phoneNumber = g.retailer?.PhoneNumber ?? "",
+                        neighborhoodZoneId = g.retailer?.NeighborhoodZoneId,
+                        reputationScore = g.retailer?.ReputationScore ?? 0,
+                        totalSpentIQD = g.totalSpentIQD,
+                        orderCount = g.orderCount,
+                        lastOrderDate = g.lastOrderDate,
+                        creditLimitIQD = credit?.CreditLimitIQD ?? 0m,
+                        usedCreditIQD = credit?.UsedCreditIQD ?? 0m,
+                        creditStatus = credit == null ? "none"
+                            : credit.UsedCreditIQD == 0 ? "clear"
+                            : credit.UsedCreditIQD >= credit.CreditLimitIQD ? "maxed"
+                            : "active"
+                    };
+                }).ToList();
+
+                var total = await _context.Orders
+                    .Where(o => o.MerchantId == merchantId)
+                    .Select(o => o.RetailerId)
+                    .Distinct()
+                    .CountAsync();
+
+                return Ok(new { success = true, data = customerData, pagination = new { page, pageSize, total } });
             }
             catch (Exception ex)
             {
@@ -965,6 +1000,202 @@ namespace Karum.Api.Controllers
                 await _context.SaveChangesAsync();
 
                 return Ok(new { success = true, message = "تم تحديث الملف الشخصي" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("overview")]
+        public async Task<IActionResult> GetOverview([FromQuery] string period = "30d")
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var merchantId = GetCurrentUserId();
+                if (merchantId == Guid.Empty) return Unauthorized();
+
+                var days = period switch { "7d" => 7, "90d" => 90, "1y" => 365, _ => 30 };
+                var now = DateTime.UtcNow;
+                var from = now.AddDays(-days);
+                var prevFrom = from.AddDays(-days);
+
+                var merchant = await _context.Merchants.FindAsync(merchantId);
+                if (merchant == null) return NotFound();
+
+                var currentOrders = await _context.Orders
+                    .Include(o => o.Retailer)
+                    .Include(o => o.OrderItems)
+                    .Where(o => o.MerchantId == merchantId && o.OrderDate >= from)
+                    .ToListAsync();
+
+                var prevOrders = await _context.Orders
+                    .Where(o => o.MerchantId == merchantId && o.OrderDate >= prevFrom && o.OrderDate < from)
+                    .ToListAsync();
+
+                var currentDelivered = currentOrders.Where(o => o.Status == OrderStatus.Delivered).ToList();
+                var prevDelivered = prevOrders.Where(o => o.Status == OrderStatus.Delivered).ToList();
+
+                var totalSales = currentDelivered.Sum(o => o.FinalTotalIQD);
+                var prevSales = prevDelivered.Sum(o => o.FinalTotalIQD);
+                var totalOrders = currentOrders.Count;
+                var prevOrdersCount = prevOrders.Count;
+                var avgOrderValue = totalOrders > 0 ? currentOrders.Average(o => o.FinalTotalIQD) : 0m;
+                var prevAvg = prevOrdersCount > 0 ? prevOrders.Average(o => o.FinalTotalIQD) : 0m;
+                var activeCustomers = currentOrders.Select(o => o.RetailerId).Distinct().Count();
+                var prevCustomers = prevOrders.Select(o => o.RetailerId).Distinct().Count();
+
+                static double Trend(decimal cur, decimal prev) =>
+                    prev == 0 ? 0 : Math.Round((double)((cur - prev) / prev * 100), 1);
+
+                var salesByDay = currentDelivered
+                    .GroupBy(o => o.OrderDate.Date)
+                    .Select(g => new { date = g.Key.ToString("yyyy-MM-dd"), currentIQD = g.Sum(o => o.FinalTotalIQD) })
+                    .OrderBy(g => g.date)
+                    .ToList();
+
+                var prevSalesByDay = prevDelivered
+                    .GroupBy(o => o.OrderDate.Date)
+                    .ToDictionary(g => g.Key.AddDays(days).ToString("yyyy-MM-dd"), g => g.Sum(o => o.FinalTotalIQD));
+
+                var salesByDayMerged = salesByDay.Select(d => new
+                {
+                    d.date,
+                    d.currentIQD,
+                    previousIQD = prevSalesByDay.TryGetValue(d.date, out var p) ? p : 0m
+                }).ToList();
+
+                var recentOrders = currentOrders
+                    .OrderByDescending(o => o.OrderDate)
+                    .Take(5)
+                    .Select(o => new
+                    {
+                        orderNumber = o.OrderNumber,
+                        retailerName = o.Retailer?.StoreName ?? "",
+                        retailerInitials = o.Retailer?.StoreName?.Length > 0 ? o.Retailer.StoreName.Substring(0, 1) : "",
+                        neighborhood = o.Retailer?.NeighborhoodZoneId?.ToString() ?? "",
+                        productCount = o.OrderItems.Count,
+                        status = o.Status.ToString(),
+                        totalIQD = o.FinalTotalIQD
+                    }).ToList();
+
+                var pendingOrdersCount = await _context.Orders
+                    .CountAsync(o => o.MerchantId == merchantId && o.Status == OrderStatus.Pending);
+
+                var oldestPending = await _context.Orders
+                    .Where(o => o.MerchantId == merchantId && o.Status == OrderStatus.Pending)
+                    .OrderBy(o => o.OrderDate)
+                    .Select(o => (DateTime?)o.OrderDate)
+                    .FirstOrDefaultAsync();
+
+                var oldestPendingMinutes = oldestPending.HasValue
+                    ? (int)(now - oldestPending.Value).TotalMinutes : 0;
+
+                var lowStockProducts = await _context.Products
+                    .Where(p => p.MerchantId == merchantId && p.IsActive && p.StockQuantity <= p.ReorderPoint)
+                    .Select(p => new { p.NameAr, p.StockQuantity })
+                    .ToListAsync();
+
+                var unreadNotifications = await _context.Notifications
+                    .CountAsync(n => n.UserId == merchantId && !n.IsRead);
+
+                var topProducts = currentOrders
+                    .SelectMany(o => o.OrderItems)
+                    .GroupBy(oi => new { oi.ProductId, oi.ProductName })
+                    .Select(g => new
+                    {
+                        nameAr = g.Key.ProductName,
+                        totalSalesIQD = g.Sum(oi => oi.SubtotalIQD),
+                        unitsSold = g.Sum(oi => oi.Quantity)
+                    })
+                    .OrderByDescending(p => p.totalSalesIQD)
+                    .Take(5)
+                    .ToList();
+
+                var totalTopSales = topProducts.Sum(p => p.totalSalesIQD);
+                var topProductsWithPct = topProducts.Select(p => new
+                {
+                    p.nameAr,
+                    p.totalSalesIQD,
+                    p.unitsSold,
+                    salesPercentage = totalTopSales > 0 ? Math.Round((double)(p.totalSalesIQD / totalTopSales * 100), 1) : 0.0
+                }).ToList();
+
+                var initials = merchant.StoreName.Length > 0 ? merchant.StoreName.Substring(0, 1) : "م";
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        merchantName = merchant.FullName,
+                        storeName = merchant.StoreName,
+                        avatarInitials = initials,
+                        isVerified = merchant.VerificationStatus == VerificationStatus.Verified,
+                        kpis = new
+                        {
+                            totalSalesIQD = totalSales,
+                            totalSalesTrend = Trend(totalSales, prevSales),
+                            totalOrders,
+                            ordersTrend = Trend(totalOrders, prevOrdersCount),
+                            avgOrderValueIQD = avgOrderValue,
+                            avgOrderTrend = Trend(avgOrderValue, prevAvg),
+                            activeCustomers,
+                            customersTrend = Trend(activeCustomers, prevCustomers)
+                        },
+                        salesByDay = salesByDayMerged,
+                        recentOrders,
+                        todoItems = new
+                        {
+                            pendingOrdersCount,
+                            oldestPendingMinutes,
+                            lowStockCount = lowStockProducts.Count,
+                            lowStockNames = lowStockProducts.Take(3).Select(p => p.NameAr).ToList(),
+                            newReviewsCount = 0,
+                            avgRating = 0.0,
+                            scheduledPaymentIQD = 0m,
+                            scheduledPaymentDate = (DateTime?)null
+                        },
+                        topProducts = topProductsWithPct
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("counts")]
+        public async Task<IActionResult> GetCounts()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var merchantId = GetCurrentUserId();
+                if (merchantId == Guid.Empty) return Unauthorized();
+
+                var pendingOrders = await _context.Orders
+                    .CountAsync(o => o.MerchantId == merchantId && o.Status == OrderStatus.Pending);
+
+                var lowStockProducts = await _context.Products
+                    .CountAsync(p => p.MerchantId == merchantId && p.IsActive && p.StockQuantity <= p.ReorderPoint);
+
+                var unreadNotifications = await _context.Notifications
+                    .CountAsync(n => n.UserId == merchantId && !n.IsRead);
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new { pendingOrders, lowStockProducts, unreadNotifications }
+                });
             }
             catch (Exception ex)
             {

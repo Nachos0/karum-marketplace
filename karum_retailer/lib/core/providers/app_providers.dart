@@ -148,6 +148,9 @@ final productsProvider = FutureProvider.family<List<ProductModel>, String>((ref,
   return items.map((j) => ProductModel.fromJson(j)).toList();
 });
 
+// ── Categories ─────────────────────────────────────────────────────────────
+final categoriesProvider = FutureProvider<List<String>>((ref) => ApiService.getCategories());
+
 // ── Exchange rate ──────────────────────────────────────────────────────────
 final exchangeRateProvider = FutureProvider<double>((ref) => ApiService.getExchangeRate());
 

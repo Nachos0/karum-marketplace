@@ -94,6 +94,24 @@ namespace Karum.Api.Controllers
 
                 otp.IsUsed = true;
 
+                // Check merchants first — merchant dashboard login
+                var merchant = await _context.Merchants.FirstOrDefaultAsync(m => m.PhoneNumber == phone);
+                if (merchant != null)
+                {
+                    await _context.SaveChangesAsync();
+                    return Ok(new
+                    {
+                        success = true,
+                        data = new
+                        {
+                            token = GenerateJwt(merchant),
+                            role = "Merchant",
+                            storeName = merchant.StoreName,
+                            merchantId = merchant.Id,
+                        }
+                    });
+                }
+
                 var retailer = await _context.Retailers
                     .Include(r => r.ReferredByUser)
                     .FirstOrDefaultAsync(r => r.PhoneNumber == phone);

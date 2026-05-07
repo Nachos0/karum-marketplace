@@ -9,6 +9,7 @@ import '../../core/widgets/karum_widgets.dart';
 import '../../constants/app_strings.dart';
 import '../merchant/merchant_screen.dart';
 import '../product/product_screen.dart';
+import '../category/category_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -17,22 +18,10 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _heroCtrl = PageController();
   int _heroPage = 0;
   int _mainTab = 0; // 0=All, 1=Merchants, 2=Offers
-  String? _selectedCategory;
-
-  final _categories = [
-    ('🛒', 'All'),
-    ('🥤', 'Beverages'),
-    ('🍬', 'Snacks'),
-    ('🧴', 'Household'),
-    ('🧹', 'Cleaning'),
-    ('🥫', 'Canned'),
-    ('🧊', 'Frozen'),
-    ('🥛', 'Dairy'),
-  ];
 
   static const _heroSlides = [
     _HeroSlide(
@@ -44,7 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     ),
     _HeroSlide(
       title: 'New Merchants',
-      subtitle: 'Discover 12 new verified suppliers this week',
+      subtitle: 'Discover new verified suppliers this week',
       color1: AppColors.accentDark,
       color2: AppColors.accent,
       emoji: '🏪',
@@ -85,8 +74,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     final lang = ref.watch(languageProvider);
     final s = (String k) => AppStrings.t(lang, k);
     final merchants = ref.watch(merchantsProvider);
-    final category = _selectedCategory == 'All' ? null : _selectedCategory;
-    final products = ref.watch(productsProvider('${category ?? ''}||'));
+    final newProducts = ref.watch(productsProvider('||'));
+    final offerProducts = ref.watch(productsProvider('||'));
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -94,25 +83,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
         physics: const BouncingScrollPhysics(),
         slivers: [
           _buildAppBar(context, lang, s),
-          SliverToBoxAdapter(child: _buildHero()),
+
+          // 1. Tabs
           SliverToBoxAdapter(child: _buildTabs(s)),
+
+          // 2. Slideshow
+          SliverToBoxAdapter(child: _buildHero()),
+
           if (_mainTab == 0 || _mainTab == 2) ...[
-            SliverToBoxAdapter(child: _buildCategories()),
+            // 3. Merchants horizontal slide+fade
             SliverToBoxAdapter(child: SectionHeader(title: s('featured_merchants'))),
             SliverToBoxAdapter(
               child: merchants.when(
-                data: (list) => _buildMerchantsRow(list, lang),
+                data: (list) => _MerchantsSlideRow(merchants: list, lang: lang, onTap: _openMerchant),
                 loading: () => const _ShimmerRow(),
                 error: (_, __) => const SizedBox(height: 120),
               ),
             ),
-            SliverToBoxAdapter(child: SectionHeader(title: s('products'))),
-            products.when(
-              data: (list) => _buildProductsGrid(list, lang),
-              loading: () => const SliverToBoxAdapter(child: _ShimmerGrid()),
-              error: (_, __) => const SliverToBoxAdapter(child: SizedBox(height: 80)),
+
+            // 4. Categories from backend
+            SliverToBoxAdapter(child: SectionHeader(title: s('categories'))),
+            SliverToBoxAdapter(child: _CategoriesRow(onSelect: _openCategory)),
+
+            // 5. New products - slide+fade, "see all" navigates to CategoryScreen
+            SliverToBoxAdapter(
+              child: SectionHeader(
+                title: s('new_arrivals'),
+                seeAllLabel: s('see_all'),
+                onSeeAll: () => _openCategory(null),
+              ),
+            ),
+            newProducts.when(
+              data: (list) {
+                final items = _mainTab == 2
+                    ? list.where((p) => (p.discount ?? 0) > 0).toList()
+                    : list.where((p) => p.isNew).toList();
+                return _HorizontalProductsSlide(products: items.take(10).toList(), lang: lang, onTap: _openProduct);
+              },
+              loading: () => const SliverToBoxAdapter(child: _ShimmerHorizontal()),
+              error: (_, __) => const SliverToBoxAdapter(child: SizedBox(height: 8)),
+            ),
+
+            // 6. Products with offers - slide+fade, "see all" navigates to CategoryScreen offers
+            SliverToBoxAdapter(
+              child: SectionHeader(
+                title: s('products_with_offers'),
+                seeAllLabel: s('see_all'),
+                onSeeAll: () => _openCategory(null),
+              ),
+            ),
+            offerProducts.when(
+              data: (list) {
+                final items = list.where((p) => (p.discount ?? 0) > 0).toList();
+                return _HorizontalProductsSlide(products: items.take(10).toList(), lang: lang, onTap: _openProduct);
+              },
+              loading: () => const SliverToBoxAdapter(child: _ShimmerHorizontal()),
+              error: (_, __) => const SliverToBoxAdapter(child: SizedBox(height: 8)),
             ),
           ],
+
           if (_mainTab == 1)
             merchants.when(
               data: (list) => SliverPadding(
@@ -134,6 +163,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
               loading: () => const SliverToBoxAdapter(child: _ShimmerGrid()),
               error: (_, __) => const SliverToBoxAdapter(child: SizedBox()),
             ),
+
           const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
         ],
       ),
@@ -239,79 +269,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     );
   }
 
-  Widget _buildCategories() {
-    return SizedBox(
-      height: 100,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        itemCount: _categories.length,
-        itemBuilder: (ctx, i) {
-          final cat = _categories[i];
-          final isActive = (_selectedCategory == null && cat.$2 == 'All') ||
-              _selectedCategory == cat.$2;
-          return CategoryChip(
-            emoji: cat.$1,
-            label: cat.$2,
-            isActive: isActive,
-            onTap: () => setState(() => _selectedCategory = cat.$2 == 'All' ? null : cat.$2),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildMerchantsRow(List<MerchantModel> merchants, String lang) {
-    if (merchants.isEmpty) return const SizedBox(height: 8);
-    final featured = merchants.where((m) => m.featured || m.isVerified).take(6).toList();
-    final list = featured.isEmpty ? merchants.take(6).toList() : featured;
-    return SizedBox(
-      height: 200,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: list.length,
-        itemBuilder: (ctx, i) => SizedBox(
-          width: 200,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: MerchantCardWidget(
-              merchant: list[i],
-              lang: lang,
-              onTap: () => _openMerchant(list[i]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProductsGrid(List<ProductModel> products, String lang) {
-    if (products.isEmpty) return const SliverToBoxAdapter(child: SizedBox(height: 80));
-    final shown = _mainTab == 2
-        ? products.where((p) => (p.discount ?? 0) > 0).toList()
-        : products;
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.72,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (ctx, i) => ProductCard(
-            product: shown[i],
-            lang: lang,
-            onTap: () => _openProduct(shown[i]),
-          ),
-          childCount: shown.length,
-        ),
-      ),
-    );
-  }
-
   void _openMerchant(MerchantModel m) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => MerchantScreen(merchant: m)));
   }
@@ -319,6 +276,256 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   void _openProduct(ProductModel p) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(product: p)));
   }
+
+  void _openCategory(String? category) {
+    Navigator.push(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (_, animation, __) => CategoryScreen(initialCategory: category),
+        transitionsBuilder: (_, animation, __, child) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero)
+                  .animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+              child: child,
+            ),
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+      ),
+    );
+  }
+}
+
+// ── Merchants horizontal row with fade+slide animation ─────────────────────────
+class _MerchantsSlideRow extends StatefulWidget {
+  final List<MerchantModel> merchants;
+  final String lang;
+  final ValueChanged<MerchantModel> onTap;
+
+  const _MerchantsSlideRow({required this.merchants, required this.lang, required this.onTap});
+
+  @override
+  State<_MerchantsSlideRow> createState() => _MerchantsSlideRowState();
+}
+
+class _MerchantsSlideRowState extends State<_MerchantsSlideRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+    _slide = Tween<Offset>(begin: const Offset(0.12, 0), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.merchants.isEmpty) return const SizedBox(height: 8);
+    final featured = widget.merchants.where((m) => m.featured || m.isVerified).take(6).toList();
+    final list = featured.isEmpty ? widget.merchants.take(6).toList() : featured;
+
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: SizedBox(
+          height: 200,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: list.length,
+            itemBuilder: (ctx, i) => SizedBox(
+              width: 200,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: MerchantCardWidget(
+                  merchant: list[i],
+                  lang: widget.lang,
+                  onTap: () => widget.onTap(list[i]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Categories horizontal row from backend ─────────────────────────────────────
+class _CategoriesRow extends ConsumerWidget {
+  final ValueChanged<String> onSelect;
+
+  const _CategoriesRow({required this.onSelect});
+
+  static const _categoryEmojis = <String, String>{
+    'beverages': '🥤',
+    'مشروبات': '🥤',
+    'snacks': '🍬',
+    'وجبات خفيفة': '🍬',
+    'household': '🧴',
+    'منزلية': '🧴',
+    'cleaning': '🧹',
+    'تنظيف': '🧹',
+    'canned': '🥫',
+    'معلبات': '🥫',
+    'frozen': '🧊',
+    'مجمدات': '🧊',
+    'dairy': '🥛',
+    'ألبان': '🥛',
+    'bakery': '🍞',
+    'مخبوزات': '🍞',
+    'meat': '🥩',
+    'لحوم': '🥩',
+    'produce': '🥦',
+    'خضروات': '🥦',
+    'sweets': '🍭',
+    'حلويات': '🍭',
+    'personal care': '🧼',
+    'عناية شخصية': '🧼',
+    'عام': '🛒',
+    'general': '🛒',
+  };
+
+  String _emoji(String cat) => _categoryEmojis[cat.toLowerCase()] ?? _categoryEmojis[cat] ?? '📦';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+    return categoriesAsync.when(
+      data: (cats) => SizedBox(
+        height: 100,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          itemCount: cats.length,
+          itemBuilder: (ctx, i) => Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GestureDetector(
+              onTap: () => onSelect(cats[i]),
+              child: Column(
+                children: [
+                  Container(
+                    width: 60, height: 60,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryPale,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Center(child: Text(_emoji(cats[i]), style: const TextStyle(fontSize: 26))),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      cats[i],
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSec),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      loading: () => const SizedBox(height: 100),
+      error: (_, __) => const SizedBox(height: 8),
+    );
+  }
+}
+
+// ── Horizontal products slide with fade+slide per item ─────────────────────────
+class _HorizontalProductsSlide extends StatelessWidget {
+  final List<ProductModel> products;
+  final String lang;
+  final ValueChanged<ProductModel> onTap;
+
+  const _HorizontalProductsSlide({required this.products, required this.lang, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    if (products.isEmpty) return const SliverToBoxAdapter(child: SizedBox(height: 8));
+    return SliverToBoxAdapter(
+      child: SizedBox(
+        height: 230,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          itemCount: products.length,
+          itemBuilder: (ctx, i) => _FadeSlideItem(
+            index: i,
+            child: SizedBox(
+              width: 150,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: ProductCard(
+                  product: products[i],
+                  lang: lang,
+                  onTap: () => onTap(products[i]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Fade+slide animated item ───────────────────────────────────────────────────
+class _FadeSlideItem extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  const _FadeSlideItem({required this.index, required this.child});
+
+  @override
+  State<_FadeSlideItem> createState() => _FadeSlideItemState();
+}
+
+class _FadeSlideItemState extends State<_FadeSlideItem> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 400));
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+    _slide = Tween<Offset>(begin: const Offset(0.15, 0), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+    Future.delayed(Duration(milliseconds: 50 * (widget.index % 8)), () {
+      if (mounted) _ctrl.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _fade,
+        child: SlideTransition(position: _slide, child: widget.child),
+      );
 }
 
 // ── Hero Slide Data ────────────────────────────────────────────────────────────
@@ -379,10 +586,7 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   slide.subtitle,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.white.withOpacity(0.85),
-                  ),
+                  style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.85)),
                 ),
               ],
             ),
@@ -400,8 +604,7 @@ class _NotificationBell extends ConsumerWidget {
     return GestureDetector(
       onTap: () {},
       child: Container(
-        width: 42,
-        height: 42,
+        width: 42, height: 42,
         decoration: BoxDecoration(
           color: AppColors.surface,
           shape: BoxShape.circle,
@@ -427,10 +630,27 @@ class _ShimmerRow extends StatelessWidget {
         itemBuilder: (_, __) => Container(
           width: 200,
           margin: const EdgeInsets.only(right: 12),
-          decoration: BoxDecoration(
-            color: AppColors.border,
-            borderRadius: BorderRadius.circular(16),
-          ),
+          decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(16)),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShimmerHorizontal extends StatelessWidget {
+  const _ShimmerHorizontal();
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 230,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: 5,
+        itemBuilder: (_, __) => Container(
+          width: 150,
+          margin: const EdgeInsets.only(right: 12),
+          decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(16)),
         ),
       ),
     );
@@ -446,17 +666,11 @@ class _ShimmerGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.72,
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.72,
       ),
       itemCount: 6,
       itemBuilder: (_, __) => Container(
-        decoration: BoxDecoration(
-          color: AppColors.border,
-          borderRadius: BorderRadius.circular(16),
-        ),
+        decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(16)),
       ),
     );
   }

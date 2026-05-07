@@ -86,6 +86,30 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("categories")]
+        public async Task<IActionResult> GetCategories()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var categories = await _context.Products
+                    .Where(p => p.IsActive && p.Category != null && p.Category != "")
+                    .Select(p => p.Category)
+                    .Distinct()
+                    .OrderBy(c => c)
+                    .ToListAsync();
+
+                return Ok(new { success = true, data = categories });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpGet("{id}")]
         public async Task<IActionResult> GetProduct(Guid id)
         {

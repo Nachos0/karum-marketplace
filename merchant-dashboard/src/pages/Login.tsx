@@ -1,0 +1,227 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { useSendOtp, useVerifyOtp } from '../hooks/useAuth'
+import { useAuthStore } from '../store/authStore'
+import { AR } from '../constants/arabic'
+import { ROUTES } from '../constants/routes'
+
+export function Login() {
+  const navigate = useNavigate()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const [step, setStep] = useState<'phone' | 'otp'>('phone')
+  const [phone, setPhone] = useState('')
+  const [otp, setOtp] = useState('')
+
+  const { mutate: sendOtp, isPending: sendingOtp } = useSendOtp()
+  const { mutate: verifyOtp, isPending: verifyingOtp } = useVerifyOtp()
+
+  useEffect(() => {
+    if (isAuthenticated) navigate(ROUTES.OVERVIEW, { replace: true })
+  }, [isAuthenticated, navigate])
+
+  function handleSendOtp(e: React.FormEvent) {
+    e.preventDefault()
+    if (!phone.trim()) return
+    sendOtp(phone.trim(), {
+      onSuccess: () => setStep('otp'),
+      onError: () => toast.error('تعذّر إرسال رمز التحقق'),
+    })
+  }
+
+  function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault()
+    if (!otp.trim()) return
+    verifyOtp({ phone: phone.trim(), code: otp.trim() }, {
+      onSuccess: (data) => {
+        if (data.data?.role !== 'Merchant') {
+          toast.error('هذا الحساب ليس حساب تاجر')
+          return
+        }
+        navigate(ROUTES.OVERVIEW, { replace: true })
+      },
+      onError: () => toast.error('رمز التحقق غير صحيح'),
+    })
+  }
+
+  return (
+    <div style={{
+      minHeight: '100dvh',
+      display: 'grid',
+      placeItems: 'center',
+      background: 'var(--bg)',
+      padding: 24,
+    }}>
+      <div style={{ width: '100%', maxWidth: 380 }}>
+        {/* Logo */}
+        <div style={{ textAlign: 'center', marginBottom: 40 }}>
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 8,
+          }}>
+            <div style={{
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              background: 'var(--ink)',
+              color: '#fff',
+              display: 'grid',
+              placeItems: 'center',
+              fontWeight: 800,
+              fontSize: 18,
+              letterSpacing: '-1px',
+            }}>ك</div>
+            <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.5px' }}>كارم</span>
+          </div>
+          <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginTop: 4 }}>لوحة تحكم التاجر</p>
+        </div>
+
+        {/* Card */}
+        <div style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--line)',
+          borderRadius: 'var(--radius-lg)',
+          padding: '32px 28px',
+          boxShadow: 'var(--shadow-2)',
+        }}>
+          {step === 'phone' ? (
+            <form onSubmit={handleSendOtp}>
+              <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{AR.loginTitle}</h1>
+              <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginBottom: 24 }}>{AR.loginSubtitle}</p>
+
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
+                {AR.phone}
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={AR.phonePlaceholder}
+                dir="ltr"
+                autoFocus
+                style={{
+                  width: '100%',
+                  height: 42,
+                  border: '1px solid var(--line)',
+                  borderRadius: 8,
+                  padding: '0 12px',
+                  fontSize: 15,
+                  fontFamily: 'IBM Plex Mono, monospace',
+                  outline: 'none',
+                  background: 'var(--bg)',
+                  color: 'var(--ink)',
+                  boxSizing: 'border-box',
+                  transition: 'border-color .15s',
+                }}
+                onFocus={(e) => e.target.style.borderColor = 'var(--ink)'}
+                onBlur={(e) => e.target.style.borderColor = 'var(--line)'}
+              />
+
+              <button
+                type="submit"
+                disabled={sendingOtp || !phone.trim()}
+                style={{
+                  marginTop: 16,
+                  width: '100%',
+                  height: 42,
+                  borderRadius: 8,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: '#fff',
+                  border: 'none',
+                  background: sendingOtp || !phone.trim() ? 'var(--ink-4)' : 'var(--ink)',
+                  cursor: sendingOtp || !phone.trim() ? 'not-allowed' : 'pointer',
+                  fontFamily: 'inherit',
+                  transition: 'background .15s',
+                }}
+              >
+                {sendingOtp ? '…' : AR.sendOtp}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp}>
+              <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{AR.otpTitle}</h1>
+              <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginBottom: 24 }}>{AR.otpSubtitle(phone)}</p>
+
+              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
+                رمز التحقق
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder={AR.otpPlaceholder}
+                dir="ltr"
+                autoFocus
+                maxLength={6}
+                style={{
+                  width: '100%',
+                  height: 52,
+                  border: '1px solid var(--line)',
+                  borderRadius: 8,
+                  padding: '0 12px',
+                  fontSize: 24,
+                  letterSpacing: 10,
+                  fontFamily: 'IBM Plex Mono, monospace',
+                  outline: 'none',
+                  background: 'var(--bg)',
+                  color: 'var(--ink)',
+                  boxSizing: 'border-box',
+                  textAlign: 'center',
+                  transition: 'border-color .15s',
+                }}
+                onFocus={(e) => e.target.style.borderColor = 'var(--ink)'}
+                onBlur={(e) => e.target.style.borderColor = 'var(--line)'}
+              />
+
+              <button
+                type="submit"
+                disabled={verifyingOtp || otp.length < 4}
+                style={{
+                  marginTop: 16,
+                  width: '100%',
+                  height: 42,
+                  borderRadius: 8,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: '#fff',
+                  border: 'none',
+                  background: verifyingOtp || otp.length < 4 ? 'var(--ink-4)' : 'var(--ink)',
+                  cursor: verifyingOtp || otp.length < 4 ? 'not-allowed' : 'pointer',
+                  fontFamily: 'inherit',
+                  transition: 'background .15s',
+                }}
+              >
+                {verifyingOtp ? '…' : AR.verifyOtp}
+              </button>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+                <button
+                  type="button"
+                  onClick={() => { setStep('phone'); setOtp('') }}
+                  style={{ fontSize: 13, color: 'var(--ink-3)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}
+                >
+                  {AR.back}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendOtp(phone.trim(), { onSuccess: () => toast.success('تم إعادة الإرسال') })}
+                  style={{ fontSize: 13, color: 'var(--brand)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0, fontWeight: 600 }}
+                >
+                  {AR.resendOtp}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: 'var(--ink-4)' }}>
+          للتجار المسجّلين في كارم فقط
+        </p>
+      </div>
+    </div>
+  )
+}

@@ -135,6 +135,10 @@ class AppStrings {
     'retailer': 'Retailer',
     'reputation_score': 'Reputation',
     'error_loading': 'Failed to load profile',
+    'new_arrivals': 'New Arrivals',
+    'products_with_offers': 'Special Offers',
+    'see_all': 'See all',
+    'category_products': 'Products',
   };
 
   // ── Arabic ─────────────────────────────────────────────────────────────────
@@ -273,6 +277,10 @@ class AppStrings {
     'retailer': 'تاجر',
     'reputation_score': 'نقاط السمعة',
     'error_loading': 'تعذر تحميل الملف الشخصي',
+    'new_arrivals': 'وصل حديثاً',
+    'products_with_offers': 'عروض خاصة',
+    'see_all': 'عرض الكل',
+    'category_products': 'المنتجات',
   };
 
   static String t(String lang, String key) {

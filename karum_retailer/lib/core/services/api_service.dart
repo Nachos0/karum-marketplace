@@ -74,6 +74,13 @@ class ApiService {
     return _parse(res);
   }
 
+  // ── Categories ─────────────────────────────────────────────────────────────
+  static Future<List<String>> getCategories() async {
+    final res = await http.get(Uri.parse('$_baseUrl/products/categories'), headers: _headers);
+    final data = _parse(res);
+    return (data['data'] as List? ?? []).map((e) => e.toString()).toList();
+  }
+
   // ── Products ───────────────────────────────────────────────────────────────
   static Future<Map<String, dynamic>> getProducts({
     int page = 1,
