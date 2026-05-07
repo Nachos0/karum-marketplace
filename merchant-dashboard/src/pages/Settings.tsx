@@ -2,6 +2,7 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { AR } from '../constants/arabic'
 import { Card, CardHeader, CardTitle, CardBody } from '../components/ui/Card'
+import { useFontSize } from '../hooks/useFontSize'
 
 export function Settings() {
   const [storeName, setStoreName] = useState('')
@@ -12,6 +13,7 @@ export function Settings() {
   const [allowCOD, setAllowCOD] = useState(true)
   const [allowCredit, setAllowCredit] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { zoom: fontSize, change: changeFont, sizes: fontSizes } = useFontSize()
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
@@ -220,6 +222,28 @@ export function Settings() {
           <CardBody>
             <div style={{ color: 'var(--ink-3)', fontSize: 13.5, textAlign: 'center', padding: '12px 0' }}>
               لا يوجد أعضاء إضافيون حتى الآن.
+            </div>
+          </CardBody>
+        </Card>
+
+        {/* Display */}
+        <Card>
+          <CardHeader>
+            <CardTitle>العرض</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>حجم الخط</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {fontSizes.map(s => (
+                <button key={s.value} type="button" onClick={() => changeFont(s.value)}
+                  style={{ height: 34, padding: '0 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                    fontSize: 13, fontWeight: 600,
+                    background: fontSize === s.value ? 'var(--ink)' : 'var(--surface-2)',
+                    color: fontSize === s.value ? '#fff' : 'var(--ink-2)',
+                  }}>
+                  {s.label}
+                </button>
+              ))}
             </div>
           </CardBody>
         </Card>

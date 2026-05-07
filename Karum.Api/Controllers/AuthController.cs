@@ -94,7 +94,26 @@ namespace Karum.Api.Controllers
 
                 otp.IsUsed = true;
 
-                // Check merchants first — merchant dashboard login
+                // Check super admins first — admin panel login
+                var superAdmin = await _context.SuperAdmins.FirstOrDefaultAsync(a => a.PhoneNumber == phone);
+                if (superAdmin != null)
+                {
+                    await _context.SaveChangesAsync();
+                    return Ok(new
+                    {
+                        success = true,
+                        data = new
+                        {
+                            token = GenerateJwt(superAdmin),
+                            role = "SuperAdmin",
+                            fullName = superAdmin.FullName,
+                            adminId = superAdmin.Id,
+                            displayRole = string.IsNullOrWhiteSpace(superAdmin.Name) ? "SuperAdmin" : superAdmin.Name,
+                        }
+                    });
+                }
+
+                // Check merchants — merchant dashboard login
                 var merchant = await _context.Merchants.FirstOrDefaultAsync(m => m.PhoneNumber == phone);
                 if (merchant != null)
                 {

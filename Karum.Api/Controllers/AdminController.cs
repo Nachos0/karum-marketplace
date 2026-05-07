@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Security.Claims;
@@ -22,42 +23,149 @@ namespace Karum.Api.Controllers
 
         public AdminController(KarumDbContext context) { _context = context; }
 
-        // ── GET /api/admin/overview ──────────────────────────────────────────────
+        // ── GET /api/admin/overview?period= ──────────────────────────────────────
         [HttpGet("overview")]
-        public async Task<IActionResult> GetOverview()
+        public async Task<IActionResult> GetOverview([FromQuery] string period = "30d")
         {
             var sw = Stopwatch.StartNew();
             try
             {
                 var now = DateTime.UtcNow;
-                var todayStart = now.Date;
+                var (start, prevStart) = PeriodBounds(now, period);
 
-                var allOrders = await _context.Orders.ToListAsync();
-                var activeOrders = allOrders.Count(o =>
-                    o.Status is OrderStatus.Pending or OrderStatus.Accepted or OrderStatus.Preparing or OrderStatus.OutForDelivery);
+                var allOrders = await _context.Orders
+                    .Include(o => o.Merchant)
+                    .ToListAsync();
 
-                var deliveredOrders = allOrders.Where(o => o.Status == OrderStatus.Delivered).ToList();
-                var gmv = deliveredOrders.Sum(o => o.FinalTotalIQD);
-                var commission = gmv * CommissionRate;
+                var periodOrders = allOrders.Where(o => o.OrderDate >= start).ToList();
+                var prevOrders   = allOrders.Where(o => o.OrderDate >= prevStart && o.OrderDate < start).ToList();
 
-                var newUsersToday = await _context.Users.CountAsync(u => u.CreatedAt >= todayStart);
-                var newOrdersToday = allOrders.Count(o => o.OrderDate >= todayStart);
+                var delivered   = periodOrders.Where(o => o.Status == OrderStatus.Delivered).ToList();
+                var prevDelivered = prevOrders.Where(o => o.Status == OrderStatus.Delivered).ToList();
 
-                var totalMerchants = await _context.Merchants.CountAsync(m => m.IsActive);
-                var totalRetailers = await _context.Retailers.CountAsync();
+                var gmv      = delivered.Sum(o => o.FinalTotalIQD);
+                var prevGmv  = prevDelivered.Sum(o => o.FinalTotalIQD);
+                var comm     = gmv * CommissionRate;
+                var prevComm = prevGmv * CommissionRate;
+
+                static decimal Trend(decimal cur, decimal prev) =>
+                    prev == 0 ? 0 : Math.Round((cur - prev) / prev * 100, 1);
+
+                // Active merchants/retailers in period
+                var merchantIds  = periodOrders.Select(o => o.MerchantId).Distinct().Count();
+                var retailerIds  = periodOrders.Select(o => o.RetailerId).Distinct().Count();
+                var prevMerchIds = prevOrders.Select(o => o.MerchantId).Distinct().Count();
+                var prevRetIds   = prevOrders.Select(o => o.RetailerId).Distinct().Count();
+
+                // GMV by day
+                var days = (int)(now - start).TotalDays + 1;
+                var gmvByDay = Enumerable.Range(0, days).Select(i =>
+                {
+                    var d = start.AddDays(i).Date;
+                    var cur  = periodOrders.Where(o => o.Status == OrderStatus.Delivered && o.OrderDate.Date == d).Sum(o => o.FinalTotalIQD);
+                    var prev = prevDelivered.Where(o => o.OrderDate.Date == prevStart.AddDays(i).Date).Sum(o => o.FinalTotalIQD);
+                    return new { date = d.ToString("MM-dd"), currentIQD = cur, previousIQD = prev };
+                }).ToList();
+
+                // Order distribution
+                var statusGroups = allOrders
+                    .GroupBy(o => o.Status.ToString())
+                    .Select(g => new { status = g.Key, count = g.Count() })
+                    .ToList();
+                var totalAllOrders = allOrders.Count;
+                var orderDistribution = statusGroups.Select(g => new
+                {
+                    g.status,
+                    g.count,
+                    percentage = totalAllOrders > 0 ? Math.Round((decimal)g.count / totalAllOrders * 100) : 0
+                }).OrderByDescending(g => g.count).ToList();
+
+                // Top merchants by GMV in period
+                var topMerchants = delivered
+                    .GroupBy(o => o.MerchantId)
+                    .Select(g =>
+                    {
+                        var merchant = allOrders.First(o => o.MerchantId == g.Key).Merchant;
+                        var vol  = g.Sum(o => o.FinalTotalIQD);
+                        var name = merchant?.StoreName ?? "—";
+                        return new
+                        {
+                            id = g.Key,
+                            storeName = name,
+                            avatarInitials = name.Length > 0 ? name.Substring(0, 1) : "؟",
+                            city = merchant?.City ?? "—",
+                            sector = "—",
+                            totalOrders = g.Count(),
+                            totalVolumeIQD = vol,
+                            commissionIQD = vol * CommissionRate
+                        };
+                    })
+                    .OrderByDescending(m => m.totalVolumeIQD)
+                    .Take(5)
+                    .ToList();
+
+                // Todo items
+                var pendingVerifications  = await _context.Merchants.CountAsync(m => m.VerificationStatus == VerificationStatus.Pending);
+                var oldestVerif = await _context.Merchants
+                    .Where(m => m.VerificationStatus == VerificationStatus.Pending)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => (DateTime?)m.CreatedAt)
+                    .FirstOrDefaultAsync();
+                var oldestVerifDays = oldestVerif.HasValue ? (int)(now - oldestVerif.Value).TotalDays : 0;
+
+                var activeDisputes    = await _context.Disputes.CountAsync(d => d.Status == DisputeStatus.Open || d.Status == DisputeStatus.UnderReview);
+                var slaHours = 24;
+                var openDisputes = await _context.Disputes
+                    .Include(d => d.Order)
+                    .Where(d => d.Status == DisputeStatus.Open || d.Status == DisputeStatus.UnderReview)
+                    .ToListAsync();
+                var slaBreached = openDisputes.Count(d => d.Order != null && (now - d.Order.CreatedAt).TotalHours > slaHours);
+
+                var pendingProducts   = await _context.Products.CountAsync(p => !p.IsActive);
+                var pendingProductMerchants = await _context.Products
+                    .Where(p => !p.IsActive)
+                    .Select(p => p.MerchantId).Distinct().CountAsync();
+
+                var exchangeRate = await _context.SystemSettings.Select(s => s.CurrentExchangeRate).FirstOrDefaultAsync();
+                var exchangeUpdatedAt = await _context.SystemSettings.Select(s => (DateTime?)s.LastUpdated).FirstOrDefaultAsync();
+
+                var scheduledCount  = await _context.Orders.CountAsync(o => o.PaymentMethod == PaymentMethod.Credit && o.PaymentStatus == PaymentStatus.Pending && o.Status == OrderStatus.Delivered);
+                var scheduledTotal  = await _context.Orders.Where(o => o.PaymentMethod == PaymentMethod.Credit && o.PaymentStatus == PaymentStatus.Pending && o.Status == OrderStatus.Delivered).SumAsync(o => o.FinalTotalIQD);
 
                 return Ok(new
                 {
                     success = true,
                     data = new
                     {
-                        gmvIQD = gmv,
-                        commissionEarnedIQD = commission,
-                        activeOrders,
-                        newUsersToday,
-                        newOrdersToday,
-                        totalMerchants,
-                        totalRetailers
+                        kpis = new
+                        {
+                            totalGMV = gmv,
+                            gmvTrend = Trend(gmv, prevGmv),
+                            totalCommission = comm,
+                            commissionTrend = Trend(comm, prevComm),
+                            totalOrders = periodOrders.Count,
+                            ordersTrend = Trend(periodOrders.Count, prevOrders.Count),
+                            activeMerchants = merchantIds,
+                            merchantsTrend = merchantIds - prevMerchIds,
+                            activeRetailers = retailerIds,
+                            retailersTrend = retailerIds - prevRetIds
+                        },
+                        gmvByDay,
+                        orderDistribution,
+                        topMerchants,
+                        todoItems = new
+                        {
+                            pendingMerchantVerifications = pendingVerifications,
+                            oldestVerificationDays = oldestVerifDays,
+                            activeDisputes,
+                            slaBreachedDisputes = slaBreached,
+                            pendingProductApprovals = pendingProducts,
+                            pendingProductMerchants,
+                            scheduledPaymentsCount = scheduledCount,
+                            scheduledPaymentsTotal = scheduledTotal,
+                            exchangeRate,
+                            exchangeRateUpdatedAt = exchangeUpdatedAt
+                        }
                     }
                 });
             }
@@ -70,9 +178,198 @@ namespace Karum.Api.Controllers
             }
         }
 
+        // ── GET /api/admin/counts ────────────────────────────────────────────────
+        [HttpGet("counts")]
+        public async Task<IActionResult> GetCounts()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var pendingOrders          = await _context.Orders.CountAsync(o => o.Status == OrderStatus.Pending);
+                var activeDisputes         = await _context.Disputes.CountAsync(d => d.Status == DisputeStatus.Open || d.Status == DisputeStatus.UnderReview);
+                var pendingVerifications   = await _context.Merchants.CountAsync(m => m.VerificationStatus == VerificationStatus.Pending);
+                var pendingRetailers       = await _context.Retailers.CountAsync(r => r.VerificationStatus == VerificationStatus.Pending);
+                var pendingProducts        = await _context.Products.CountAsync(p => !p.IsActive);
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        pendingOrders,
+                        activeDisputes,
+                        pendingMerchantVerifications = pendingVerifications,
+                        pendingRetailers,
+                        pendingProducts
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/orders ────────────────────────────────────────────────
+        [HttpGet("orders")]
+        public async Task<IActionResult> GetOrders(
+            [FromQuery] string? status = null,
+            [FromQuery] Guid? merchantId = null,
+            [FromQuery] Guid? retailerId = null,
+            [FromQuery] string? search = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 30)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var query = _context.Orders
+                    .Include(o => o.Merchant)
+                    .Include(o => o.Retailer)
+                    .Include(o => o.OrderItems)
+                    .AsQueryable();
+
+                if (!string.IsNullOrEmpty(status) && Enum.TryParse<OrderStatus>(status, true, out var os))
+                    query = query.Where(o => o.Status == os);
+                if (merchantId.HasValue)
+                    query = query.Where(o => o.MerchantId == merchantId.Value);
+                if (retailerId.HasValue)
+                    query = query.Where(o => o.RetailerId == retailerId.Value);
+                if (!string.IsNullOrEmpty(search))
+                    query = query.Where(o => o.OrderNumber.Contains(search) ||
+                        (o.Merchant != null && o.Merchant.StoreName.Contains(search)) ||
+                        (o.Retailer != null && o.Retailer.StoreName.Contains(search)));
+
+                var total = await query.CountAsync();
+                var orders = await query
+                    .OrderByDescending(o => o.OrderDate)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .Select(o => new
+                    {
+                        o.Id,
+                        o.OrderNumber,
+                        o.OrderDate,
+                        o.FinalTotalIQD,
+                        Status = o.Status.ToString(),
+                        PaymentMethod = o.PaymentMethod.ToString(),
+                        PaymentStatus = o.PaymentStatus.ToString(),
+                        merchantName = o.Merchant != null ? o.Merchant.StoreName : "—",
+                        merchantId = o.MerchantId,
+                        retailerName = o.Retailer != null ? o.Retailer.StoreName : "—",
+                        retailerId = o.RetailerId,
+                        itemCount = o.OrderItems.Count
+                    })
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = orders,
+                    pagination = new { total, page, pageSize, pages = (int)Math.Ceiling((double)total / pageSize) }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/orders/{id} ───────────────────────────────────────────
+        [HttpGet("orders/{id:guid}")]
+        public async Task<IActionResult> GetOrder(Guid id)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var order = await _context.Orders
+                    .Include(o => o.Merchant)
+                    .Include(o => o.Retailer)
+                    .Include(o => o.OrderItems).ThenInclude(i => i.Product)
+                    .Include(o => o.DeliveryZone)
+                    .FirstOrDefaultAsync(o => o.Id == id);
+
+                if (order == null) return NotFound(new { success = false, message = "الطلب غير موجود" });
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        order.Id,
+                        order.OrderNumber,
+                        order.OrderDate,
+                        order.FinalTotalIQD,
+                        order.TotalAmountIQD,
+                        Status = order.Status.ToString(),
+                        PaymentMethod = order.PaymentMethod.ToString(),
+                        PaymentStatus = order.PaymentStatus.ToString(),
+                        order.DeliveryAddress,
+                        order.Notes,
+                        order.CancellationReason,
+                        merchantName = order.Merchant?.StoreName ?? "—",
+                        merchantPhone = order.Merchant?.PhoneNumber ?? "—",
+                        retailerName = order.Retailer?.StoreName ?? "—",
+                        retailerPhone = order.Retailer?.PhoneNumber ?? "—",
+                        items = order.OrderItems.Select(i => new
+                        {
+                            i.Id,
+                            productName = i.Product?.NameAr ?? "—",
+                            i.Quantity,
+                            i.UnitPriceIQD,
+                            i.SubtotalIQD
+                        })
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── PATCH /api/admin/orders/{id}/status ──────────────────────────────────
+        [HttpPatch("orders/{id:guid}/status")]
+        public async Task<IActionResult> ForceOrderStatus(Guid id, [FromBody] ForceStatusDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var order = await _context.Orders.FindAsync(id);
+                if (order == null) return NotFound(new { success = false });
+
+                if (!Enum.TryParse<OrderStatus>(request.Status, true, out var newStatus))
+                    return BadRequest(new { success = false, message = "حالة غير صحيحة" });
+
+                order.Status = newStatus;
+                order.StatusUpdatedAt = DateTime.UtcNow;
+                if (!string.IsNullOrEmpty(request.Reason))
+                    order.CancellationReason = request.Reason;
+
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "تم تحديث حالة الطلب" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
         // ── GET /api/admin/merchants ─────────────────────────────────────────────
         [HttpGet("merchants")]
-        public async Task<IActionResult> GetMerchants([FromQuery] string? verificationStatus = null)
+        public async Task<IActionResult> GetMerchants([FromQuery] string? verificationStatus = null, [FromQuery] string? search = null)
         {
             var sw = Stopwatch.StartNew();
             try
@@ -82,20 +379,43 @@ namespace Karum.Api.Controllers
                 if (!string.IsNullOrEmpty(verificationStatus) &&
                     Enum.TryParse<VerificationStatus>(verificationStatus, true, out var vs))
                     query = query.Where(m => m.VerificationStatus == vs);
+                if (!string.IsNullOrEmpty(search))
+                    query = query.Where(m => m.StoreName.Contains(search) || m.FullName.Contains(search));
 
                 var merchants = await query
-                    .Select(m => new
+                    .OrderByDescending(m => m.CreatedAt)
+                    .ToListAsync();
+
+                var merchantIds = merchants.Select(m => m.Id).ToList();
+                var orderStats = await _context.Orders
+                    .Where(o => merchantIds.Contains(o.MerchantId))
+                    .GroupBy(o => o.MerchantId)
+                    .Select(g => new
+                    {
+                        MerchantId = g.Key,
+                        OrderCount = g.Count(),
+                        GMV = g.Where(o => o.Status == OrderStatus.Delivered).Sum(o => o.FinalTotalIQD)
+                    })
+                    .ToListAsync();
+
+                var statsMap = orderStats.ToDictionary(s => s.MerchantId);
+
+                var result = merchants.Select(m =>
+                {
+                    statsMap.TryGetValue(m.Id, out var stats);
+                    return new
                     {
                         m.Id, m.FullName, m.StoreName, m.Email, m.PhoneNumber,
                         m.LogoUrl, m.City, m.IsActive,
                         VerificationStatus = m.VerificationStatus.ToString(),
                         m.VerifiedAt, m.CreatedAt,
-                        licenseDocumentUrl = m.VerificationDocUrl
-                    })
-                    .OrderByDescending(m => m.CreatedAt)
-                    .ToListAsync();
+                        licenseDocumentUrl = m.VerificationDocUrl,
+                        orderCount = stats?.OrderCount ?? 0,
+                        totalVolumeIQD = stats?.GMV ?? 0m
+                    };
+                });
 
-                return Ok(new { success = true, data = merchants });
+                return Ok(new { success = true, data = result });
             }
             catch (Exception ex)
             {
@@ -124,7 +444,6 @@ namespace Karum.Api.Controllers
                     merchant.VerifiedAt = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
-
                 return Ok(new { success = true, message = "تم تحديث حالة التحقق" });
             }
             catch (Exception ex)
@@ -145,10 +464,8 @@ namespace Karum.Api.Controllers
             {
                 var merchant = await _context.Merchants.FindAsync(id);
                 if (merchant == null) return NotFound();
-
                 merchant.IsActive = !merchant.IsActive;
                 await _context.SaveChangesAsync();
-
                 return Ok(new { success = true, isActive = merchant.IsActive });
             }
             catch (Exception ex)
@@ -160,30 +477,81 @@ namespace Karum.Api.Controllers
             }
         }
 
-        // ── GET /api/admin/retailers ─────────────────────────────────────────────
-        [HttpGet("retailers")]
-        public async Task<IActionResult> GetRetailers()
+        // ── POST /api/admin/merchants ────────────────────────────────────────────
+        [HttpPost("merchants")]
+        public async Task<IActionResult> CreateMerchant([FromBody] CreateMerchantDto dto)
         {
             var sw = Stopwatch.StartNew();
             try
             {
-                var retailers = await _context.Retailers
-                    .OrderByDescending(r => r.CreatedAt)
+                var phone = dto.PhoneNumber.Trim();
+                if (phone.StartsWith("07")) phone = "+964" + phone[1..];
+                if (phone.StartsWith("964") && !phone.StartsWith("+")) phone = "+" + phone;
+                if (!phone.StartsWith("+")) phone = "+964" + phone;
+
+                if (await _context.Merchants.AnyAsync(m => m.PhoneNumber == phone))
+                    return BadRequest(new { success = false, message = "رقم الهاتف مسجّل مسبقاً" });
+
+                var merchant = new Merchant
+                {
+                    FullName           = dto.FullName,
+                    StoreName          = dto.StoreName,
+                    PhoneNumber        = phone,
+                    Email              = $"{phone.Replace("+", "")}@karum.phone",
+                    City               = dto.City ?? string.Empty,
+                    VerificationStatus = VerificationStatus.Pending,
+                    IsActive           = true,
+                    CreatedAt          = DateTime.UtcNow,
+                };
+                _context.Merchants.Add(merchant);
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, data = new { merchant.Id, merchant.StoreName, merchant.PhoneNumber } });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        // ── GET /api/admin/retailers ─────────────────────────────────────────────
+        [HttpGet("retailers")]
+        public async Task<IActionResult> GetRetailers([FromQuery] string? search = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var query = _context.Retailers.AsQueryable();
+                if (!string.IsNullOrEmpty(search))
+                    query = query.Where(r => r.StoreName.Contains(search) || r.FullName.Contains(search));
+
+                var retailers = await query.OrderByDescending(r => r.CreatedAt).ToListAsync();
+                var creditMap = await _context.RetailerCredits.ToDictionaryAsync(c => c.RetailerId, c => c);
+
+                var orderStats = await _context.Orders
+                    .Where(o => retailers.Select(r => r.Id).Contains(o.RetailerId))
+                    .GroupBy(o => o.RetailerId)
+                    .Select(g => new { RetailerId = g.Key, OrderCount = g.Count(), TotalSpent = g.Where(o => o.Status == OrderStatus.Delivered).Sum(o => o.FinalTotalIQD) })
                     .ToListAsync();
+                var statsMap = orderStats.ToDictionary(s => s.RetailerId);
 
-                var creditMap = await _context.RetailerCredits
-                    .ToDictionaryAsync(c => c.RetailerId, c => c);
-
-                var result = retailers.Select(r => {
+                var result = retailers.Select(r =>
+                {
                     creditMap.TryGetValue(r.Id, out var credit);
+                    statsMap.TryGetValue(r.Id, out var stats);
                     return new
                     {
                         r.Id, r.FullName, r.StoreName, r.PhoneNumber,
-                        r.City, r.ReputationScore, r.TotalOrdersCompleted,
-                        r.DisputeCount, r.OnTimePaymentRate, r.CreatedAt,
+                        r.City, r.NeighborhoodZoneId,
+                        r.ReputationScore, r.TotalOrdersCompleted,
+                        r.DisputeCount, r.CreatedAt,
                         VerificationStatus = r.VerificationStatus.ToString(),
                         creditLimitIQD = credit?.CreditLimitIQD ?? 0m,
-                        creditUsedIQD = credit?.UsedCreditIQD ?? 0m
+                        creditUsedIQD = credit?.UsedCreditIQD ?? 0m,
+                        orderCount = stats?.OrderCount ?? 0,
+                        totalSpentIQD = stats?.TotalSpent ?? 0m
                     };
                 });
 
@@ -198,7 +566,7 @@ namespace Karum.Api.Controllers
             }
         }
 
-        // ── PATCH /api/admin/retailers/{id}/credit-limit ────────────────────────
+        // ── PATCH /api/admin/retailers/{id}/credit-limit ─────────────────────────
         [HttpPatch("retailers/{id}/credit-limit")]
         public async Task<IActionResult> UpdateCreditLimit(Guid id, [FromBody] CreditLimitDto request)
         {
@@ -208,12 +576,7 @@ namespace Karum.Api.Controllers
                 var credit = await _context.RetailerCredits.FirstOrDefaultAsync(c => c.RetailerId == id);
                 if (credit == null)
                 {
-                    credit = new RetailerCredit
-                    {
-                        RetailerId = id,
-                        CreditLimitIQD = request.NewLimitIQD,
-                        CreditScore = 50
-                    };
+                    credit = new RetailerCredit { RetailerId = id, CreditLimitIQD = request.NewLimitIQD, CreditScore = 50 };
                     _context.RetailerCredits.Add(credit);
                 }
                 else
@@ -221,15 +584,30 @@ namespace Karum.Api.Controllers
                     credit.CreditLimitIQD = request.NewLimitIQD;
                     credit.LastUpdatedAt = DateTime.UtcNow;
                 }
-
                 await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "تم تحديث حد الائتمان", data = new { credit.RetailerId, credit.CreditLimitIQD } });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
 
-                return Ok(new
-                {
-                    success = true,
-                    message = "تم تحديث حد الائتمان",
-                    data = new { credit.RetailerId, credit.CreditLimitIQD }
-                });
+        // ── PATCH /api/admin/retailers/{id}/suspend ──────────────────────────────
+        [HttpPatch("retailers/{id}/suspend")]
+        public async Task<IActionResult> SuspendRetailer(Guid id)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailer = await _context.Retailers.FindAsync(id);
+                if (retailer == null) return NotFound();
+                retailer.IsActive = !retailer.IsActive;
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, isActive = retailer.IsActive });
             }
             catch (Exception ex)
             {
@@ -262,12 +640,14 @@ namespace Karum.Api.Controllers
                     {
                         d.Id,
                         d.OrderId,
+                        orderNumber = d.Order != null ? d.Order.OrderNumber : "—",
                         Type = d.Type.ToString(),
                         d.Description,
                         d.PhotoUrl,
                         Status = d.Status.ToString(),
                         d.Resolution,
                         d.ResolvedAt,
+                        createdAt = d.Order != null ? d.Order.CreatedAt : DateTime.UtcNow,
                         raisedByName = d.RaisedByUser != null ? d.RaisedByUser.FullName : "",
                         retailerName = d.Order != null && d.Order.Retailer != null ? d.Order.Retailer.StoreName : "",
                         merchantName = d.Order != null && d.Order.Merchant != null ? d.Order.Merchant.StoreName : "",
@@ -293,13 +673,10 @@ namespace Karum.Api.Controllers
             var sw = Stopwatch.StartNew();
             try
             {
-                var dispute = await _context.Disputes
-                    .Include(d => d.Order)
-                    .FirstOrDefaultAsync(d => d.Id == id);
+                var dispute = await _context.Disputes.Include(d => d.Order).FirstOrDefaultAsync(d => d.Id == id);
                 if (dispute == null) return NotFound(new { success = false, message = "الشكوى غير موجودة" });
 
                 var adminId = GetCurrentUserId();
-
                 dispute.Status = DisputeStatus.Resolved;
                 dispute.Resolution = request.Resolution;
                 dispute.ResolvedAt = DateTime.UtcNow;
@@ -328,8 +705,355 @@ namespace Karum.Api.Controllers
                 }
 
                 await _context.SaveChangesAsync();
-
                 return Ok(new { success = true, message = "تم حل الشكوى" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/products ──────────────────────────────────────────────
+        [HttpGet("products")]
+        public async Task<IActionResult> GetProducts([FromQuery] string? status = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 30)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var query = _context.Products.Include(p => p.Merchant).AsQueryable();
+
+                query = status switch
+                {
+                    "pending"  => query.Where(p => !p.IsActive),
+                    "active"   => query.Where(p => p.IsActive),
+                    "inactive" => query.Where(p => !p.IsActive),
+                    _          => query.Where(p => true)
+                };
+
+                var total = await query.CountAsync();
+                var products = await query
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Skip((page - 1) * pageSize).Take(pageSize)
+                    .Select(p => new
+                    {
+                        p.Id, p.NameAr, p.NameEn, p.Category, p.SubCategory,
+                        p.BasePriceIQD, p.StockQuantity, p.IsActive, p.IsFeatured,
+                        p.ImageUrl, p.CreatedAt,
+                        merchantName = p.Merchant != null ? p.Merchant.StoreName : "—",
+                        merchantId = p.MerchantId
+                    })
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = products,
+                    pagination = new { total, page, pageSize }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── PATCH /api/admin/products/{id}/approve ───────────────────────────────
+        [HttpPatch("products/{id:guid}/approve")]
+        public async Task<IActionResult> ApproveProduct(Guid id, [FromBody] ApproveProductDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var product = await _context.Products.FindAsync(id);
+                if (product == null) return NotFound();
+                product.IsActive = request.Approved;
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = request.Approved ? "تم قبول المنتج" : "تم رفض المنتج" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/finances ──────────────────────────────────────────────
+        [HttpGet("finances")]
+        public async Task<IActionResult> GetFinances([FromQuery] int? month = null, [FromQuery] int? year = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var now = DateTime.UtcNow;
+                var m = month ?? now.Month;
+                var y = year ?? now.Year;
+                var start = new DateTime(y, m, 1, 0, 0, 0, DateTimeKind.Utc);
+                var end   = start.AddMonths(1);
+
+                var delivered = await _context.Orders
+                    .Where(o => o.Status == OrderStatus.Delivered && o.OrderDate >= start && o.OrderDate < end)
+                    .ToListAsync();
+
+                var gmv        = delivered.Sum(o => o.FinalTotalIQD);
+                var commission = gmv * CommissionRate;
+                var pending    = await _context.Orders
+                    .Where(o => o.PaymentMethod == PaymentMethod.Credit && o.PaymentStatus == PaymentStatus.Pending && o.Status == OrderStatus.Delivered)
+                    .SumAsync(o => o.FinalTotalIQD);
+
+                var byDay = delivered
+                    .GroupBy(o => o.OrderDate.Day)
+                    .Select(g => new { day = g.Key, revenueIQD = g.Sum(o => o.FinalTotalIQD) })
+                    .OrderBy(g => g.day)
+                    .ToList();
+
+                var byMerchant = await _context.Orders
+                    .Include(o => o.Merchant)
+                    .Where(o => o.Status == OrderStatus.Delivered && o.OrderDate >= start && o.OrderDate < end)
+                    .GroupBy(o => new { o.MerchantId, StoreName = o.Merchant != null ? o.Merchant.StoreName : "—" })
+                    .Select(g => new
+                    {
+                        merchantId = g.Key.MerchantId,
+                        storeName = g.Key.StoreName,
+                        gmvIQD = g.Sum(o => o.FinalTotalIQD),
+                        commissionIQD = g.Sum(o => o.FinalTotalIQD) * CommissionRate,
+                        orderCount = g.Count()
+                    })
+                    .OrderByDescending(g => g.gmvIQD)
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        month = m, year = y,
+                        totalGMV = gmv,
+                        totalCommission = commission,
+                        pendingCollections = pending,
+                        netRevenue = commission,
+                        revenueByDay = byDay,
+                        byMerchant
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/platform-settings ────────────────────────────────────
+        [HttpGet("platform-settings")]
+        public async Task<IActionResult> GetPlatformSettings()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var s = await _context.SystemSettings.FirstOrDefaultAsync()
+                    ?? new SystemSetting();
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        commissionRate = s.CommissionRate * 100,
+                        minOrderIQD = s.MinOrderIQD,
+                        maintenanceMode = s.MaintenanceMode,
+                        exchangeRate = s.CurrentExchangeRate,
+                        lastUpdated = s.LastUpdated
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── PATCH /api/admin/platform-settings ──────────────────────────────────
+        [HttpPatch("platform-settings")]
+        public async Task<IActionResult> UpdatePlatformSettings([FromBody] PlatformSettingsPatchDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var s = await _context.SystemSettings.FirstOrDefaultAsync();
+                if (s == null) { s = new SystemSetting(); _context.SystemSettings.Add(s); }
+
+                if (request.CommissionRate.HasValue) s.CommissionRate = request.CommissionRate.Value / 100m;
+                if (request.MinOrderIQD.HasValue) s.MinOrderIQD = request.MinOrderIQD.Value;
+                if (request.MaintenanceMode.HasValue) s.MaintenanceMode = request.MaintenanceMode.Value;
+                s.LastUpdated = DateTime.UtcNow;
+
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "تم حفظ الإعدادات" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/audit-log ─────────────────────────────────────────────
+        [HttpGet("audit-log")]
+        public async Task<IActionResult> GetAuditLog([FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? action = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var query = _context.ErrorLogs.AsQueryable();
+                if (!string.IsNullOrEmpty(action))
+                    query = query.Where(l => l.Endpoint.Contains(action));
+
+                var total = await query.CountAsync();
+                var logs = await query
+                    .OrderByDescending(l => l.Timestamp)
+                    .Skip((page - 1) * pageSize).Take(pageSize)
+                    .Select(l => new
+                    {
+                        l.Id, l.Timestamp, l.Method, l.Endpoint,
+                        l.ExceptionMessage, l.UserId, l.DurationMs
+                    })
+                    .ToListAsync();
+
+                return Ok(new { success = true, data = logs, pagination = new { total, page, pageSize } });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/team ──────────────────────────────────────────────────
+        [HttpGet("team")]
+        public async Task<IActionResult> GetTeam()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var team = await _context.SuperAdmins
+                    .Select(a => new
+                    {
+                        a.Id, a.FullName, a.Email, a.PhoneNumber,
+                        Role = a.Name != null && a.Name.Length > 0 ? a.Name : a.Role.ToString(),
+                        a.IsActive, a.CreatedAt
+                    })
+                    .ToListAsync();
+                return Ok(new { success = true, data = team });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── POST /api/admin/team ─────────────────────────────────────────────────
+        [HttpPost("team")]
+        public async Task<IActionResult> InviteTeamMember([FromBody] InviteTeamDto dto)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var phone = dto.PhoneNumber.Trim();
+                if (phone.StartsWith("07")) phone = "+964" + phone[1..];
+                if (phone.StartsWith("964") && !phone.StartsWith("+")) phone = "+" + phone;
+                if (!phone.StartsWith("+")) phone = "+964" + phone;
+
+                if (await _context.SuperAdmins.AnyAsync(a => a.PhoneNumber == phone))
+                    return BadRequest(new { success = false, message = "رقم الهاتف مسجّل مسبقاً" });
+
+                var member = new SuperAdmin
+                {
+                    FullName    = dto.FullName,
+                    Name        = dto.DisplayRole ?? "SuperAdmin",
+                    PhoneNumber = phone,
+                    Email       = string.IsNullOrWhiteSpace(dto.Email) ? $"{phone.Replace("+", "")}@karum.iq" : dto.Email,
+                    IsActive    = true,
+                    CreatedAt   = DateTime.UtcNow,
+                };
+                _context.SuperAdmins.Add(member);
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, data = new { member.Id, member.FullName, member.PhoneNumber } });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        // ── PATCH /api/admin/team/{id}/role ──────────────────────────────────────
+        [HttpPatch("team/{id:guid}/role")]
+        public async Task<IActionResult> UpdateTeamRole(Guid id, [FromBody] UpdateTeamRoleDto dto)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var member = await _context.SuperAdmins.FindAsync(id);
+                if (member == null) return NotFound();
+                member.Name = dto.DisplayRole;
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        // ── GET /api/admin/promotions ────────────────────────────────────────────
+        [HttpGet("promotions")]
+        public async Task<IActionResult> GetPromotions([FromQuery] bool? isActive = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var query = _context.Promotions.Include(p => p.Merchant).Include(p => p.Product).AsQueryable();
+                if (isActive.HasValue) query = query.Where(p => p.IsActive == isActive.Value);
+
+                var promos = await query
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Select(p => new
+                    {
+                        p.Id,
+                        productName = p.Product != null ? p.Product.NameAr : "—",
+                        DiscountType = p.DiscountType.ToString(),
+                        p.DiscountValue,
+                        p.StartsAt, p.EndsAt, p.IsActive, p.RedeemedCount,
+                        merchantName = p.Merchant != null ? p.Merchant.StoreName : "—",
+                        merchantId = p.MerchantId
+                    })
+                    .ToListAsync();
+
+                return Ok(new { success = true, data = promos });
             }
             catch (Exception ex)
             {
@@ -350,18 +1074,12 @@ namespace Karum.Api.Controllers
                 var latest = await _context.ExchangeRates
                     .Include(e => e.SetByAdmin)
                     .OrderByDescending(e => e.CreatedAt)
-                    .Select(e => new
-                    {
-                        e.Id,
-                        e.USDtoIQD,
-                        e.CreatedAt,
-                        setByAdminName = e.SetByAdmin != null ? e.SetByAdmin.FullName : "النظام"
-                    })
+                    .Select(e => new { e.Id, e.USDtoIQD, e.CreatedAt, setByAdminName = e.SetByAdmin != null ? e.SetByAdmin.FullName : "النظام" })
                     .FirstOrDefaultAsync();
 
                 var history = await _context.ExchangeRates
                     .OrderByDescending(e => e.CreatedAt)
-                    .Take(10)
+                    .Take(20)
                     .Select(e => new { e.Id, e.USDtoIQD, e.CreatedAt })
                     .ToListAsync();
 
@@ -387,32 +1105,14 @@ namespace Karum.Api.Controllers
                     return BadRequest(new { success = false, message = "سعر الصرف يجب أن يكون أكبر من صفر" });
 
                 var adminId = GetCurrentUserId();
-
-                var rate = new ExchangeRate
-                {
-                    USDtoIQD = request.UsdToIQD,
-                    SetByAdminId = adminId == Guid.Empty ? null : adminId,
-                    CreatedAt = DateTime.UtcNow
-                };
+                var rate = new ExchangeRate { USDtoIQD = request.UsdToIQD, SetByAdminId = adminId == Guid.Empty ? null : adminId, CreatedAt = DateTime.UtcNow };
                 _context.ExchangeRates.Add(rate);
 
                 var setting = await _context.SystemSettings.FirstOrDefaultAsync();
-                if (setting == null)
-                {
-                    _context.SystemSettings.Add(new SystemSetting
-                    {
-                        CurrentExchangeRate = request.UsdToIQD,
-                        LastUpdated = DateTime.UtcNow
-                    });
-                }
-                else
-                {
-                    setting.CurrentExchangeRate = request.UsdToIQD;
-                    setting.LastUpdated = DateTime.UtcNow;
-                }
+                if (setting == null) { _context.SystemSettings.Add(new SystemSetting { CurrentExchangeRate = request.UsdToIQD, LastUpdated = DateTime.UtcNow }); }
+                else { setting.CurrentExchangeRate = request.UsdToIQD; setting.LastUpdated = DateTime.UtcNow; }
 
                 await _context.SaveChangesAsync();
-
                 return Ok(new { success = true, data = new { rate.Id, rate.USDtoIQD }, message = "تم تحديث سعر الصرف" });
             }
             catch (Exception ex)
@@ -440,11 +1140,13 @@ namespace Karum.Api.Controllers
                     {
                         r.Id,
                         referrerName = r.Referrer != null ? r.Referrer.FullName : "",
-                        referrerId = r.ReferrerId,
+                        referrerPhone = r.Referrer != null ? r.Referrer.PhoneNumber : "",
+                        r.ReferrerId,
                         referredName = r.Referred != null ? r.Referred.FullName : "",
                         r.RewardAmountIQD,
                         r.TriggerOrderCount,
-                        r.CreatedAt
+                        r.CreatedAt,
+                        Status = r.Status.ToString()
                     })
                     .ToListAsync();
 
@@ -472,7 +1174,6 @@ namespace Karum.Api.Controllers
                     return BadRequest(new { success = false, message = "المكافأة ليست في حالة انتظار" });
 
                 reward.Status = RewardStatus.Credited;
-
                 var wallet = await _context.Wallets.FirstOrDefaultAsync(w => w.UserId == reward.ReferrerId);
                 if (wallet != null)
                 {
@@ -488,9 +1189,7 @@ namespace Karum.Api.Controllers
                         Notes = "مكافأة إحالة"
                     });
                 }
-
                 await _context.SaveChangesAsync();
-
                 return Ok(new { success = true, message = "تم صرف المكافأة" });
             }
             catch (Exception ex)
@@ -502,35 +1201,35 @@ namespace Karum.Api.Controllers
             }
         }
 
+        // ── helpers ──────────────────────────────────────────────────────────────
         private Guid GetCurrentUserId()
         {
             var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
         }
+
+        private static (DateTime start, DateTime prevStart) PeriodBounds(DateTime now, string period)
+        {
+            var days = period switch { "7d" => 7, "30d" => 30, "90d" => 90, "1y" => 365, _ => 30 };
+            var start = now.AddDays(-days);
+            return (start, start.AddDays(-days));
+        }
     }
 
     // ── DTOs ───────────────────────────────────────────────────────────────────
-    public class VerifyMerchantDto
+    public class InviteTeamDto       { public string FullName { get; set; } = ""; public string PhoneNumber { get; set; } = ""; public string? Email { get; set; } public string? DisplayRole { get; set; } }
+    public class UpdateTeamRoleDto   { public string DisplayRole { get; set; } = ""; }
+    public class CreateMerchantDto   { public string FullName { get; set; } = ""; public string StoreName { get; set; } = ""; public string PhoneNumber { get; set; } = ""; public string? City { get; set; } }
+    public class VerifyMerchantDto   { public string Status { get; set; } = ""; public string? Note { get; set; } }
+    public class CreditLimitDto      { public decimal NewLimitIQD { get; set; } public string? Reason { get; set; } }
+    public class ResolveDisputeDto   { public string Resolution { get; set; } = ""; public string Action { get; set; } = "Resolve"; public decimal? RefundAmountIQD { get; set; } }
+    public class SetExchangeRateDto  { public decimal UsdToIQD { get; set; } }
+    public class ForceStatusDto      { public string Status { get; set; } = ""; public string? Reason { get; set; } }
+    public class ApproveProductDto   { public bool Approved { get; set; } public string? Reason { get; set; } }
+    public class PlatformSettingsPatchDto
     {
-        public string Status { get; set; } = string.Empty;
-        public string? Note { get; set; }
-    }
-
-    public class CreditLimitDto
-    {
-        public decimal NewLimitIQD { get; set; }
-        public string? Reason { get; set; }
-    }
-
-    public class ResolveDisputeDto
-    {
-        public string Resolution { get; set; } = string.Empty;
-        public string Action { get; set; } = "Resolve";
-        public decimal? RefundAmountIQD { get; set; }
-    }
-
-    public class SetExchangeRateDto
-    {
-        public decimal UsdToIQD { get; set; }
+        public decimal? CommissionRate { get; set; }
+        public decimal? MinOrderIQD { get; set; }
+        public bool? MaintenanceMode { get; set; }
     }
 }

@@ -3,12 +3,13 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "========================================="
-echo "   Kārum — Merchant Dashboard"
+echo "   Kārum — Full Stack"
 echo "========================================="
 
 # Kill anything already on these ports
 lsof -ti:5091 | xargs kill -9 2>/dev/null
 lsof -ti:5173 | xargs kill -9 2>/dev/null
+lsof -ti:5174 | xargs kill -9 2>/dev/null
 sleep 1
 
 # ── Backend ────────────────────────────────────────────────────────────────────
@@ -36,17 +37,27 @@ npm run dev > /tmp/karum-dashboard.log 2>&1 &
 DASHBOARD_PID=$!
 echo "    PID: $DASHBOARD_PID"
 
+# ── Admin Panel ────────────────────────────────────────────────────────────────
+echo "[3] Starting admin panel (port 5174)..."
+cd "$SCRIPT_DIR/admin-panel"
+npm run dev > /tmp/karum-admin.log 2>&1 &
+ADMIN_PID=$!
+echo "    PID: $ADMIN_PID"
+
 sleep 2
 echo ""
 echo "========================================="
-echo "  Dashboard → http://localhost:5173"
+echo "  Merchant  → http://localhost:5173"
+echo "  Admin     → http://localhost:5174"
 echo "  API logs  → tail -f /tmp/karum-api.log"
+echo "  Admin log → tail -f /tmp/karum-admin.log"
 echo "========================================="
 
 xdg-open "http://localhost:5173" 2>/dev/null &
+xdg-open "http://localhost:5174" 2>/dev/null &
 
 # ── Wait / Cleanup ─────────────────────────────────────────────────────────────
-trap "echo 'Stopping...'; kill $BACKEND_PID $DASHBOARD_PID 2>/dev/null; exit" INT TERM
+trap "echo 'Stopping...'; kill $BACKEND_PID $DASHBOARD_PID $ADMIN_PID 2>/dev/null; exit" INT TERM
 
 wait $DASHBOARD_PID
-kill $BACKEND_PID 2>/dev/null
+kill $BACKEND_PID $ADMIN_PID 2>/dev/null
