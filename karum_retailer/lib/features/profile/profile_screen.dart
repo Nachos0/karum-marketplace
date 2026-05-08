@@ -5,6 +5,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/services/api_service.dart';
 import '../../core/widgets/karum_widgets.dart';
 import '../../constants/app_strings.dart';
+import 'points_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -15,6 +16,7 @@ class ProfileScreen extends ConsumerWidget {
     final s = (String k) => AppStrings.t(lang, k);
     final profileAsync = ref.watch(retailerProfileProvider);
     final creditAsync = ref.watch(_creditProvider);
+    final pointsAsync = ref.watch(pointsProvider);
 
     return profileAsync.when(
       loading: () => Scaffold(
@@ -52,6 +54,11 @@ class ProfileScreen extends ConsumerWidget {
               SliverToBoxAdapter(child: _buildReputationCard(reputationScore, totalOrders, s)),
               creditAsync.when(
                 data: (credit) => SliverToBoxAdapter(child: _buildCreditCard(credit, s)),
+                loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+                error: (_, __) => const SliverToBoxAdapter(child: SizedBox.shrink()),
+              ),
+              pointsAsync.when(
+                data: (pts) => SliverToBoxAdapter(child: _buildPointsCard(context, pts, s)),
                 loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
                 error: (_, __) => const SliverToBoxAdapter(child: SizedBox.shrink()),
               ),
@@ -246,6 +253,80 @@ class ProfileScreen extends ConsumerWidget {
             style: const TextStyle(fontSize: 11, color: AppColors.textTer),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPointsCard(BuildContext context, Map<String, dynamic> pts, String Function(String) s) {
+    final balance = (pts['balance'] ?? 0) as int;
+    final pointsToNext = (pts['pointsToNext'] ?? 0) as int;
+    final progress = ((pts['progressPercentage'] ?? 0) as num).toDouble() / 100;
+
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PointsScreen())),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppColors.primary, AppColors.primaryDark],
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+          ),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withOpacity(0.25),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.stars_rounded, color: Colors.white, size: 26),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s('your_points'),
+                    style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.85), fontWeight: FontWeight.w500),
+                  ),
+                  Text(
+                    '$balance نقطة',
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress.clamp(0.0, 1.0),
+                      backgroundColor: Colors.white.withOpacity(0.25),
+                      valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                      minHeight: 5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$pointsToNext نقطة للمكافأة',
+                    style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.8)),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 16),
+          ],
+        ),
       ),
     );
   }

@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Karum.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+773736142db478790e05809cf51bfb1165f3bd4b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+188e96b58e8e38598f2a3de9392b42898f69900a")]
 [assembly: System.Reflection.AssemblyProductAttribute("Karum.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Karum.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

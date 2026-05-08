@@ -224,7 +224,7 @@ class CategoryChip extends StatelessWidget {
 }
 
 // ── Product Card (grid) ───────────────────────────────────────────────────────
-class ProductCard extends ConsumerWidget {
+class ProductCard extends ConsumerStatefulWidget {
   final ProductModel product;
   final String lang;
   final VoidCallback onTap;
@@ -232,15 +232,49 @@ class ProductCard extends ConsumerWidget {
   const ProductCard({super.key, required this.product, required this.lang, required this.onTap});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cartQty = ref.watch(cartProvider.select((m) => m[product.id]?.quantity ?? 0));
-    void onAddDelta(int delta) => ref.read(cartProvider.notifier).add(product, delta: delta);
-    final name = lang == 'ar' ? product.nameAr : (product.nameEn ?? product.nameAr);
-    final price = product.effectivePrice;
-    final hasDiscount = (product.discount ?? 0) > 0;
+  ConsumerState<ProductCard> createState() => _ProductCardState();
+}
+
+class _ProductCardState extends ConsumerState<ProductCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _addCtrl;
+  late final Animation<double> _addScale;
+  bool _showAdded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _addCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
+    _addScale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.75).chain(CurveTween(curve: Curves.easeIn)), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 0.75, end: 1.1).chain(CurveTween(curve: Curves.easeOutBack)), weight: 60),
+    ]).animate(_addCtrl);
+  }
+
+  @override
+  void dispose() {
+    _addCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleAdd(void Function(int) addDelta) async {
+    addDelta(1);
+    setState(() => _showAdded = true);
+    await _addCtrl.forward(from: 0);
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (mounted) setState(() => _showAdded = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cartQty = ref.watch(cartProvider.select((m) => m[widget.product.id]?.quantity ?? 0));
+    void onAddDelta(int delta) => ref.read(cartProvider.notifier).add(widget.product, delta: delta);
+    final name = widget.lang == 'ar' ? widget.product.nameAr : (widget.product.nameEn ?? widget.product.nameAr);
+    final price = widget.product.effectivePrice;
+    final hasDiscount = (widget.product.discount ?? 0) > 0;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.surface,
@@ -250,7 +284,6 @@ class ProductCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image area
             Expanded(
               child: Stack(
                 children: [
@@ -259,19 +292,19 @@ class ProductCard extends ConsumerWidget {
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
                       gradient: LinearGradient(colors: [AppColors.primaryPale, AppColors.divider], begin: Alignment.topLeft, end: Alignment.bottomRight),
                     ),
-                    child: product.imageUrl != null && product.imageUrl!.isNotEmpty
+                    child: widget.product.imageUrl != null && widget.product.imageUrl!.isNotEmpty
                         ? ClipRRect(
                             borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-                            child: Image.network(product.imageUrl!, fit: BoxFit.cover, width: double.infinity,
+                            child: Image.network(widget.product.imageUrl!, fit: BoxFit.cover, width: double.infinity,
                               errorBuilder: (_, __, ___) => _placeholder()),
                           )
                         : _placeholder(),
                   ),
                   if (hasDiscount)
-                    Positioned(top: 8, left: 8, child: _badge('-${product.discount}%', AppColors.primary)),
-                  if (product.isNew && !hasDiscount)
+                    Positioned(top: 8, left: 8, child: _badge('-${widget.product.discount}%', AppColors.primary)),
+                  if (widget.product.isNew && !hasDiscount)
                     Positioned(top: 8, left: 8, child: _badge('NEW', AppColors.accent)),
-                  if (!product.inStock)
+                  if (!widget.product.inStock)
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.75),
@@ -281,15 +314,13 @@ class ProductCard extends ConsumerWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                          child: Text(AppStrings.t(lang, 'outOfStock'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.error)),
+                          child: Text(AppStrings.t(widget.lang, 'outOfStock'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.error)),
                         ),
                       ),
                     ),
                 ],
               ),
             ),
-
-            // Info
             Padding(
               padding: const EdgeInsets.all(10),
               child: Column(
@@ -305,13 +336,13 @@ class ProductCard extends ConsumerWidget {
                         children: [
                           if (hasDiscount)
                             Text(
-                              _fmtIQD(price / (1 - (product.discount ?? 0) / 100)),
+                              _fmtIQD(price / (1 - (widget.product.discount ?? 0) / 100)),
                               style: const TextStyle(fontSize: 11, color: AppColors.textSec, decoration: TextDecoration.lineThrough),
                             ),
                           Text(_fmtIQD(price), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primary)),
                         ],
                       ),
-                      if (product.inStock) _addButton(cartQty, onAddDelta),
+                      if (widget.product.inStock) _addButton(cartQty, onAddDelta),
                     ],
                   ),
                 ],
@@ -323,7 +354,7 @@ class ProductCard extends ConsumerWidget {
     );
   }
 
-  Widget _placeholder() => Center(child: Opacity(opacity: 0.35, child: Text('📦', style: TextStyle(fontSize: 36))));
+  Widget _placeholder() => const Center(child: Opacity(opacity: 0.35, child: Text('📦', style: TextStyle(fontSize: 36))));
 
   Widget _badge(String text, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -349,16 +380,27 @@ class ProductCard extends ConsumerWidget {
         ),
       );
     }
-    return GestureDetector(
-      onTap: () => addDelta(1),
-      child: Container(
-        width: 32, height: 32,
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.4), blurRadius: 10, offset: const Offset(0, 3))],
+    return AnimatedBuilder(
+      animation: _addScale,
+      builder: (ctx, child) => Transform.scale(scale: _addScale.value, child: child),
+      child: GestureDetector(
+        onTap: () => _handleAdd(addDelta),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          height: 32,
+          padding: _showAdded ? const EdgeInsets.symmetric(horizontal: 10) : EdgeInsets.zero,
+          width: _showAdded ? null : 32,
+          decoration: BoxDecoration(
+            color: _showAdded ? AppColors.success : AppColors.primary,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: (_showAdded ? AppColors.success : AppColors.primary).withOpacity(0.4), blurRadius: 10, offset: const Offset(0, 3))],
+          ),
+          child: Center(
+            child: _showAdded
+              ? const Text('✓ أضيف', style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w700))
+              : const Text('+', style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.w300, height: 1)),
+          ),
         ),
-        child: const Center(child: Text('+', style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.w300, height: 1))),
       ),
     );
   }
@@ -367,7 +409,7 @@ class ProductCard extends ConsumerWidget {
     onTap: onTap,
     child: Container(
       width: 26, height: 26,
-      decoration: BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
       child: Center(child: Text(label, style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.w700, height: 1))),
     ),
   );
@@ -376,7 +418,7 @@ class ProductCard extends ConsumerWidget {
 }
 
 // ── Bottom Nav Bar ─────────────────────────────────────────────────────────────
-class KarumBottomNav extends StatelessWidget {
+class KarumBottomNav extends StatefulWidget {
   final int activeIndex;
   final ValueChanged<int> onTap;
   final String lang;
@@ -385,13 +427,49 @@ class KarumBottomNav extends StatelessWidget {
   const KarumBottomNav({super.key, required this.activeIndex, required this.onTap, required this.lang, required this.cartCount});
 
   @override
+  State<KarumBottomNav> createState() => _KarumBottomNavState();
+}
+
+class _KarumBottomNavState extends State<KarumBottomNav> with SingleTickerProviderStateMixin {
+  late final AnimationController _badgeCtrl;
+  late final Animation<double> _badgeScale;
+  int _prevCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _badgeCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 350));
+    _badgeScale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.4).chain(CurveTween(curve: Curves.easeOut)), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.4, end: 0.9).chain(CurveTween(curve: Curves.easeIn)), weight: 30),
+      TweenSequenceItem(tween: Tween(begin: 0.9, end: 1.0).chain(CurveTween(curve: Curves.easeOut)), weight: 30),
+    ]).animate(_badgeCtrl);
+    _prevCount = widget.cartCount;
+  }
+
+  @override
+  void didUpdateWidget(KarumBottomNav old) {
+    super.didUpdateWidget(old);
+    if (widget.cartCount > _prevCount) {
+      _badgeCtrl.forward(from: 0);
+    }
+    _prevCount = widget.cartCount;
+  }
+
+  @override
+  void dispose() {
+    _badgeCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final items = [
-      {'icon': CupertinoIcons.house_fill, 'label': AppStrings.t(lang, 'home')},
-      {'icon': CupertinoIcons.search, 'label': AppStrings.t(lang, 'search')},
-      {'icon': CupertinoIcons.cart_fill, 'label': AppStrings.t(lang, 'cart')},
-      {'icon': CupertinoIcons.doc_text_fill, 'label': AppStrings.t(lang, 'orders')},
-      {'icon': CupertinoIcons.person_fill, 'label': AppStrings.t(lang, 'profile')},
+      {'icon': CupertinoIcons.house_fill, 'label': AppStrings.t(widget.lang, 'home')},
+      {'icon': CupertinoIcons.search, 'label': AppStrings.t(widget.lang, 'search')},
+      {'icon': CupertinoIcons.cart_fill, 'label': AppStrings.t(widget.lang, 'cart')},
+      {'icon': CupertinoIcons.doc_text_fill, 'label': AppStrings.t(widget.lang, 'orders')},
+      {'icon': CupertinoIcons.person_fill, 'label': AppStrings.t(widget.lang, 'profile')},
     ];
 
     return Container(
@@ -407,9 +485,9 @@ class KarumBottomNav extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: List.generate(items.length, (i) {
-              final active = i == activeIndex;
+              final active = i == widget.activeIndex;
               return GestureDetector(
-                onTap: () => onTap(i),
+                onTap: () => widget.onTap(i),
                 behavior: HitTestBehavior.opaque,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -424,13 +502,17 @@ class KarumBottomNav extends StatelessWidget {
                           Text(items[i]['label'] as String, style: TextStyle(fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? AppColors.primary : AppColors.textTer)),
                         ],
                       ),
-                      if (i == 2 && cartCount > 0)
+                      if (i == 2 && widget.cartCount > 0)
                         Positioned(
                           top: -4, right: -6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
-                            child: Text('$cartCount', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white)),
+                          child: AnimatedBuilder(
+                            animation: _badgeScale,
+                            builder: (ctx, child) => Transform.scale(scale: _badgeScale.value, child: child),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
+                              child: Text('${widget.cartCount}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white)),
+                            ),
                           ),
                         ),
                     ],
@@ -494,6 +576,257 @@ class KarumToast extends StatelessWidget {
     decoration: BoxDecoration(color: AppColors.text, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20)]),
     child: Text(message, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)),
   );
+}
+
+// ── Wedge Card ─────────────────────────────────────────────────────────────────
+class WedgeCard extends StatefulWidget {
+  final String text;
+  final String icon;
+  final VoidCallback? onDismiss;
+  final VoidCallback? onTap;
+  final String? buttonLabel;
+
+  const WedgeCard({
+    super.key,
+    required this.text,
+    required this.icon,
+    this.onDismiss,
+    this.onTap,
+    this.buttonLabel,
+  });
+
+  @override
+  State<WedgeCard> createState() => _WedgeCardState();
+}
+
+class _WedgeCardState extends State<WedgeCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<Offset> _slide;
+  late final Animation<double> _fade;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
+    _slide = Tween<Offset>(begin: const Offset(0.3, 0), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() { _ctrl.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border(left: BorderSide(color: AppColors.primary, width: 3)),
+              boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, 3))],
+            ),
+            child: Row(
+              children: [
+                Text(widget.icon, style: const TextStyle(fontSize: 20)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.text,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text, height: 1.4)),
+                      if (widget.buttonLabel != null) ...[
+                        const SizedBox(height: 6),
+                        Text(widget.buttonLabel!,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                      ],
+                    ],
+                  ),
+                ),
+                if (widget.onDismiss != null)
+                  GestureDetector(
+                    onTap: widget.onDismiss,
+                    child: const Padding(
+                      padding: EdgeInsets.only(left: 8),
+                      child: Icon(Icons.close, size: 16, color: AppColors.textTer),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Animated Counter ────────────────────────────────────────────────────────────
+class AnimatedCounter extends StatefulWidget {
+  final int value;
+  final TextStyle style;
+  final String suffix;
+  final Duration duration;
+
+  const AnimatedCounter({
+    super.key,
+    required this.value,
+    required this.style,
+    this.suffix = '',
+    this.duration = const Duration(milliseconds: 800),
+  });
+
+  @override
+  State<AnimatedCounter> createState() => _AnimatedCounterState();
+}
+
+class _AnimatedCounterState extends State<AnimatedCounter> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration);
+    _anim = Tween<double>(begin: 0, end: widget.value.toDouble())
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() { _ctrl.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (_, __) => Text('${_anim.value.toInt()}${widget.suffix}', style: widget.style),
+    );
+  }
+}
+
+// ── Warm Shimmer Skeleton ─────────────────────────────────────────────────────
+class KarumShimmer extends StatefulWidget {
+  final double width;
+  final double height;
+  final double radius;
+  final EdgeInsetsGeometry? margin;
+
+  const KarumShimmer({
+    super.key,
+    required this.width,
+    required this.height,
+    this.radius = 12,
+    this.margin,
+  });
+
+  @override
+  State<KarumShimmer> createState() => _KarumShimmerState();
+}
+
+class _KarumShimmerState extends State<KarumShimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+      ..repeat(reverse: true);
+    _anim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (_, __) => Container(
+        width: widget.width,
+        height: widget.height,
+        margin: widget.margin,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.radius),
+          gradient: LinearGradient(
+            colors: [
+              Color.lerp(const Color(0xFFFDF6EC), const Color(0xFFF5E6D0), _anim.value)!,
+              Color.lerp(const Color(0xFFF5E6D0), const Color(0xFFEDD9B8), _anim.value)!,
+              Color.lerp(const Color(0xFFFDF6EC), const Color(0xFFF5E6D0), _anim.value)!,
+            ],
+            stops: const [0.0, 0.5, 1.0],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Fade-In List Item (scroll entrance) ──────────────────────────────────────
+class FadeInListItem extends StatefulWidget {
+  final Widget child;
+  final int index;
+  final int delayMs;
+
+  const FadeInListItem({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.delayMs = 30,
+  });
+
+  @override
+  State<FadeInListItem> createState() => _FadeInListItemState();
+}
+
+class _FadeInListItemState extends State<FadeInListItem> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 350));
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
+    _slide = Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
+
+    final delay = widget.index * widget.delayMs;
+    if (delay == 0) {
+      _ctrl.forward();
+    } else {
+      Future.delayed(Duration(milliseconds: delay), () {
+        if (mounted) _ctrl.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
+  }
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

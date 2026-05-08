@@ -36,6 +36,12 @@ namespace Karum.Api.Controllers
 
                 if (retailer == null) return NotFound(new { success = false, message = "البقال غير موجود" });
 
+                var pointsRecord = await _context.RetailerPoints
+                    .FirstOrDefaultAsync(p => p.RetailerId == retailerId);
+                var pointsBalance = pointsRecord?.Balance ?? 0;
+                var nextRewardThreshold = pointsRecord?.NextRewardThreshold ?? 500;
+                var pointsToNextReward = Math.Max(0, nextRewardThreshold - (pointsBalance % nextRewardThreshold));
+
                 return Ok(new
                 {
                     success = true,
@@ -51,7 +57,10 @@ namespace Karum.Api.Controllers
                         retailer.City,
                         retailer.ReputationScore,
                         retailer.TotalOrdersCompleted,
-                        retailer.Email
+                        retailer.Email,
+                        pointsBalance,
+                        pointsToNextReward,
+                        nextRewardThreshold
                     }
                 });
             }
@@ -217,6 +226,103 @@ namespace Karum.Api.Controllers
                 var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
                 await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("me/active-order")]
+        public async Task<IActionResult> GetActiveOrder()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var activeStatuses = new[] { OrderStatus.Pending, OrderStatus.Accepted, OrderStatus.Preparing, OrderStatus.OutForDelivery };
+
+                var order = await _context.Orders
+                    .Include(o => o.Merchant)
+                    .Where(o => o.RetailerId == retailerId && activeStatuses.Contains(o.Status))
+                    .OrderByDescending(o => o.OrderDate)
+                    .Select(o => new
+                    {
+                        o.Id,
+                        o.OrderNumber,
+                        Status = o.Status.ToString(),
+                        o.OrderDate,
+                        o.FinalTotalIQD,
+                        MerchantName = o.Merchant != null ? o.Merchant.StoreName : ""
+                    })
+                    .FirstOrDefaultAsync();
+
+                return Ok(new { success = true, data = order });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("me/points")]
+        public async Task<IActionResult> GetPoints()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var points = await _context.RetailerPoints
+                    .FirstOrDefaultAsync(p => p.RetailerId == retailerId);
+
+                var balance = points?.Balance ?? 0;
+                var threshold = points?.NextRewardThreshold ?? 500;
+                var pointsToNext = Math.Max(0, threshold - (balance % threshold));
+                var progressPercentage = threshold > 0 ? (decimal)(balance % threshold) / threshold : 0m;
+
+                var history = await _context.PointsTransactions
+                    .Where(t => t.RetailerId == retailerId)
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Take(20)
+                    .Select(t => new
+                    {
+                        t.Id,
+                        t.CreatedAt,
+                        t.Description,
+                        t.Points,
+                        Type = t.Type.ToString(),
+                        t.OrderId
+                    })
+                    .ToListAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        balance,
+                        nextRewardThreshold = threshold,
+                        pointsToNext,
+                        progressPercentage,
+                        recentHistory = history,
+                        howToEarn = new[]
+                        {
+                            new { description = "لكل 50,000 د.ع تشتريها", pointsValue = 100, icon = "🛒" },
+                            new { description = "طلبك الأول", pointsValue = 50, icon = "🎉" },
+                            new { description = "دعوة صديق", pointsValue = 200, icon = "👥" }
+                        }
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
             }
         }
 

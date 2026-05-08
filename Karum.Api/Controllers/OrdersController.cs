@@ -278,13 +278,43 @@ namespace Karum.Api.Controllers
                 await _notificationService.SendNotificationAsync(merchant.Id, "طلب جديد",
                     $"طلب جديد بقيمة {finalBillIQD:N0} د.ع", NotificationType.NewOrder, order.Id.ToString());
 
-                var completedOrders = await _context.Orders
-                    .CountAsync(o => o.RetailerId == retailerId && o.Status == OrderStatus.Delivered);
+                // Award points: 100 points per 50,000 IQD spent
+                const decimal pointsPerIQD = 100m / 50000m;
+                var pointsEarned = (int)Math.Floor(finalBillIQD * pointsPerIQD);
+                int newPointsBalance = 0;
+                if (pointsEarned > 0)
+                {
+                    var points = await _context.RetailerPoints.FirstOrDefaultAsync(p => p.RetailerId == retailerId);
+                    if (points == null)
+                    {
+                        points = new RetailerPoints { RetailerId = retailerId, Balance = 0, NextRewardThreshold = 500 };
+                        _context.RetailerPoints.Add(points);
+                    }
+                    points.Balance += pointsEarned;
+                    points.LastUpdatedAt = DateTime.UtcNow;
+                    newPointsBalance = points.Balance;
+                    _context.PointsTransactions.Add(new PointsTransaction
+                    {
+                        RetailerId = retailerId,
+                        OrderId = order.Id,
+                        Type = PointsTransactionType.Earned,
+                        Points = pointsEarned,
+                        Description = $"طلب {order.OrderNumber}"
+                    });
+                }
 
                 return Ok(new
                 {
                     success = true,
-                    data = new { orderId = order.Id, orderNumber = order.OrderNumber, totalIQD = order.TotalAmountIQD, finalTotalIQD = order.FinalTotalIQD },
+                    data = new
+                    {
+                        orderId = order.Id,
+                        orderNumber = order.OrderNumber,
+                        totalIQD = order.TotalAmountIQD,
+                        finalTotalIQD = order.FinalTotalIQD,
+                        pointsEarned,
+                        newPointsBalance
+                    },
                     message = "تم إرسال طلبك بنجاح"
                 });
             }
@@ -294,6 +324,54 @@ namespace Karum.Api.Controllers
                 var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
                 await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("me/stats")]
+        [Authorize]
+        public async Task<IActionResult> GetMyOrderStats()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var now = DateTime.UtcNow;
+                var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+                var totalOrders = await _context.Orders.CountAsync(o => o.RetailerId == retailerId);
+                var thisMonthOrders = await _context.Orders.CountAsync(o => o.RetailerId == retailerId && o.OrderDate >= monthStart);
+
+                // Savings = sum of (totalAmount - finalTotal) for all orders where wallet was used or tiers applied
+                var totalSavingsIQD = await _context.Orders
+                    .Where(o => o.RetailerId == retailerId)
+                    .SumAsync(o => (decimal?)(o.TotalAmountIQD - o.FinalTotalIQD)) ?? 0m;
+
+                // Active orders count
+                var activeOrders = await _context.Orders.CountAsync(o =>
+                    o.RetailerId == retailerId &&
+                    o.Status != OrderStatus.Delivered &&
+                    o.Status != OrderStatus.Cancelled);
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        totalOrders,
+                        thisMonthOrders,
+                        totalSavingsIQD = Math.Max(0, totalSavingsIQD),
+                        activeOrders
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
             }
         }
 

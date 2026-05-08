@@ -106,6 +106,18 @@ class ApiService {
     return _parse(res);
   }
 
+  static Future<List<dynamic>> getNewProducts() async {
+    final res = await http.get(Uri.parse('$_baseUrl/products/new'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as List? ?? [];
+  }
+
+  static Future<List<dynamic>> getSpecialProducts() async {
+    final res = await http.get(Uri.parse('$_baseUrl/products/specials'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as List? ?? [];
+  }
+
   // ── Search ─────────────────────────────────────────────────────────────────
   static Future<Map<String, dynamic>> search(String q) async {
     final uri = Uri.parse('$_baseUrl/search').replace(queryParameters: {'q': q});
@@ -174,6 +186,34 @@ class ApiService {
     final res = await http.get(Uri.parse('$_baseUrl/retailers/me/reorder-suggestions'), headers: _headers);
     final data = _parse(res);
     return data['data'] ?? data;
+  }
+
+  // ── Points ─────────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getPoints() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me/points'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
+  }
+
+  // ── Order stats ─────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getOrderStats() async {
+    final res = await http.get(Uri.parse('$_baseUrl/orders/me/stats'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
+  }
+
+  // ── Active order ────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>?> getActiveOrder() async {
+    final res = await http.get(Uri.parse('$_baseUrl/retailers/me/active-order'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>?;
+  }
+
+  // ── Order detail ────────────────────────────────────────────────────────────
+  static Future<Map<String, dynamic>> getOrder(String id) async {
+    final res = await http.get(Uri.parse('$_baseUrl/orders/$id'), headers: _headers);
+    final body = _parse(res);
+    return body['data'] as Map<String, dynamic>? ?? body;
   }
 
   // ── Wallet / Credit ────────────────────────────────────────────────────────

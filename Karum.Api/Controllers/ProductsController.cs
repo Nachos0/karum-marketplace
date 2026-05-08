@@ -68,7 +68,32 @@ namespace Karum.Api.Controllers
                     .Take(pageSize)
                     .ToListAsync();
 
-                var result = products.Select(p => MapProductSummary(p, exchangeRate));
+                var productIdList = products.Select(p => p.Id).ToList();
+                var weekAgo = DateTime.UtcNow.AddDays(-7);
+                var weeklyCounts = await _context.OrderItems
+                    .Include(oi => oi.Order)
+                    .Where(oi => productIdList.Contains(oi.ProductId) && oi.Order != null && oi.Order.OrderDate >= weekAgo)
+                    .GroupBy(oi => oi.ProductId)
+                    .Select(g => new { ProductId = g.Key, Count = g.Sum(oi => oi.Quantity) })
+                    .ToListAsync();
+
+                var weeklyCountDict = weeklyCounts.ToDictionary(x => x.ProductId, x => x.Count);
+
+                var result = products.Select(p => new
+                {
+                    p.Id, p.NameAr, p.NameEn, p.Description, p.Category, p.SubCategory,
+                    p.BasePriceUSD,
+                    BasePriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate,
+                    Unit = p.Unit.ToString(), p.ImageUrl, p.MerchantId,
+                    MerchantName = p.Merchant?.StoreName ?? "",
+                    MerchantLogoUrl = p.Merchant?.LogoUrl ?? "",
+                    p.StockQuantity, p.MinOrderQuantity, p.IsFeatured,
+                    IsNew = (DateTime.UtcNow - p.CreatedAt).TotalDays <= 14,
+                    Discount = 0,
+                    StockStatus = p.StockQuantity == 0 ? "نفدت الكمية" : p.StockQuantity <= p.ReorderPoint ? "كمية محدودة" : "متوفر",
+                    PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).OrderBy(t => t.MinQuantity),
+                    weeklyOrderCount = weeklyCountDict.GetValueOrDefault(p.Id, 0)
+                });
 
                 return Ok(new
                 {
@@ -197,6 +222,111 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("new")]
+        public async Task<IActionResult> GetNewProducts([FromQuery] int pageSize = 20)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var exchangeRate = await GetExchangeRateAsync();
+                var cutoff = DateTime.UtcNow.AddDays(-30);
+                var products = await _context.Products
+                    .Include(p => p.Merchant)
+                    .Include(p => p.PriceTiers)
+                    .Where(p => p.IsActive && p.CreatedAt >= cutoff)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Take(pageSize)
+                    .ToListAsync();
+
+                // fallback: if no recent products, return latest
+                if (!products.Any())
+                {
+                    products = await _context.Products
+                        .Include(p => p.Merchant)
+                        .Include(p => p.PriceTiers)
+                        .Where(p => p.IsActive)
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Take(pageSize)
+                        .ToListAsync();
+                }
+
+                var result = products.Select(p => MapProductSummary(p, exchangeRate));
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("specials")]
+        public async Task<IActionResult> GetSpecialProducts([FromQuery] int pageSize = 20)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var exchangeRate = await GetExchangeRateAsync();
+                var weekAgo = DateTime.UtcNow.AddDays(-7);
+
+                // Best sellers: most ordered in last 7 days
+                var topProductIds = await _context.OrderItems
+                    .Include(oi => oi.Order)
+                    .Where(oi => oi.Order != null && oi.Order.OrderDate >= weekAgo)
+                    .GroupBy(oi => oi.ProductId)
+                    .OrderByDescending(g => g.Sum(oi => oi.Quantity))
+                    .Select(g => g.Key)
+                    .Take(pageSize)
+                    .ToListAsync();
+
+                List<Karum.Api.Models.Product> products;
+                if (topProductIds.Any())
+                {
+                    products = await _context.Products
+                        .Include(p => p.Merchant)
+                        .Include(p => p.PriceTiers)
+                        .Where(p => p.IsActive && topProductIds.Contains(p.Id))
+                        .ToListAsync();
+                    products = products.OrderBy(p => topProductIds.IndexOf(p.Id)).ToList();
+                }
+                else
+                {
+                    // fallback: featured products
+                    products = await _context.Products
+                        .Include(p => p.Merchant)
+                        .Include(p => p.PriceTiers)
+                        .Where(p => p.IsActive && p.IsFeatured)
+                        .OrderByDescending(p => p.CreatedAt)
+                        .Take(pageSize)
+                        .ToListAsync();
+
+                    if (!products.Any())
+                    {
+                        products = await _context.Products
+                            .Include(p => p.Merchant)
+                            .Include(p => p.PriceTiers)
+                            .Where(p => p.IsActive)
+                            .OrderByDescending(p => p.IsFeatured)
+                            .ThenByDescending(p => p.CreatedAt)
+                            .Take(pageSize)
+                            .ToListAsync();
+                    }
+                }
+
+                var result = products.Select(p => MapProductSummary(p, exchangeRate));
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         private async Task<decimal> GetExchangeRateAsync()
         {
             var rate = await _context.ExchangeRates
@@ -227,9 +357,12 @@ namespace Karum.Api.Controllers
                 p.ImageUrl,
                 p.MerchantId,
                 MerchantName = p.Merchant?.StoreName ?? "",
+                MerchantLogoUrl = p.Merchant?.LogoUrl ?? "",
                 p.StockQuantity,
                 p.MinOrderQuantity,
                 p.IsFeatured,
+                IsNew = (DateTime.UtcNow - p.CreatedAt).TotalDays <= 30,
+                Discount = 0,
                 StockStatus = stockStatus,
                 PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).OrderBy(t => t.MinQuantity)
             };

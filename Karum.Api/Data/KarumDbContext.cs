@@ -35,6 +35,8 @@ namespace Karum.Api.Data
         public DbSet<ExchangeRate> ExchangeRates { get; set; }
         public DbSet<RetailerProductHistory> RetailerProductHistories { get; set; }
         public DbSet<ErrorLog> ErrorLogs { get; set; }
+        public DbSet<RetailerPoints> RetailerPoints { get; set; }
+        public DbSet<PointsTransaction> PointsTransactions { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -241,6 +243,24 @@ namespace Karum.Api.Data
                 .WithMany()
                 .HasForeignKey(h => h.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<RetailerPoints>()
+                .HasOne(rp => rp.Retailer)
+                .WithOne()
+                .HasForeignKey<RetailerPoints>(rp => rp.RetailerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PointsTransaction>()
+                .HasOne(pt => pt.Retailer)
+                .WithMany()
+                .HasForeignKey(pt => pt.RetailerId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PointsTransaction>()
+                .HasOne(pt => pt.Order)
+                .WithMany()
+                .HasForeignKey(pt => pt.OrderId)
+                .OnDelete(DeleteBehavior.SetNull);
         }
     }
 }

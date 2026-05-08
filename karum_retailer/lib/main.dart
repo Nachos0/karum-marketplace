@@ -52,8 +52,6 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
-  int _tab = 0;
-
   static const _screens = [
     HomeScreen(),
     SearchScreen(),
@@ -65,15 +63,16 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final lang = ref.watch(languageProvider);
+    final tab = ref.watch(tabIndexProvider);
     final cartCount = ref.watch(cartProvider.select((m) => m.values.fold(0, (s, i) => s + i.quantity)));
     return Scaffold(
       backgroundColor: AppColors.bg,
-      body: IndexedStack(index: _tab, children: _screens),
+      body: IndexedStack(index: tab, children: _screens),
       bottomNavigationBar: KarumBottomNav(
-        activeIndex: _tab,
+        activeIndex: tab,
         lang: lang,
         cartCount: cartCount,
-        onTap: (i) => setState(() => _tab = i),
+        onTap: (i) => ref.read(tabIndexProvider.notifier).state = i,
       ),
     );
   }

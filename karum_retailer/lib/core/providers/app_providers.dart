@@ -5,6 +5,9 @@ import '../models/local_cart_item.dart';
 import '../models/merchant_model.dart';
 import '../services/api_service.dart';
 
+// ── Tab navigation ─────────────────────────────────────────────────────────
+final tabIndexProvider = StateProvider<int>((ref) => 0);
+
 // ── Language ───────────────────────────────────────────────────────────────
 class LanguageNotifier extends StateNotifier<String> {
   LanguageNotifier() : super('en') {
@@ -161,8 +164,33 @@ final promotionsProvider = FutureProvider<List<dynamic>>((ref) => ApiService.get
 final reorderSuggestionsProvider = FutureProvider<List<dynamic>>((ref) => ApiService.getReorderSuggestions());
 
 // ── Retailer profile ───────────────────────────────────────────────────────
-// Fetches full profile from GET /api/retailers/me and caches it.
-// Invalidate via ref.invalidate(retailerProfileProvider) after profile update.
 final retailerProfileProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   return ApiService.getRetailerProfile();
+});
+
+// ── Points ─────────────────────────────────────────────────────────────────
+final pointsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  return ApiService.getPoints();
+});
+
+// ── Order stats ─────────────────────────────────────────────────────────────
+final orderStatsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  return ApiService.getOrderStats();
+});
+
+// ── Active order ────────────────────────────────────────────────────────────
+final activeOrderProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+  return ApiService.getActiveOrder();
+});
+
+// ── New products ─────────────────────────────────────────────────────────────
+final newProductsProvider = FutureProvider<List<ProductModel>>((ref) async {
+  final list = await ApiService.getNewProducts();
+  return list.map((j) => ProductModel.fromJson(j as Map<String, dynamic>)).toList();
+});
+
+// ── Special products (best sellers / featured) ───────────────────────────────
+final specialProductsProvider = FutureProvider<List<ProductModel>>((ref) async {
+  final list = await ApiService.getSpecialProducts();
+  return list.map((j) => ProductModel.fromJson(j as Map<String, dynamic>)).toList();
 });
