@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import client from '../api/client'
@@ -8,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardBody } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
 import { TableSkeleton } from '../components/ui/Skeleton'
 import { EmptyState } from '../components/ui/EmptyState'
+import { PromotionModal } from '../components/promotions/PromotionModal'
 import type { ApiResponse, Promotion } from '../types'
 
 function usePromotions() {
@@ -25,6 +27,7 @@ function daysBetween(a: string, b: string) {
 export function Promotions() {
   const { data, isLoading } = usePromotions()
   const qc = useQueryClient()
+  const [modalOpen, setModalOpen] = useState(false)
   const { mutate: deactivate } = useMutation({
     mutationFn: (id: number) => client.patch(EP.PROMOTION(id), { isActive: false }).then((r) => r.data),
     onSuccess: () => { toast.success('تم إيقاف العرض'); qc.invalidateQueries({ queryKey: ['promotions'] }) },
@@ -40,7 +43,10 @@ export function Promotions() {
           <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.4px' }}>{AR.promotions}</h1>
           <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginTop: 4 }}>{AR.promotionsSubtitle}</p>
         </div>
-        <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: '#fff', border: '1px solid var(--ink)', background: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}>
+        <button
+          onClick={() => setModalOpen(true)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: '#fff', border: '1px solid var(--ink)', background: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}
+        >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>
           {AR.newPromotion}
         </button>
@@ -89,7 +95,10 @@ export function Promotions() {
         )}
         {/* Create new card */}
         <Card style={{ borderStyle: 'dashed', background: 'transparent' }}>
-          <button style={{ width: '100%', minHeight: 180, color: 'var(--ink-3)', display: 'grid', placeItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}>
+          <button
+            onClick={() => setModalOpen(true)}
+            style={{ width: '100%', minHeight: 180, color: 'var(--ink-3)', display: 'grid', placeItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}
+          >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 5v14M5 12h14" /></svg>
             <span style={{ fontWeight: 600 }}>{AR.createNewPromo}</span>
           </button>
@@ -138,6 +147,8 @@ export function Promotions() {
           )}
         </CardBody>
       </Card>
+
+      <PromotionModal open={modalOpen} onClose={() => setModalOpen(false)} />
     </div>
   )
 }

@@ -443,6 +443,41 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("products/bulk-template")]
+        public IActionResult GetBulkTemplate()
+        {
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("المنتجات");
+
+            ws.RightToLeft = true;
+            var headers = new[] { "اسم المنتج", "الوحدة", "السعر (د.ع)", "الفئة", "الكمية", "الحد الأدنى للطلب" };
+            for (int i = 0; i < headers.Length; i++)
+            {
+                var cell = ws.Cell(1, i + 1);
+                cell.Value = headers[i];
+                cell.Style.Font.Bold = true;
+                cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#B87333");
+                cell.Style.Font.FontColor = XLColor.White;
+            }
+
+            // Example row
+            ws.Cell(2, 1).Value = "زيت نباتي";
+            ws.Cell(2, 2).Value = "كرتون";
+            ws.Cell(2, 3).Value = 25000;
+            ws.Cell(2, 4).Value = "زيوت وسمن";
+            ws.Cell(2, 5).Value = 100;
+            ws.Cell(2, 6).Value = 1;
+
+            ws.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            stream.Position = 0;
+
+            return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "كارم-قالب-المنتجات.xlsx");
+        }
+
         [HttpPost("products/bulk-upload")]
         public async Task<IActionResult> BulkUpload(IFormFile file)
         {
@@ -456,50 +491,78 @@ namespace Karum.Api.Controllers
                     return BadRequest(new { success = false, message = "يرجى رفع ملف Excel بصيغة .xlsx" });
 
                 var created = 0;
-                var errors = new List<string>();
+                var updated = 0;
+                var errors = new List<object>();
 
                 using var stream = new MemoryStream();
                 await file.CopyToAsync(stream);
                 using var workbook = new XLWorkbook(stream);
                 var ws = workbook.Worksheets.First();
 
+                var existingProducts = await _context.Products
+                    .Where(p => p.MerchantId == merchantId)
+                    .ToListAsync();
+                var existingMap = existingProducts.ToDictionary(p => p.NameAr.Trim().ToLower());
+
                 foreach (var row in ws.RowsUsed().Skip(1))
                 {
                     try
                     {
-                        var nameAr = row.Cell(1).GetString();
+                        var nameAr = row.Cell(1).GetString()?.Trim();
                         if (string.IsNullOrWhiteSpace(nameAr)) continue;
 
                         var unitStr = row.Cell(2).GetString();
-                        if (!Enum.TryParse<ProductUnit>(unitStr, true, out var unit)) unit = ProductUnit.Piece;
+                        var unitMap = new Dictionary<string, ProductUnit>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["حبة"] = ProductUnit.Piece, ["Piece"] = ProductUnit.Piece,
+                            ["كرتون"] = ProductUnit.Carton, ["Carton"] = ProductUnit.Carton,
+                            ["كيلو"] = ProductUnit.Kilogram, ["Kilogram"] = ProductUnit.Kilogram,
+                            ["دزينة"] = ProductUnit.Dozen, ["Dozen"] = ProductUnit.Dozen,
+                            ["صندوق"] = ProductUnit.Box, ["Box"] = ProductUnit.Box,
+                        };
+                        var unit = unitMap.TryGetValue(unitStr ?? "", out var u) ? u : ProductUnit.Piece;
 
                         row.Cell(3).TryGetValue<decimal>(out var priceIQD);
-                        var category = row.Cell(4).GetString();
+                        var category = row.Cell(4).GetString()?.Trim();
                         row.Cell(5).TryGetValue<int>(out var stock);
                         row.Cell(6).TryGetValue<int>(out var minQty);
                         if (minQty < 1) minQty = 1;
 
-                        _context.Products.Add(new Product
+                        var key = nameAr.ToLower();
+                        if (existingMap.TryGetValue(key, out var existing))
                         {
-                            MerchantId = merchantId,
-                            NameAr = nameAr,
-                            BasePriceIQD = priceIQD,
-                            Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
-                            Unit = unit,
-                            StockQuantity = stock,
-                            MinOrderQuantity = minQty
-                        });
-                        created++;
+                            if (priceIQD > 0) existing.BasePriceIQD = priceIQD;
+                            if (stock >= 0) existing.StockQuantity = stock;
+                            if (!string.IsNullOrWhiteSpace(category)) existing.Category = category;
+                            existing.Unit = unit;
+                            existing.MinOrderQuantity = minQty;
+                            existing.UpdatedAt = DateTime.UtcNow;
+                            updated++;
+                        }
+                        else
+                        {
+                            _context.Products.Add(new Product
+                            {
+                                MerchantId = merchantId,
+                                NameAr = nameAr,
+                                BasePriceIQD = priceIQD,
+                                Category = string.IsNullOrWhiteSpace(category) ? "عام" : category,
+                                Unit = unit,
+                                StockQuantity = stock,
+                                MinOrderQuantity = minQty
+                            });
+                            created++;
+                        }
                     }
                     catch (Exception rowEx)
                     {
-                        errors.Add($"صف {row.RowNumber()}: {rowEx.Message}");
+                        errors.Add(new { row = row.RowNumber(), message = rowEx.Message });
                     }
                 }
 
                 await _context.SaveChangesAsync();
 
-                return Ok(new { success = true, data = new { created, errors } });
+                return Ok(new { success = true, data = new { created, updated, errors } });
             }
             catch (Exception ex)
             {
@@ -1163,6 +1226,346 @@ namespace Karum.Api.Controllers
                         topProducts = topProductsWithPct
                     }
                 });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("orders/export")]
+        public async Task<IActionResult> ExportOrders(
+            [FromQuery] string? status = null,
+            [FromQuery] string? startDate = null,
+            [FromQuery] string? endDate = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var merchantId = GetCurrentUserId();
+                if (merchantId == Guid.Empty) return Unauthorized();
+
+                var merchant = await _context.Merchants.FindAsync(merchantId);
+                if (merchant == null) return NotFound();
+
+                var query = _context.Orders
+                    .Include(o => o.Retailer)
+                    .Include(o => o.OrderItems)
+                    .Where(o => o.MerchantId == merchantId);
+
+                if (!string.IsNullOrEmpty(status) && Enum.TryParse<OrderStatus>(status, true, out var parsedStatus))
+                    query = query.Where(o => o.Status == parsedStatus);
+
+                if (DateTime.TryParse(startDate, out var sd))
+                    query = query.Where(o => o.OrderDate >= sd);
+
+                if (DateTime.TryParse(endDate, out var ed))
+                    query = query.Where(o => o.OrderDate <= ed.AddDays(1));
+
+                var orders = await query.OrderByDescending(o => o.OrderDate).ToListAsync();
+
+                using var workbook = new XLWorkbook();
+                var ws = workbook.Worksheets.Add("الطلبات");
+                ws.RightToLeft = true;
+
+                // Header info
+                ws.Cell(1, 1).Value = merchant.StoreName;
+                ws.Cell(1, 1).Style.Font.Bold = true;
+                ws.Cell(1, 1).Style.Font.FontSize = 14;
+                ws.Cell(2, 1).Value = $"تاريخ التصدير: {DateTime.Now:yyyy/MM/dd}";
+                ws.Cell(2, 1).Style.Font.FontColor = XLColor.Gray;
+
+                var colHeaders = new[] { "رقم الطلب", "التاريخ", "اسم البقال", "المنطقة", "عدد المنتجات", "الإجمالي", "طريقة الدفع", "الحالة" };
+                for (int i = 0; i < colHeaders.Length; i++)
+                {
+                    var cell = ws.Cell(4, i + 1);
+                    cell.Value = colHeaders[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#B87333");
+                    cell.Style.Font.FontColor = XLColor.White;
+                }
+
+                var statusMap = new Dictionary<string, string>
+                {
+                    ["Pending"] = "قيد التأكيد", ["Accepted"] = "مقبول", ["Preparing"] = "قيد التجهيز",
+                    ["OutForDelivery"] = "في الطريق", ["Delivered"] = "تم التسليم",
+                    ["Cancelled"] = "ملغى", ["Disputed"] = "نزاع"
+                };
+                var payMap = new Dictionary<string, string>
+                {
+                    ["COD"] = "نقداً عند الاستلام", ["Credit"] = "آجل", ["Wallet"] = "محفظة كارم"
+                };
+
+                int row = 5;
+                decimal grandTotal = 0;
+                foreach (var o in orders)
+                {
+                    ws.Cell(row, 1).Value = o.OrderNumber;
+                    ws.Cell(row, 2).Value = o.OrderDate.ToString("yyyy/MM/dd");
+                    ws.Cell(row, 3).Value = o.Retailer?.StoreName ?? "";
+                    ws.Cell(row, 4).Value = o.Retailer?.NeighborhoodZoneId?.ToString() ?? "";
+                    ws.Cell(row, 5).Value = o.OrderItems.Count;
+                    ws.Cell(row, 6).Value = (double)o.FinalTotalIQD;
+                    ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+                    ws.Cell(row, 7).Value = payMap.TryGetValue(o.PaymentMethod.ToString(), out var pm) ? pm : o.PaymentMethod.ToString();
+                    ws.Cell(row, 8).Value = statusMap.TryGetValue(o.Status.ToString(), out var sm) ? sm : o.Status.ToString();
+                    if (row % 2 == 0) ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F9F6F1");
+                    grandTotal += o.FinalTotalIQD;
+                    row++;
+                }
+
+                // Footer totals row
+                ws.Cell(row, 5).Value = "الإجمالي";
+                ws.Cell(row, 5).Style.Font.Bold = true;
+                ws.Cell(row, 6).Value = (double)grandTotal;
+                ws.Cell(row, 6).Style.Font.Bold = true;
+                ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+                ws.Row(row).Style.Fill.BackgroundColor = XLColor.FromHtml("#F4F0E8");
+
+                ws.Columns().AdjustToContents();
+
+                using var stream = new MemoryStream();
+                workbook.SaveAs(stream);
+                var fileName = $"كارم-الطلبات-{DateTime.Now:yyyyMMdd}.xlsx";
+                return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("inventory/export")]
+        public async Task<IActionResult> ExportInventory()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var merchantId = GetCurrentUserId();
+                if (merchantId == Guid.Empty) return Unauthorized();
+
+                var merchant = await _context.Merchants.FindAsync(merchantId);
+                if (merchant == null) return NotFound();
+
+                var products = await _context.Products
+                    .Where(p => p.MerchantId == merchantId)
+                    .OrderBy(p => p.StockQuantity)
+                    .ToListAsync();
+
+                using var workbook = new XLWorkbook();
+                var ws = workbook.Worksheets.Add("المخزون");
+                ws.RightToLeft = true;
+
+                ws.Cell(1, 1).Value = $"كشف المخزون — {merchant.StoreName}";
+                ws.Cell(1, 1).Style.Font.Bold = true;
+                ws.Cell(1, 1).Style.Font.FontSize = 14;
+                ws.Cell(2, 1).Value = $"تاريخ التصدير: {DateTime.Now:yyyy/MM/dd HH:mm}";
+                ws.Cell(2, 1).Style.Font.FontColor = XLColor.Gray;
+
+                // Summary
+                var total = products.Count;
+                var outOfStock = products.Count(p => p.StockQuantity == 0);
+                var critical = products.Count(p => p.StockQuantity > 0 && p.StockQuantity <= p.ReorderPoint);
+                var healthy = total - outOfStock - critical;
+                ws.Cell(3, 1).Value = $"إجمالي المنتجات: {total} | نفذت: {outOfStock} | حرج: {critical} | كافٍ: {healthy}";
+                ws.Cell(3, 1).Style.Font.FontColor = XLColor.DarkGray;
+
+                var colHeaders = new[] { "المنتج", "الفئة", "الوحدة", "المخزون الحالي", "المبيعات اليومية", "الأيام المتبقية", "الحالة", "نقطة إعادة الطلب" };
+                for (int i = 0; i < colHeaders.Length; i++)
+                {
+                    var cell = ws.Cell(5, i + 1);
+                    cell.Value = colHeaders[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#B87333");
+                    cell.Style.Font.FontColor = XLColor.White;
+                }
+
+                int row = 6;
+                foreach (var p in products.OrderBy(p => p.StockQuantity == 0 ? 0 : p.StockQuantity <= p.ReorderPoint ? 1 : 2))
+                {
+                    ws.Cell(row, 1).Value = p.NameAr;
+                    ws.Cell(row, 2).Value = p.Category;
+                    ws.Cell(row, 3).Value = p.Unit.ToString();
+                    ws.Cell(row, 4).Value = p.StockQuantity;
+                    ws.Cell(row, 5).Value = (double)p.AverageDailySales;
+                    ws.Cell(row, 6).Value = p.AverageDailySales > 0 ? (int)(p.StockQuantity / p.AverageDailySales) : 0;
+                    string statusLabel;
+                    XLColor rowColor;
+                    if (p.StockQuantity == 0) { statusLabel = "نفد المخزون"; rowColor = XLColor.FromHtml("#FEE2E2"); }
+                    else if (p.StockQuantity <= p.ReorderPoint) { statusLabel = "منخفض"; rowColor = XLColor.FromHtml("#FEF3C7"); }
+                    else { statusLabel = "كافٍ"; rowColor = XLColor.FromHtml("#DCFCE7"); }
+                    ws.Cell(row, 7).Value = statusLabel;
+                    ws.Cell(row, 8).Value = p.ReorderPoint;
+                    ws.Row(row).Style.Fill.BackgroundColor = rowColor;
+                    row++;
+                }
+
+                ws.Columns().AdjustToContents();
+
+                using var stream = new MemoryStream();
+                workbook.SaveAs(stream);
+                var fileName = $"كارم-المخزون-{DateTime.Now:yyyyMMdd}.xlsx";
+                return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("finances/export")]
+        public async Task<IActionResult> ExportFinances([FromQuery] int? month = null, [FromQuery] int? year = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var merchantId = GetCurrentUserId();
+                if (merchantId == Guid.Empty) return Unauthorized();
+
+                var merchant = await _context.Merchants.FindAsync(merchantId);
+                if (merchant == null) return NotFound();
+
+                var now = DateTime.UtcNow;
+                var m = month ?? now.Month;
+                var y = year ?? now.Year;
+                var from = new DateTime(y, m, 1, 0, 0, 0, DateTimeKind.Utc);
+                var to = from.AddMonths(1);
+
+                var orders = await _context.Orders
+                    .Include(o => o.Retailer)
+                    .Include(o => o.OrderItems)
+                    .Where(o => o.MerchantId == merchantId && o.OrderDate >= from && o.OrderDate < to)
+                    .OrderBy(o => o.OrderDate)
+                    .ToListAsync();
+
+                var delivered = orders.Where(o => o.Status == OrderStatus.Delivered).ToList();
+                var totalRevenue = delivered.Sum(o => o.FinalTotalIQD);
+                var commission = totalRevenue * CommissionRate;
+                var netProfit = totalRevenue - commission;
+
+                var pendingCredit = await _context.Orders
+                    .Where(o => o.MerchantId == merchantId && o.PaymentMethod == PaymentMethod.Credit && o.PaymentStatus == PaymentStatus.Pending)
+                    .SumAsync(o => (decimal?)o.FinalTotalIQD) ?? 0m;
+
+                var arabicMonths = new[] { "يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر" };
+                var monthName = arabicMonths[m - 1];
+
+                using var workbook = new XLWorkbook();
+
+                // Sheet 1 — Summary
+                var ws1 = workbook.Worksheets.Add("ملخص الشهر");
+                ws1.RightToLeft = true;
+                ws1.Cell(1, 1).Value = $"كشف حساب — {merchant.StoreName}";
+                ws1.Cell(1, 1).Style.Font.Bold = true; ws1.Cell(1, 1).Style.Font.FontSize = 14;
+                ws1.Cell(2, 1).Value = $"الفترة: {monthName} {y}";
+                ws1.Cell(2, 1).Style.Font.FontColor = XLColor.Gray;
+                ws1.Cell(3, 1).Value = $"تاريخ الإصدار: {DateTime.Now:yyyy/MM/dd HH:mm}";
+                ws1.Cell(3, 1).Style.Font.FontColor = XLColor.Gray;
+
+                var summaryRows = new[]
+                {
+                    ("إجمالي الإيرادات", totalRevenue),
+                    ("عمولة كارم (2٪)", commission),
+                    ("صافي الربح", netProfit),
+                    ("مبالغ الآجل المستحقة", pendingCredit),
+                };
+                for (int i = 0; i < summaryRows.Length; i++)
+                {
+                    ws1.Cell(5 + i, 1).Value = summaryRows[i].Item1;
+                    ws1.Cell(5 + i, 1).Style.Font.Bold = true;
+                    ws1.Cell(5 + i, 2).Value = (double)summaryRows[i].Item2;
+                    ws1.Cell(5 + i, 2).Style.NumberFormat.Format = "#,##0";
+                    ws1.Cell(5 + i, 3).Value = "د.ع";
+                }
+                ws1.Cell(5, 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#DCFCE7");
+                ws1.Cell(5, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#DCFCE7");
+                ws1.Cell(6, 1).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                ws1.Cell(6, 2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                ws1.Cell(9, 1).Value = $"عدد الطلبات الكلي: {orders.Count}";
+                ws1.Cell(10, 1).Value = $"عدد الطلبات المكتملة: {delivered.Count}";
+                ws1.Cell(11, 1).Value = orders.Count > 0 ? $"متوسط قيمة الطلب: {(double)(orders.Average(o => o.FinalTotalIQD)):N0} د.ع" : "متوسط قيمة الطلب: —";
+                ws1.Columns().AdjustToContents();
+
+                // Sheet 2 — Order Details
+                var ws2 = workbook.Worksheets.Add("تفاصيل الطلبات");
+                ws2.RightToLeft = true;
+                var h2 = new[] { "رقم الطلب", "التاريخ", "البقال", "الإجمالي", "العمولة", "الصافي", "طريقة الدفع", "حالة الدفع" };
+                for (int i = 0; i < h2.Length; i++)
+                {
+                    var cell = ws2.Cell(1, i + 1);
+                    cell.Value = h2[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#B87333");
+                    cell.Style.Font.FontColor = XLColor.White;
+                }
+                int r2 = 2;
+                var payMapF = new Dictionary<string, string> { ["COD"] = "نقداً", ["Credit"] = "آجل", ["Wallet"] = "محفظة" };
+                var payStatusMap = new Dictionary<string, string> { ["Pending"] = "معلق", ["Paid"] = "مدفوع", ["Overdue"] = "متأخر" };
+                foreach (var o in orders)
+                {
+                    var comm = o.FinalTotalIQD * CommissionRate;
+                    ws2.Cell(r2, 1).Value = o.OrderNumber;
+                    ws2.Cell(r2, 2).Value = o.OrderDate.ToString("yyyy/MM/dd");
+                    ws2.Cell(r2, 3).Value = o.Retailer?.StoreName ?? "";
+                    ws2.Cell(r2, 4).Value = (double)o.FinalTotalIQD;
+                    ws2.Cell(r2, 4).Style.NumberFormat.Format = "#,##0";
+                    ws2.Cell(r2, 5).Value = (double)comm;
+                    ws2.Cell(r2, 5).Style.NumberFormat.Format = "#,##0";
+                    ws2.Cell(r2, 6).Value = (double)(o.FinalTotalIQD - comm);
+                    ws2.Cell(r2, 6).Style.NumberFormat.Format = "#,##0";
+                    ws2.Cell(r2, 7).Value = payMapF.TryGetValue(o.PaymentMethod.ToString(), out var pm2) ? pm2 : o.PaymentMethod.ToString();
+                    ws2.Cell(r2, 8).Value = payStatusMap.TryGetValue(o.PaymentStatus.ToString(), out var ps) ? ps : o.PaymentStatus.ToString();
+                    if (o.PaymentStatus == PaymentStatus.Overdue) ws2.Row(r2).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                    r2++;
+                }
+                ws2.Columns().AdjustToContents();
+
+                // Sheet 3 — Credit
+                var creditOrders = await _context.Orders
+                    .Include(o => o.Retailer)
+                    .Where(o => o.MerchantId == merchantId && o.PaymentMethod == PaymentMethod.Credit && o.PaymentStatus == PaymentStatus.Pending)
+                    .OrderBy(o => o.OrderDate)
+                    .ToListAsync();
+
+                var ws3 = workbook.Worksheets.Add("مبالغ الآجل");
+                ws3.RightToLeft = true;
+                var h3 = new[] { "البقال", "المبلغ", "تاريخ الطلب", "أيام التأخير", "الحالة" };
+                for (int i = 0; i < h3.Length; i++)
+                {
+                    var cell = ws3.Cell(1, i + 1);
+                    cell.Value = h3[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#B87333");
+                    cell.Style.Font.FontColor = XLColor.White;
+                }
+                int r3 = 2;
+                foreach (var o in creditOrders)
+                {
+                    var daysOverdue = (int)(DateTime.UtcNow - o.OrderDate.AddDays(30)).TotalDays;
+                    ws3.Cell(r3, 1).Value = o.Retailer?.StoreName ?? "";
+                    ws3.Cell(r3, 2).Value = (double)o.FinalTotalIQD;
+                    ws3.Cell(r3, 2).Style.NumberFormat.Format = "#,##0";
+                    ws3.Cell(r3, 3).Value = o.OrderDate.ToString("yyyy/MM/dd");
+                    ws3.Cell(r3, 4).Value = Math.Max(0, daysOverdue);
+                    ws3.Cell(r3, 5).Value = daysOverdue > 0 ? "متأخر" : "في المهلة";
+                    if (daysOverdue > 0) ws3.Row(r3).Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
+                    r3++;
+                }
+                ws3.Columns().AdjustToContents();
+
+                using var stream = new MemoryStream();
+                workbook.SaveAs(stream);
+                var fileName = $"كارم-كشف-الحساب-{monthName}-{y}.xlsx";
+                return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
             }
             catch (Exception ex)
             {

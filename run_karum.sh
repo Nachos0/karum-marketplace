@@ -1,6 +1,7 @@
 #!/bin/bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="$PATH:$HOME/.dotnet/tools"
 
 echo "========================================="
 echo "   Kārum Wholesale - MVP Platform Start"
@@ -24,13 +25,34 @@ for i in $(seq 1 30); do
     sleep 1
 done
 
-# ── Web dashboards ─────────────────────────────────────────────────────────────
-echo "[2] Opening Merchant Dashboard..."
-xdg-open "http://localhost:5091" &>/dev/null &
+# ── Merchant Dashboard (Vite, port 5173) ──────────────────────────────────────
+echo "[2] Starting Merchant Dashboard (port 5173)..."
+cd "$SCRIPT_DIR/merchant-dashboard"
+if [ ! -d node_modules ]; then
+    echo "    Installing dependencies..."
+    npm install --silent
+fi
+npm run dev &
+MERCHANT_PID=$!
+echo "    PID: $MERCHANT_PID"
 
-echo "[3] Opening Admin Panel..."
-xdg-open "http://localhost:5091/admin" &>/dev/null &
-sleep 1
+# ── Admin Panel (Vite, port 5174) ─────────────────────────────────────────────
+echo "[3] Starting Admin Panel (port 5174)..."
+cd "$SCRIPT_DIR/admin-panel"
+if [ ! -d node_modules ]; then
+    echo "    Installing dependencies..."
+    npm install --silent
+fi
+npm run dev &
+ADMIN_PID=$!
+echo "    PID: $ADMIN_PID"
+
+# Wait for Vite servers to start
+sleep 3
+
+# Open browsers
+xdg-open "http://localhost:5173" &>/dev/null &
+xdg-open "http://localhost:5174" &>/dev/null &
 
 # ── Flutter ────────────────────────────────────────────────────────────────────
 echo "[4] Starting Flutter Retailer App..."
@@ -51,6 +73,8 @@ fi
 
 # ── Cleanup ────────────────────────────────────────────────────────────────────
 echo ""
-echo "[*] Flutter app closed. Stopping backend (PID $BACKEND_PID)..."
+echo "[*] Flutter app closed. Stopping all services..."
 kill $BACKEND_PID 2>/dev/null
+kill $MERCHANT_PID 2>/dev/null
+kill $ADMIN_PID 2>/dev/null
 echo "[*] Done."

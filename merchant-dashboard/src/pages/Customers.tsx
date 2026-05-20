@@ -50,14 +50,9 @@ export function Customers() {
           <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.4px' }}>{AR.customers}</h1>
           <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginTop: 4 }}>{AR.customersSubtitle}</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
-            {AR.exportCustomers}
-          </button>
-          <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: '#fff', border: '1px solid var(--ink)', background: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}>
-            {AR.inviteCustomer}
-          </button>
-        </div>
+        <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
+          {AR.exportCustomers}
+        </button>
       </div>
 
       {isLoading ? (

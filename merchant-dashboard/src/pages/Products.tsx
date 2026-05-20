@@ -8,12 +8,22 @@ import { MoneyDisplay } from '../components/ui/MoneyDisplay'
 import { StockBar } from '../components/ui/StockBar'
 import { TableSkeleton } from '../components/ui/Skeleton'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ProductPanel } from '../components/products/ProductPanel'
+import { BulkUploadZone } from '../components/products/BulkUploadZone'
+import type { Product } from '../types'
 
 export function Products() {
   const [search, setSearch] = useState('')
   const [catFilter, setCatFilter] = useState('الكل')
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [editProduct, setEditProduct] = useState<Product | null>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const { data, isLoading } = useProducts(1, 100)
   const { mutate: patchProduct } = usePatchProduct()
+
+  const openAdd = () => { setEditProduct(null); setPanelOpen(true) }
+  const openEdit = (p: Product) => { setEditProduct(p); setPanelOpen(true) }
+  const closePanel = () => { setPanelOpen(false); setEditProduct(null) }
 
   const products = data?.data ?? []
   const categories = ['الكل', ...Array.from(new Set(products.map((p) => p.category)))]
@@ -46,10 +56,16 @@ export function Products() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button
+            onClick={() => setBulkOpen((v) => !v)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}
+          >
             {AR.importExcel}
           </button>
-          <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: '#fff', border: '1px solid var(--ink)', background: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button
+            onClick={openAdd}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: '#fff', border: '1px solid var(--ink)', background: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}
+          >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>
             {AR.newProduct}
           </button>
@@ -147,6 +163,12 @@ export function Products() {
                     <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)', textAlign: 'end' }}>
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         <button
+                          onClick={() => openEdit(p)}
+                          style={{ height: 26, padding: '0 8px', borderRadius: 6, fontSize: 12, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}
+                        >
+                          {AR.edit}
+                        </button>
+                        <button
                           onClick={() => toggleActive(p.id, p.isActive)}
                           style={{ height: 26, padding: '0 8px', borderRadius: 6, fontSize: 12, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}
                         >
@@ -161,6 +183,14 @@ export function Products() {
           )}
         </CardBody>
       </Card>
+
+      {bulkOpen && (
+        <div style={{ marginTop: 18 }}>
+          <BulkUploadZone onClose={() => setBulkOpen(false)} />
+        </div>
+      )}
+
+      <ProductPanel open={panelOpen} product={editProduct} onClose={closePanel} />
     </div>
   )
 }

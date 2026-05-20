@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 import { useFinances } from '../hooks/useFinances'
 import { AR } from '../constants/arabic'
+import { EP } from '../api/endpoints'
 import { formatIQD } from '../utils/money'
 import { KpiCard, KpiStrip } from '../components/ui/KpiCard'
 import { KpiStripSkeleton, Skeleton } from '../components/ui/Skeleton'
@@ -14,6 +16,27 @@ export function Finances() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
   const { data, isLoading } = useFinances(month, year)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  const downloadExcel = async () => {
+    setExportOpen(false)
+    setExporting(true)
+    try {
+      const token = localStorage.getItem('karum_token')
+      const baseUrl = import.meta.env.VITE_API_URL ?? '/api'
+      const res = await fetch(`${baseUrl}${EP.FINANCES_EXPORT}?month=${month}&year=${year}`, {
+        headers: { Authorization: `Bearer ${token ?? ''}` },
+      })
+      if (!res.ok) throw new Error('فشل التصدير')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `كارم-كشف-الحساب-${month}-${year}.xlsx`; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('حدث خطأ أثناء التصدير') }
+    finally { setExporting(false) }
+  }
 
   const months = [
     'يناير','فبراير','مارس','أبريل','مايو','يونيو',
@@ -42,9 +65,36 @@ export function Finances() {
           >
             {[2024, 2025, 2026].map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
-            {AR.exportStatement}
-          </button>
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={exporting}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: exporting ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}
+            >
+              {exporting ? (
+                <>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.22-8.56" /></svg>
+                  جاري التصدير...
+                </>
+              ) : (
+                <>
+                  {AR.exportStatement}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 9l6 6 6-6" /></svg>
+                </>
+              )}
+            </button>
+            {exportOpen && (
+              <>
+                <div onClick={() => setExportOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 90 }} />
+                <div style={{ position: 'absolute', top: 38, right: 0, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-2)', zIndex: 100, minWidth: 180, overflow: 'hidden' }}>
+                  <button onClick={downloadExcel} style={{ width: '100%', padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', textAlign: 'start', color: 'var(--ink-2)' }}>
+                    📊 Excel — للمحاسب
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
       </div>
 

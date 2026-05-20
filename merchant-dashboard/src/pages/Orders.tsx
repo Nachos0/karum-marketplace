@@ -12,6 +12,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { MoneyDisplay } from '../components/ui/MoneyDisplay'
 import { EmptyState } from '../components/ui/EmptyState'
 import { OrderDetailModal } from '../components/ui/OrderDetailModal'
+import { EP } from '../api/endpoints'
 import type { Order } from '../types'
 
 type Tab = 'Pending' | 'Preparing' | 'OutForDelivery' | 'Delivered'
@@ -37,6 +38,27 @@ export function Orders() {
   const [tab, setTab] = useState<Tab>('Pending')
   const [search, setSearch] = useState('')
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  const downloadExcel = async () => {
+    setExportOpen(false)
+    setExporting(true)
+    try {
+      const token = localStorage.getItem('karum_token')
+      const baseUrl = import.meta.env.VITE_API_URL ?? '/api'
+      const res = await fetch(`${baseUrl}${EP.ORDERS_EXPORT}`, {
+        headers: { Authorization: `Bearer ${token ?? ''}` },
+      })
+      if (!res.ok) throw new Error('فشل التصدير')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `كارم-الطلبات-${new Date().toISOString().slice(0, 10)}.xlsx`; a.click()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('حدث خطأ أثناء التصدير') }
+    finally { setExporting(false) }
+  }
 
   const { data: allData, isLoading: allLoading } = useOrders({ pageSize: 100 })
   const { mutate: updateStatus } = useUpdateOrderStatus()
@@ -93,9 +115,36 @@ export function Orders() {
           <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.4px' }}>{AR.orders}</h1>
           <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginTop: 4 }}>طلبات جديدة بانتظار قبولك — اقبل وأرسل الفاتورة بضغطة.</p>
         </div>
-        <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
-          {AR.exportCsv}
-        </button>
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={() => setExportOpen((v) => !v)}
+            disabled={exporting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: exporting ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}
+          >
+            {exporting ? (
+              <>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ animation: 'spin 1s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.22-8.56" /></svg>
+                جاري التصدير...
+              </>
+            ) : (
+              <>
+                {AR.exportCsv}
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 9l6 6 6-6" /></svg>
+              </>
+            )}
+          </button>
+          {exportOpen && (
+            <>
+              <div onClick={() => setExportOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 90 }} />
+              <div style={{ position: 'absolute', top: 38, right: 0, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, boxShadow: 'var(--shadow-2)', zIndex: 100, minWidth: 160, overflow: 'hidden' }}>
+                <button onClick={downloadExcel} style={{ width: '100%', padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', textAlign: 'start', color: 'var(--ink-2)' }}>
+                  📊 تصدير Excel
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
 
       {/* Banner for pending orders */}

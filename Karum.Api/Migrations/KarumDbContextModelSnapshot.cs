@@ -428,6 +428,40 @@ namespace Karum.Api.Migrations
                     b.ToTable("OtpCodes");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.PointsTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("RetailerId");
+
+                    b.ToTable("PointsTransactions");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -674,6 +708,32 @@ namespace Karum.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("RetailerCredits");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.RetailerPoints", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Balance")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("LastUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("NextRewardThreshold")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RetailerId")
+                        .IsUnique();
+
+                    b.ToTable("RetailerPoints");
                 });
 
             modelBuilder.Entity("Karum.Api.Models.RetailerProductHistory", b =>
@@ -1149,6 +1209,24 @@ namespace Karum.Api.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.PointsTransaction", b =>
+                {
+                    b.HasOne("Karum.Api.Models.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Karum.Api.Models.Retailer", "Retailer")
+                        .WithMany()
+                        .HasForeignKey("RetailerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Retailer");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.Product", b =>
                 {
                     b.HasOne("Karum.Api.Models.Merchant", "Merchant")
@@ -1233,6 +1311,17 @@ namespace Karum.Api.Migrations
                     b.HasOne("Karum.Api.Models.Retailer", "Retailer")
                         .WithOne()
                         .HasForeignKey("Karum.Api.Models.RetailerCredit", "RetailerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Retailer");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.RetailerPoints", b =>
+                {
+                    b.HasOne("Karum.Api.Models.Retailer", "Retailer")
+                        .WithOne()
+                        .HasForeignKey("Karum.Api.Models.RetailerPoints", "RetailerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
