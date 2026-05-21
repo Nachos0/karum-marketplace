@@ -1,9 +1,15 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../theme/app_colors.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_radius.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/constants/arabic.dart';
 import '../../core/providers/app_providers.dart';
-import '../../constants/app_strings.dart';
+import '../../core/utils/money_formatter.dart';
+import '../../core/widgets/soon_badge.dart';
 
 class PointsScreen extends ConsumerStatefulWidget {
   const PointsScreen({super.key});
@@ -30,7 +36,7 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
     super.dispose();
   }
 
-  void _startAnimation(double progress) {
+  void _startAnimation() {
     if (!_ringCtrl.isAnimating && _ringCtrl.value == 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _ringCtrl.forward());
     }
@@ -38,8 +44,6 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final lang = ref.watch(languageProvider);
-    final s = (String k) => AppStrings.t(lang, k);
     final pointsAsync = ref.watch(pointsProvider);
 
     return Scaffold(
@@ -48,47 +52,46 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
         backgroundColor: AppColors.bg,
         elevation: 0,
         centerTitle: true,
-        title: Text(
-          s('your_points'),
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: AppColors.text,
-          ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(Ar.loyaltyPoints, style: AppTypography.h1),
+            const SizedBox(width: 8),
+            const SoonBadge(),
+          ],
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.text, size: 18),
+          icon: const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.ink, size: 18),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: pointsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
-        error: (_, __) => Center(
+        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
+        error: (err, st) => Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, color: AppColors.error, size: 40),
+              const Icon(Icons.error_outline, color: AppColors.red, size: 40),
               const SizedBox(height: 12),
-              Text(s('error_loading'), style: const TextStyle(color: AppColors.textSec)),
+              Text(Ar.networkError, style: AppTypography.body.copyWith(color: AppColors.ink3)),
               TextButton(
                 onPressed: () => ref.invalidate(pointsProvider),
-                child: const Text('إعادة المحاولة'),
+                child: Text(Ar.retry, style: AppTypography.body.copyWith(color: AppColors.brand)),
               ),
             ],
           ),
         ),
         data: (data) {
           final balance = (data['balance'] ?? 0) as int;
-          final progressPct = ((data['progressPercentage'] ?? 0) as num).toDouble() / 100;
+          final progressPct = ((data['progressPercentage'] ?? 0) as num).toDouble();
           final pointsToNext = (data['pointsToNext'] ?? 0) as int;
           final nextThreshold = (data['nextRewardThreshold'] ?? 500) as int;
           final history = (data['recentHistory'] as List? ?? []);
           final howToEarn = (data['howToEarn'] as List? ?? []);
 
-          _startAnimation(progressPct);
+          _startAnimation();
 
           return CustomScrollView(
-            physics: const BouncingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: _RingHero(
@@ -97,20 +100,23 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
                   progress: progressPct,
                   pointsToNext: pointsToNext,
                   nextThreshold: nextThreshold,
-                  s: s,
                 ),
               ),
               if (howToEarn.isNotEmpty) ...[
-                SliverToBoxAdapter(child: _SectionHeader(title: s('how_to_earn'))),
+                SliverToBoxAdapter(
+                  child: _SectionLabel(title: 'كيف تكسب النقاط'),
+                ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (ctx, i) => _HowToEarnCard(item: howToEarn[i] as Map<String, dynamic>, s: s),
+                    (ctx, i) => _HowToEarnCard(item: howToEarn[i] as Map<String, dynamic>),
                     childCount: howToEarn.length,
                   ),
                 ),
               ],
               if (history.isNotEmpty) ...[
-                SliverToBoxAdapter(child: _SectionHeader(title: s('points_history'))),
+                SliverToBoxAdapter(
+                  child: _SectionLabel(title: 'سجل النقاط'),
+                ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (ctx, i) => _HistoryRow(item: history[i] as Map<String, dynamic>),
@@ -118,7 +124,7 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
                   ),
                 ),
               ],
-              const SliverPadding(padding: EdgeInsets.only(bottom: 40)),
+              const SliverPadding(padding: EdgeInsets.only(bottom: 60)),
             ],
           );
         },
@@ -128,37 +134,35 @@ class _PointsScreenState extends ConsumerState<PointsScreen>
 }
 
 class _RingHero extends StatelessWidget {
-  final int balance;
-  final Animation<double> progressAnim;
-  final double progress;
-  final int pointsToNext;
-  final int nextThreshold;
-  final String Function(String) s;
-
   const _RingHero({
     required this.balance,
     required this.progressAnim,
     required this.progress,
     required this.pointsToNext,
     required this.nextThreshold,
-    required this.s,
   });
+
+  final int balance;
+  final Animation<double> progressAnim;
+  final double progress;
+  final int pointsToNext;
+  final int nextThreshold;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.all(AppSpacing.screenH),
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
+          colors: [AppColors.brand, AppColors.brand3],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.cardLg),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.35),
+            color: AppColors.brand.withValues(alpha: 0.35),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -168,46 +172,47 @@ class _RingHero extends StatelessWidget {
         children: [
           AnimatedBuilder(
             animation: progressAnim,
-            builder: (ctx, _) => CustomPaint(
+            builder: (ctx, child) => CustomPaint(
               size: const Size(180, 180),
-              painter: _RingPainter(progress: progressAnim.value * progress),
-              child: SizedBox(
-                width: 180,
-                height: 180,
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '$balance',
-                        style: const TextStyle(
-                          fontSize: 42,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          height: 1,
-                        ),
+              painter: _RingPainter(progress: progressAnim.value * (progress / 100)),
+              child: child,
+            ),
+            child: SizedBox(
+              width: 180,
+              height: 180,
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      MoneyFormatter.arn(balance),
+                      style: GoogleFonts.ibmPlexMono(
+                        fontSize: 42,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'نقطة',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withOpacity(0.85),
-                        ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'نقطة',
+                      style: GoogleFonts.cairo(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.85),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
           const SizedBox(height: 20),
           Text(
-            '$pointsToNext نقطة للمكافأة التالية',
-            style: TextStyle(
+            '${MoneyFormatter.arn(pointsToNext)} نقطة للمكافأة التالية',
+            style: GoogleFonts.cairo(
               fontSize: 14,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -215,14 +220,14 @@ class _RingHero extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              'المكافأة عند $nextThreshold نقطة',
-              style: TextStyle(
+              'المكافأة عند ${MoneyFormatter.arn(nextThreshold)} نقطة',
+              style: GoogleFonts.cairo(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -243,15 +248,13 @@ class _RingPainter extends CustomPainter {
     final radius = size.width * 0.44;
     const strokeWidth = 10.0;
 
-    // Background ring
     final bgPaint = Paint()
-      ..color = Colors.white.withOpacity(0.2)
+      ..color = Colors.white.withValues(alpha: 0.2)
       ..strokeWidth = strokeWidth
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, radius, bgPaint);
 
-    // Progress arc
     if (progress > 0) {
       final fgPaint = Paint()
         ..color = Colors.white
@@ -272,51 +275,36 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.progress != progress;
 }
 
-class _SectionHeader extends StatelessWidget {
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.title});
   final String title;
-  const _SectionHeader({required this.title});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          color: AppColors.text,
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 20, AppSpacing.screenH, 8),
+      child: Text(title, style: AppTypography.h2),
     );
   }
 }
 
 class _HowToEarnCard extends StatelessWidget {
+  const _HowToEarnCard({required this.item});
   final Map<String, dynamic> item;
-  final String Function(String) s;
-  const _HowToEarnCard({required this.item, required this.s});
 
   @override
   Widget build(BuildContext context) {
-    final title = item['title'] as String? ?? '';
     final description = item['description'] as String? ?? '';
-    final points = item['points'] as int? ?? 0;
+    final points = (item['pointsValue'] as int?) ?? (item['points'] as int? ?? 0);
+    final icon = item['icon'] as String? ?? '⭐';
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.fromLTRB(AppSpacing.screenH, 0, AppSpacing.screenH, 8),
+      padding: const EdgeInsets.all(AppSpacing.md14),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: AppRadius.allCard,
+        border: Border.all(color: AppColors.line),
       ),
       child: Row(
         children: [
@@ -324,35 +312,31 @@ class _HowToEarnCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.primaryPale,
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.brandSoft,
+              borderRadius: BorderRadius.circular(AppRadius.tag),
             ),
-            child: const Icon(Icons.stars_rounded, color: AppColors.primary, size: 22),
+            child: Center(child: Text(icon, style: const TextStyle(fontSize: 22))),
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text)),
-                if (description.isNotEmpty)
-                  Text(description, style: const TextStyle(fontSize: 12, color: AppColors.textSec)),
-              ],
+            child: Text(
+              description,
+              style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: AppColors.primaryPale,
+              color: AppColors.brandSoft,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+              border: Border.all(color: AppColors.brand.withValues(alpha: 0.3)),
             ),
             child: Text(
-              '+$points',
-              style: const TextStyle(
+              '+${MoneyFormatter.arn(points)}',
+              style: GoogleFonts.ibmPlexMono(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
-                color: AppColors.primary,
+                color: AppColors.brand,
               ),
             ),
           ),
@@ -363,8 +347,8 @@ class _HowToEarnCard extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  final Map<String, dynamic> item;
   const _HistoryRow({required this.item});
+  final Map<String, dynamic> item;
 
   @override
   Widget build(BuildContext context) {
@@ -380,20 +364,25 @@ class _HistoryRow extends StatelessWidget {
         final dt = DateTime.parse(createdAt).toLocal();
         final now = DateTime.now();
         final diff = now.difference(dt);
-        if (diff.inDays == 0) timeLabel = 'اليوم';
-        else if (diff.inDays == 1) timeLabel = 'أمس';
-        else if (diff.inDays < 7) timeLabel = 'منذ ${diff.inDays} أيام';
-        else timeLabel = '${dt.day}/${dt.month}/${dt.year}';
+        if (diff.inDays == 0) {
+          timeLabel = 'اليوم';
+        } else if (diff.inDays == 1) {
+          timeLabel = 'أمس';
+        } else if (diff.inDays < 7) {
+          timeLabel = 'منذ ${MoneyFormatter.arn(diff.inDays)} أيام';
+        } else {
+          timeLabel = '${dt.day}/${dt.month}/${dt.year}';
+        }
       } catch (_) {}
     }
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.fromLTRB(AppSpacing.screenH, 0, AppSpacing.screenH, 8),
+      padding: const EdgeInsets.all(AppSpacing.md12),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.line),
       ),
       child: Row(
         children: [
@@ -401,14 +390,12 @@ class _HistoryRow extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: isEarned
-                  ? const Color(0xFF22C55E).withOpacity(0.1)
-                  : AppColors.primaryPale,
+              color: isEarned ? AppColors.greenSoft : AppColors.brandSoft,
               shape: BoxShape.circle,
             ),
             child: Icon(
               isEarned ? Icons.add_circle_outline : Icons.remove_circle_outline,
-              color: isEarned ? const Color(0xFF22C55E) : AppColors.primary,
+              color: isEarned ? AppColors.green : AppColors.brand,
               size: 20,
             ),
           ),
@@ -419,19 +406,19 @@ class _HistoryRow extends StatelessWidget {
               children: [
                 Text(
                   desc.isNotEmpty ? desc : (isEarned ? 'نقاط مكتسبة' : 'نقاط مستخدمة'),
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text),
+                  style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink),
                 ),
                 if (timeLabel.isNotEmpty)
-                  Text(timeLabel, style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
+                  Text(timeLabel, style: AppTypography.metaXs),
               ],
             ),
           ),
           Text(
-            isEarned ? '+$pts' : '-$pts',
-            style: TextStyle(
+            isEarned ? '+${MoneyFormatter.arn(pts)}' : '-${MoneyFormatter.arn(pts)}',
+            style: GoogleFonts.ibmPlexMono(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: isEarned ? const Color(0xFF22C55E) : AppColors.primary,
+              color: isEarned ? AppColors.green : AppColors.brand,
             ),
           ),
         ],

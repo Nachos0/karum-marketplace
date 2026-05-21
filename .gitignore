@@ -1,0 +1,33 @@
+# Design handoff bundle
+karum/
+
+# Flutter
+karum_retailer/.dart_tool/
+karum_retailer/build/
+karum_retailer/.flutter-plugins
+karum_retailer/.flutter-plugins-dependencies
+karum_retailer/.packages
+karum_retailer/pubspec.lock
+
+# .NET
+Karum.Api/bin/
+Karum.Api/obj/
+Karum.Api/*.user
+Karum.Api/appsettings.Development.json
+
+# Node
+node_modules/
+merchant-dashboard/node_modules/
+admin-panel/node_modules/
+merchant-dashboard/dist/
+admin-panel/dist/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user

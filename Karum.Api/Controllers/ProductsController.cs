@@ -117,12 +117,45 @@ namespace Karum.Api.Controllers
             var sw = Stopwatch.StartNew();
             try
             {
-                var categories = await _context.Products
+                // Design palette per category — matches design system exactly
+                var palette = new Dictionary<string, (string tint, string fg)>
+                {
+                    ["حبوب وأرز"]          = ("#F3E0D2", "#B85A2C"),
+                    ["زيوت وسمن"]          = ("#E8EDD9", "#6B7C3C"),
+                    ["معلبات"]             = ("#F1D6D3", "#A4221E"),
+                    ["ألبان وأجبان"]       = ("#DDE7FA", "#1F5FCF"),
+                    ["شاي وقهوة"]          = ("#E8D8C0", "#7A4A1A"),
+                    ["سكر وملح"]           = ("#F4E4C8", "#A6691A"),
+                    ["منظفات"]             = ("#DCEDE2", "#177348"),
+                    ["مشروبات"]            = ("#FBEFE3", "#B85A2C"),
+                    ["وجبات خفيفة"]        = ("#EFD9CB", "#6B3A1A"),
+                    ["مستلزمات الأطفال"]  = ("#F1DDE8", "#A6286B"),
+                    ["بهارات وتوابل"]      = ("#F4D9D3", "#9A2A1E"),
+                    ["ورقيات"]             = ("#EBE4D2", "#7A6A45"),
+                };
+
+                var rawCats = await _context.Products
                     .Where(p => p.IsActive && p.Category != null && p.Category != "")
-                    .Select(p => p.Category)
-                    .Distinct()
-                    .OrderBy(c => c)
+                    .GroupBy(p => p.Category)
+                    .Select(g => new { nameAr = g.Key, count = g.Count() })
+                    .OrderBy(g => g.nameAr)
                     .ToListAsync();
+
+                var categories = rawCats.Select((c, i) =>
+                {
+                    var id = Math.Abs(c.nameAr.GetHashCode()).ToString("x8");
+                    palette.TryGetValue(c.nameAr, out var colors);
+                    var tint = colors.Item1 ?? "#F4E4C8";
+                    var fg   = colors.Item2 ?? "#A6691A";
+                    return new
+                    {
+                        id,
+                        nameAr = c.nameAr,
+                        tint,
+                        fg,
+                        count = c.count
+                    };
+                }).ToList();
 
                 return Ok(new { success = true, data = categories });
             }

@@ -53,8 +53,7 @@ echo "  API logs  → tail -f /tmp/karum-api.log"
 echo "  Admin log → tail -f /tmp/karum-admin.log"
 echo "========================================="
 
-xdg-open "http://localhost:5173" 2>/dev/null &
-xdg-open "http://localhost:5174" 2>/dev/null &
+
 
 # ── Wait / Cleanup ─────────────────────────────────────────────────────────────
 trap "echo 'Stopping...'; kill $BACKEND_PID $DASHBOARD_PID $ADMIN_PID 2>/dev/null; exit" INT TERM

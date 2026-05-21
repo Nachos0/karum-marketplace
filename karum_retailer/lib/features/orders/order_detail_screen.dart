@@ -1,604 +1,715 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../theme/app_colors.dart';
-import '../../core/providers/app_providers.dart';
-import '../../core/services/api_service.dart';
-import '../../core/models/order_model.dart';
-import '../../core/widgets/karum_widgets.dart';
+import '../../core/constants/arabic.dart';
+import '../../core/constants/api_endpoints.dart';
+import '../../core/network/api_client.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_radius.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/utils/money_formatter.dart';
+import '../../core/widgets/press_scale.dart';
+import '../../core/widgets/fade_in_item.dart';
+import '../../core/widgets/karum_shimmer.dart';
+import '../../core/widgets/karum_toast.dart';
+import '../../core/widgets/app_empty_state.dart';
 
-class OrderDetailScreen extends ConsumerStatefulWidget {
-  final String orderId;
-  final OrderModel? order;
+// ── Model ─────────────────────────────────────────────────────────────────────
 
-  const OrderDetailScreen({super.key, required this.orderId, this.order});
+class OrderLineItem {
+  final String nameAr;
+  final String? imageUrl;
+  final int quantity;
+  final int unitPriceIQD;
 
-  @override
-  ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
+  const OrderLineItem({
+    required this.nameAr,
+    this.imageUrl,
+    required this.quantity,
+    required this.unitPriceIQD,
+  });
+
+  int get lineTotal => unitPriceIQD * quantity;
+
+  factory OrderLineItem.fromJson(Map<String, dynamic> j) => OrderLineItem(
+        nameAr: j['nameAr'] as String? ?? j['productName'] as String? ?? '',
+        imageUrl: j['imageUrl'] as String?,
+        quantity: (j['quantity'] as num?)?.toInt() ?? 1,
+        unitPriceIQD: (j['unitPrice'] as num?)?.toInt() ??
+            (j['priceIQD'] as num?)?.toInt() ?? 0,
+      );
 }
 
-class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
-  Map<String, dynamic>? _detail;
-  bool _loading = true;
-  String? _error;
+class OrderDetail {
+  final String id;
+  final String status;
+  final String merchantName;
+  final String? merchantLogoUrl;
+  final String? merchantPhone;
+  final String deliveryAddress;
+  final String paymentMethod;
+  final String createdAt;
+  final int subtotalIQD;
+  final int deliveryFeeIQD;
+  final int totalIQD;
+  final List<OrderLineItem> items;
+  final double progress;
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
+  const OrderDetail({
+    required this.id,
+    required this.status,
+    required this.merchantName,
+    this.merchantLogoUrl,
+    this.merchantPhone,
+    required this.deliveryAddress,
+    required this.paymentMethod,
+    required this.createdAt,
+    required this.subtotalIQD,
+    required this.deliveryFeeIQD,
+    required this.totalIQD,
+    required this.items,
+    required this.progress,
+  });
+
+  factory OrderDetail.fromJson(Map<String, dynamic> j) {
+    final status = j['status'] as String? ?? 'pending';
+    final progress = switch (status) {
+      'delivered' => 1.0,
+      'ontheway' => 0.75,
+      'preparing' => 0.50,
+      'accepted' => 0.25,
+      _ => 0.10,
+    };
+    final rawItems = j['items'] as List? ?? j['orderItems'] as List? ?? [];
+    return OrderDetail(
+      id: j['id']?.toString() ?? '',
+      status: status,
+      merchantName: j['merchantName'] as String? ?? '',
+      merchantLogoUrl: j['merchantLogoUrl'] as String?,
+      merchantPhone: j['merchantPhone'] as String?,
+      deliveryAddress: j['deliveryAddress'] as String? ?? '',
+      paymentMethod: j['paymentMethod'] as String? ?? 'cash',
+      createdAt: j['createdAt'] as String? ?? '',
+      subtotalIQD: (j['subtotal'] as num?)?.toInt() ??
+          (j['subtotalAmount'] as num?)?.toInt() ?? 0,
+      deliveryFeeIQD: (j['deliveryFee'] as num?)?.toInt() ?? 0,
+      totalIQD: (j['totalAmount'] as num?)?.toInt() ?? 0,
+      items: rawItems
+          .map((e) => OrderLineItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      progress: progress,
+    );
   }
 
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+  bool get isActive =>
+      status == 'pending' ||
+      status == 'accepted' ||
+      status == 'preparing' ||
+      status == 'ontheway';
+}
+
+// ── Provider ──────────────────────────────────────────────────────────────────
+
+final orderDetailProvider =
+    FutureProvider.family<OrderDetail, String>((ref, id) async {
+  final res = await apiGet(ApiEndpoints.orderDetail(id));
+  return OrderDetail.fromJson(
+      res['data'] as Map<String, dynamic>? ?? {});
+});
+
+// ── Screen ────────────────────────────────────────────────────────────────────
+
+class OrderDetailScreen extends ConsumerWidget {
+  final String orderId;
+  const OrderDetailScreen({super.key, required this.orderId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(orderDetailProvider(orderId));
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        centerTitle: false,
+        leading: PressScale(
+          onTap: () => Navigator.of(context).pop(),
+          child: Icon(Icons.arrow_forward_ios_rounded,
+              color: AppColors.ink, size: 18),
+        ),
+        title: Text(Ar.orderDetails, style: AppTypography.h1),
+      ),
+      body: async.when(
+        loading: () => const _DetailSkeleton(),
+        error: (err, st) => AppErrorState(
+          onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
+        ),
+        data: (order) => _DetailBody(order: order),
+      ),
+    );
+  }
+}
+
+// ── Skeleton ──────────────────────────────────────────────────────────────────
+
+class _DetailSkeleton extends StatelessWidget {
+  const _DetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        children: [
+          KarumShimmer(width: double.infinity, height: 120),
+          SizedBox(height: AppSpacing.md),
+          KarumShimmer(width: double.infinity, height: 80),
+          SizedBox(height: AppSpacing.md),
+          KarumShimmer(width: double.infinity, height: 200),
+          SizedBox(height: AppSpacing.md),
+          KarumShimmer(width: double.infinity, height: 100),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Body ──────────────────────────────────────────────────────────────────────
+
+class _DetailBody extends StatelessWidget {
+  final OrderDetail order;
+  const _DetailBody({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.all(AppSpacing.md),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              // Status card (dark ink)
+              FadeInItem(index: 0, child: _StatusCard(order: order)),
+              SizedBox(height: AppSpacing.md),
+
+              // Progress stepper
+              if (order.isActive) ...[
+                FadeInItem(index: 1, child: _ProgressStepper(order: order)),
+                SizedBox(height: AppSpacing.md),
+              ],
+
+              // Products
+              FadeInItem(index: 2, child: _ProductsCard(order: order)),
+              SizedBox(height: AppSpacing.md),
+
+              // Payment + address
+              FadeInItem(index: 3, child: _InfoCard(order: order)),
+              SizedBox(height: AppSpacing.md),
+
+              // Totals
+              FadeInItem(index: 4, child: _TotalsCard(order: order)),
+              SizedBox(height: AppSpacing.md),
+
+              // Support CTA
+              FadeInItem(index: 5, child: _SupportRow(order: order)),
+              SizedBox(height: AppSpacing.xl),
+            ]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Status card ───────────────────────────────────────────────────────────────
+
+class _StatusCard extends StatelessWidget {
+  final OrderDetail order;
+  const _StatusCard({required this.order});
+
+  String get _statusLabel => switch (order.status) {
+        'pending' => Ar.statusPending,
+        'accepted' => Ar.statusAccepted,
+        'preparing' => Ar.statusPreparing,
+        'ontheway' => Ar.statusOnTheWay,
+        'delivered' => Ar.statusDelivered,
+        'cancelled' => Ar.statusCancelled,
+        _ => Ar.statusDisputed,
+      };
+
+  String _fmt(String iso) {
+    if (iso.isEmpty) return '';
     try {
-      final data = await ApiService.getOrder(widget.orderId);
-      setState(() { _detail = data; _loading = false; });
-    } catch (e) {
-      setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _loading = false; });
+      final dt = DateTime.parse(iso).toLocal();
+      return '${MoneyFormatter.arn(dt.day)}/${MoneyFormatter.arn(dt.month)}/${MoneyFormatter.arn(dt.year)}';
+    } catch (_) {
+      return '';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-          : _error != null
-              ? _buildError()
-              : _buildContent(),
-    );
-  }
+    final shortId = order.id.length > 8
+        ? order.id.substring(0, 8).toUpperCase()
+        : order.id.toUpperCase();
 
-  Widget _buildError() => Center(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Icon(Icons.error_outline, color: AppColors.error, size: 40),
-        const SizedBox(height: 12),
-        Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSec)),
-        const SizedBox(height: 16),
-        TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
-      ],
-    ),
-  );
-
-  Widget _buildContent() {
-    final d = _detail!;
-    final merchant = d['merchant'] as Map<String, dynamic>?;
-    final items = (d['items'] as List?) ?? [];
-    final status = d['status'] as String? ?? 'Pending';
-    final orderNumber = d['orderNumber'] as String? ?? '';
-    final totalIQD = (d['finalTotalIQD'] as num?)?.toDouble() ?? 0;
-    final deliveryAddress = d['deliveryAddress'] as String? ?? '';
-    final notes = d['notes'] as String? ?? '';
-    final scheduledDate = d['scheduledDeliveryDate'] != null
-        ? DateTime.tryParse(d['scheduledDeliveryDate'] as String)
-        : null;
-    final paymentMethod = d['paymentMethod'] as String? ?? 'COD';
-    final statusUpdated = d['statusUpdatedAt'] != null
-        ? DateTime.tryParse(d['statusUpdatedAt'] as String)
-        : null;
-
-    final statusAr = _statusToArabic(status);
-    final statusColor = _statusColor(status);
-    final canDispute = status == 'Delivered';
-
-    return CustomScrollView(
-      physics: const BouncingScrollPhysics(),
-      slivers: [
-        // Header
-        SliverAppBar(
-          backgroundColor: AppColors.surface,
-          elevation: 0,
-          pinned: true,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: AppColors.text, size: 18),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(orderNumber,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text)),
-          centerTitle: true,
-        ),
-
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.ink,
+        borderRadius: AppRadius.allCard,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              // Merchant hero
-              _MerchantHero(merchant: merchant),
-
-              // Status section
-              _StatusSection(status: status, statusAr: statusAr, statusColor: statusColor, updatedAt: statusUpdated),
-
-              const SizedBox(height: 12),
-
-              // Items
-              _SectionCard(
-                title: 'المنتجات (${items.length})',
-                child: Column(
+              Expanded(
+                child: Text(
+                  order.merchantName,
+                  style: AppTypography.h1.copyWith(color: Colors.white),
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: AppRadius.allPill,
+                ),
+                child: Text(
+                  _statusLabel,
+                  style: AppTypography.metaSm
+                      .copyWith(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: order.id));
+                  KarumToast.show(context, '#$shortId');
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    ...items.map((item) => _ItemRow(item: item as Map<String, dynamic>)),
-                    const Divider(height: 1, color: AppColors.border),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('الإجمالي', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text)),
-                          Text(fmtIQD(totalIQD),
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primary)),
-                        ],
-                      ),
+                    Text(
+                      '#$shortId',
+                      style: AppTypography.monoPrice
+                          .copyWith(color: AppColors.brandSoft),
                     ),
+                    SizedBox(width: AppSpacing.xs),
+                    Icon(Icons.copy_rounded,
+                        size: 14, color: AppColors.brandSoft),
                   ],
                 ),
               ),
+              const Spacer(),
+              Text(
+                _fmt(order.createdAt),
+                style: AppTypography.metaSm
+                    .copyWith(color: Colors.white60),
+              ),
+            ],
+          ),
+          if (order.isActive) ...[
+            SizedBox(height: AppSpacing.md),
+            ClipRRect(
+              borderRadius: AppRadius.allPill,
+              child: LinearProgressIndicator(
+                value: order.progress,
+                backgroundColor: Colors.white.withValues(alpha: 0.15),
+                color: AppColors.brand,
+                minHeight: 5,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
-              const SizedBox(height: 12),
+// ── Progress stepper ──────────────────────────────────────────────────────────
 
-              // Delivery
-              _SectionCard(
-                title: 'التوصيل',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: Column(
-                    children: [
-                      if (deliveryAddress.isNotEmpty)
-                        _InfoRow(icon: Icons.location_on_outlined, text: deliveryAddress),
-                      if (scheduledDate != null)
-                        _InfoRow(
-                          icon: Icons.calendar_today_outlined,
-                          text: '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}',
-                        ),
-                      if (notes.isNotEmpty)
-                        _InfoRow(icon: Icons.notes_outlined, text: notes),
-                    ],
-                  ),
+class _ProgressStepper extends StatelessWidget {
+  final OrderDetail order;
+  const _ProgressStepper({required this.order});
+
+  static const _steps = [
+    Ar.stepConfirmed,
+    Ar.stepPrepared,
+    Ar.stepOnTheWay,
+    Ar.stepSent,
+  ];
+
+  static const _statuses = [
+    ['accepted', 'preparing', 'ontheway', 'delivered'],
+    ['preparing', 'ontheway', 'delivered'],
+    ['ontheway', 'delivered'],
+    ['delivered'],
+  ];
+
+  bool _isDone(int i) => _statuses[i].contains(order.status);
+  bool _isActive(int i) => switch (i) {
+        0 => order.status == 'pending' || order.status == 'accepted',
+        1 => order.status == 'preparing',
+        2 => order.status == 'ontheway',
+        3 => order.status == 'delivered',
+        _ => false,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.allCard,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: List.generate(_steps.length * 2 - 1, (i) {
+          if (i.isOdd) {
+            final stepIdx = i ~/ 2;
+            final filled = _isDone(stepIdx);
+            return Expanded(
+              child: Container(
+                height: 2,
+                color: filled ? AppColors.brand : AppColors.line,
+              ),
+            );
+          }
+          final stepIdx = i ~/ 2;
+          final done = _isDone(stepIdx);
+          final active = _isActive(stepIdx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: done
+                      ? AppColors.brand
+                      : active
+                          ? AppColors.brandSoft
+                          : AppColors.line,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  done ? Icons.check_rounded : Icons.circle_outlined,
+                  size: 16,
+                  color: done
+                      ? Colors.white
+                      : active
+                          ? AppColors.brand
+                          : AppColors.ink4,
                 ),
               ),
-
-              const SizedBox(height: 12),
-
-              // Payment
-              _SectionCard(
-                title: 'الدفع',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: _InfoRow(
-                    icon: Icons.payment_outlined,
-                    text: _paymentMethodAr(paymentMethod),
-                  ),
+              SizedBox(height: AppSpacing.xs),
+              Text(
+                _steps[stepIdx],
+                style: AppTypography.metaXs.copyWith(
+                  color: done || active ? AppColors.brand : AppColors.ink4,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
 
-              const SizedBox(height: 80),
+// ── Products card ─────────────────────────────────────────────────────────────
+
+class _ProductsCard extends StatelessWidget {
+  final OrderDetail order;
+  const _ProductsCard({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(AppSpacing.md12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.allCard,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(Ar.orderProducts, style: AppTypography.h2),
+          SizedBox(height: AppSpacing.sm),
+          ...order.items.map((item) => _LineItemRow(item: item)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LineItemRow extends StatelessWidget {
+  final OrderLineItem item;
+  const _LineItemRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        children: [
+          // Thumbnail
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.tag),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: item.imageUrl != null
+                  ? Image.network(item.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (ctx, err, st) =>
+                          _thumb())
+                  : _thumb(),
+            ),
+          ),
+          SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.nameAr,
+                    style: AppTypography.bodyMd,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                Text(
+                  '× ${MoneyFormatter.arn(item.quantity)}  ·  ${MoneyFormatter.fmtIQDFull(item.unitPriceIQD)}',
+                  style:
+                      AppTypography.bodySm.copyWith(color: AppColors.ink3),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: AppSpacing.sm),
+          Text(
+            MoneyFormatter.fmtIQDFull(item.lineTotal),
+            style: AppTypography.monoPrice,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _thumb() => Container(
+        color: AppColors.brandSoft,
+        alignment: Alignment.center,
+        child: Icon(Icons.inventory_2_outlined,
+            color: AppColors.brand, size: 20),
+      );
+}
+
+// ── Info card ─────────────────────────────────────────────────────────────────
+
+class _InfoCard extends StatelessWidget {
+  final OrderDetail order;
+  const _InfoCard({required this.order});
+
+  String get _paymentLabel => order.paymentMethod == 'cash'
+      ? Ar.cashOnDelivery
+      : Ar.karumPay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(AppSpacing.md12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.allCard,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _InfoRow(
+            icon: Icons.location_on_outlined,
+            label: Ar.deliveryAddress,
+            value: order.deliveryAddress.isNotEmpty
+                ? order.deliveryAddress
+                : '—',
+          ),
+          Divider(height: AppSpacing.lg, color: AppColors.line),
+          _InfoRow(
+            icon: Icons.payments_outlined,
+            label: Ar.paymentMethod,
+            value: _paymentLabel,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  const _InfoRow(
+      {required this.icon, required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: AppColors.ink3),
+        SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style:
+                      AppTypography.metaSm.copyWith(color: AppColors.ink3)),
+              SizedBox(height: 2),
+              Text(value, style: AppTypography.bodyMd),
             ],
           ),
         ),
       ],
     );
   }
-
-  Widget _buildBottomBar() {
-    final status = _detail?['status'] as String? ?? '';
-    final isActive = ['Pending', 'Accepted', 'Preparing', 'OutForDelivery'].contains(status);
-    final isCompleted = status == 'Delivered';
-    final canDispute = status == 'Delivered';
-
-    if (!isCompleted && !isActive && status != 'Cancelled') return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isCompleted || status == 'Cancelled')
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-                child: const Text('كرر الطلب'),
-              ),
-            ),
-          if (canDispute) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: _openDispute,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  side: const BorderSide(color: AppColors.error),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: const Text('فتح نزاع'),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  void _openDispute() {
-    HapticFeedback.mediumImpact();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => _DisputeSheet(orderId: widget.orderId),
-    );
-  }
-
-  String _statusToArabic(String status) {
-    const map = {
-      'Pending': 'بانتظار موافقة التاجر',
-      'Accepted': 'التاجر قبل طلبك ✓',
-      'Preparing': 'جاري تحضير طلبك',
-      'OutForDelivery': 'طلبك في الطريق إليك 🚗',
-      'Delivered': 'تم تسليم طلبك ✓',
-      'Cancelled': 'تم إلغاء الطلب',
-      'Disputed': 'قيد مراجعة النزاع',
-    };
-    return map[status] ?? status;
-  }
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'Delivered': return AppColors.success;
-      case 'OutForDelivery': return AppColors.amber;
-      case 'Preparing': case 'Accepted': return AppColors.blue;
-      case 'Cancelled': case 'Disputed': return AppColors.error;
-      default: return AppColors.amber;
-    }
-  }
-
-  String _paymentMethodAr(String method) {
-    const map = {'COD': 'الدفع عند الاستلام', 'Credit': 'الدفع الآجل', 'Wallet': 'رصيد كارم'};
-    return map[method] ?? method;
-  }
 }
 
-// ── Merchant Hero ───────────────────────────────────────────────────────────────
-class _MerchantHero extends StatelessWidget {
-  final Map<String, dynamic>? merchant;
-  const _MerchantHero({required this.merchant});
+// ── Totals card ───────────────────────────────────────────────────────────────
+
+class _TotalsCard extends StatelessWidget {
+  final OrderDetail order;
+  const _TotalsCard({required this.order});
 
   @override
   Widget build(BuildContext context) {
-    final name = merchant?['storeName'] as String? ?? 'تاجر';
-    final logo = merchant?['logoUrl'] as String? ?? '';
-    final phone = merchant?['phoneNumber'] as String? ?? '';
-    final isVerified = true; // assume verified if in system
-
     return Container(
-      color: AppColors.surface,
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Row(
-        children: [
-          Container(
-            width: 60, height: 60,
-            decoration: BoxDecoration(
-              color: AppColors.primaryPale,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border, width: 2),
-              boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.15), blurRadius: 12)],
-            ),
-            child: logo.isNotEmpty
-                ? ClipOval(child: Image.network(logo, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _initial(name)))
-                : _initial(name),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.text)),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
-                      child: const Text('موثق', style: TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
-                if (phone.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(phone, style: const TextStyle(fontSize: 12, color: AppColors.textSec)),
-                ],
-              ],
-            ),
-          ),
-          if (phone.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.success.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.success.withOpacity(0.3)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.phone, color: AppColors.success, size: 14),
-                  SizedBox(width: 4),
-                  Text('تواصل', style: TextStyle(fontSize: 11, color: AppColors.success, fontWeight: FontWeight.w600)),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _initial(String name) => Center(
-    child: Text(name.isNotEmpty ? name[0].toUpperCase() : 'م',
-      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.primary)),
-  );
-}
-
-// ── Status Section ──────────────────────────────────────────────────────────────
-class _StatusSection extends StatelessWidget {
-  final String status, statusAr;
-  final Color statusColor;
-  final DateTime? updatedAt;
-  const _StatusSection({required this.status, required this.statusAr, required this.statusColor, this.updatedAt});
-
-  @override
-  Widget build(BuildContext context) {
-    final timeStr = updatedAt != null ? _timeAgo(updatedAt!) : '';
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(AppSpacing.md12),
       decoration: BoxDecoration(
-        color: statusColor.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: statusColor.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: statusColor, borderRadius: BorderRadius.circular(20)),
-            child: Text(status, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+        color: AppColors.surface,
+        borderRadius: AppRadius.allCard,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(statusAr, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: statusColor, height: 1.3)),
-                if (timeStr.isNotEmpty)
-                  Text(timeStr, style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
-              ],
-            ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _TotalRow(
+              label: Ar.subtotal,
+              value: MoneyFormatter.fmtIQDFull(order.subtotalIQD)),
+          SizedBox(height: AppSpacing.xs),
+          _TotalRow(
+            label: Ar.delivery,
+            value: order.deliveryFeeIQD == 0
+                ? Ar.free
+                : MoneyFormatter.fmtIQDFull(order.deliveryFeeIQD),
+            valueColor:
+                order.deliveryFeeIQD == 0 ? AppColors.green : null,
+          ),
+          Divider(height: AppSpacing.lg, color: AppColors.line),
+          _TotalRow(
+            label: Ar.totalPaid,
+            value: MoneyFormatter.fmtIQDFull(order.totalIQD),
+            bold: true,
           ),
         ],
       ),
     );
   }
-
-  String _timeAgo(DateTime date) {
-    final diff = DateTime.now().difference(date);
-    if (diff.inMinutes < 60) return 'منذ ${diff.inMinutes} دقيقة';
-    if (diff.inHours < 24) return 'منذ ${diff.inHours} ساعة';
-    return 'منذ ${diff.inDays} أيام';
-  }
 }
 
-// ── Section Card ────────────────────────────────────────────────────────────────
-class _SectionCard extends StatelessWidget {
-  final String title;
-  final Widget child;
-  const _SectionCard({required this.title, required this.child});
+class _TotalRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final bool bold;
+
+  const _TotalRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.bold = false,
+  });
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 16),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.07), blurRadius: 12, offset: const Offset(0, 3))],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    return Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text)),
+        Text(label,
+            style: bold
+                ? AppTypography.bodyMd
+                : AppTypography.bodySm.copyWith(color: AppColors.ink3)),
+        const Spacer(),
+        Text(
+          value,
+          style: (bold ? AppTypography.monoPriceLg : AppTypography.monoPrice)
+              .copyWith(color: valueColor),
         ),
-        const Divider(height: 1, color: AppColors.border),
-        child,
-        const SizedBox(height: 10),
       ],
-    ),
-  );
-}
-
-// ── Item Row ────────────────────────────────────────────────────────────────────
-class _ItemRow extends StatelessWidget {
-  final Map<String, dynamic> item;
-  const _ItemRow({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final name = item['productName'] as String? ?? '';
-    final qty = item['quantity'] as int? ?? 0;
-    final price = (item['unitPriceIQD'] as num?)?.toDouble() ?? 0;
-    final subtotal = (item['subtotalIQD'] as num?)?.toDouble() ?? price * qty;
-    final imageUrl = item['imageUrl'] as String? ?? '';
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.primaryPale,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: imageUrl.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.network(imageUrl, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.inventory_2_outlined, color: AppColors.primary, size: 22)))
-                : const Icon(Icons.inventory_2_outlined, color: AppColors.primary, size: 22),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text)),
-                Text('${qty}× ${fmtIQD(price)}', style: const TextStyle(fontSize: 11, color: AppColors.textSec)),
-              ],
-            ),
-          ),
-          Text(fmtIQD(subtotal), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary)),
-        ],
-      ),
     );
   }
 }
 
-// ── Info Row ────────────────────────────────────────────────────────────────────
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  const _InfoRow({required this.icon, required this.text});
+// ── Support row ───────────────────────────────────────────────────────────────
 
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        Icon(icon, size: 16, color: AppColors.primary),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: AppColors.text))),
-      ],
-    ),
-  );
-}
-
-// ── Dispute Sheet ───────────────────────────────────────────────────────────────
-class _DisputeSheet extends StatefulWidget {
-  final String orderId;
-  const _DisputeSheet({required this.orderId});
-
-  @override
-  State<_DisputeSheet> createState() => _DisputeSheetState();
-}
-
-class _DisputeSheetState extends State<_DisputeSheet> {
-  final _descCtrl = TextEditingController();
-  String _type = 'WrongItems';
-  bool _loading = false;
-
-  static const _types = {
-    'WrongItems': 'منتجات خاطئة',
-    'MissingItems': 'منتجات ناقصة',
-    'DamagedItems': 'منتجات تالفة',
-    'LateDelivery': 'تأخر التوصيل',
-    'Other': 'أخرى',
-  };
-
-  @override
-  void dispose() { _descCtrl.dispose(); super.dispose(); }
+class _SupportRow extends StatelessWidget {
+  final OrderDetail order;
+  const _SupportRow({required this.order});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+    return PressScale(
+      onTap: () {}, // wired in step 29
       child: Container(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+        height: 48,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: AppRadius.allBtn,
+          border: Border.all(color: AppColors.line, width: 1.5),
+        ),
+        alignment: Alignment.center,
+        child: Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('فتح نزاع', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.text)),
-                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text('نوع المشكلة', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSec)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8, runSpacing: 8,
-              children: _types.entries.map((e) => GestureDetector(
-                onTap: () => setState(() => _type = e.key),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _type == e.key ? AppColors.primary : AppColors.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: _type == e.key ? AppColors.primary : AppColors.border),
-                  ),
-                  child: Text(e.value, style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600,
-                    color: _type == e.key ? Colors.white : AppColors.textSec,
-                  )),
-                ),
-              )).toList(),
-            ),
-            const SizedBox(height: 16),
-            const Text('الوصف', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSec)),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _descCtrl,
-              maxLines: 3,
-              decoration: InputDecoration(
-                hintText: 'اشرح المشكلة بالتفصيل…',
-                hintStyle: const TextStyle(color: AppColors.textTer),
-                filled: true, fillColor: AppColors.surface,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _loading ? null : _submit,
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
-                child: _loading
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('إرسال النزاع'),
-              ),
-            ),
+            Icon(Icons.headset_mic_outlined,
+                size: 18, color: AppColors.ink3),
+            SizedBox(width: AppSpacing.sm),
+            Text(Ar.contactSupport, style: AppTypography.btnSecondary),
           ],
         ),
       ),
     );
-  }
-
-  Future<void> _submit() async {
-    if (_descCtrl.text.trim().isEmpty) return;
-    setState(() => _loading = true);
-    try {
-      // API call would go here
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم إرسال النزاع بنجاح'), backgroundColor: AppColors.primary),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
   }
 }

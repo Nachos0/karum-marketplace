@@ -67,6 +67,24 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("me/count")]
+        public async Task<IActionResult> GetUnreadCount()
+        {
+            try
+            {
+                var userId = GetCurrentUserId();
+                if (userId == Guid.Empty) return Unauthorized();
+                var unread = await _context.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead);
+                return Ok(new { success = true, data = new { unread } });
+            }
+            catch (Exception ex)
+            {
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, 0);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpPost("me/read-all")]
         public async Task<IActionResult> MarkAllRead()
         {

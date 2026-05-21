@@ -73,6 +73,87 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("me/stats")]
+        public async Task<IActionResult> GetStats()
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var now = DateTime.UtcNow;
+                var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+                var lastMonthStart = monthStart.AddMonths(-1);
+
+                var thisMonthOrders = await _context.Orders.CountAsync(o =>
+                    o.RetailerId == retailerId && o.OrderDate >= monthStart);
+                var lastMonthOrders = await _context.Orders.CountAsync(o =>
+                    o.RetailerId == retailerId && o.OrderDate >= lastMonthStart && o.OrderDate < monthStart);
+
+                string trend;
+                if (lastMonthOrders == 0)
+                    trend = thisMonthOrders > 0 ? "جديد هذا الشهر" : "لا توجد طلبات بعد";
+                else
+                {
+                    var pct = (int)Math.Round((double)(thisMonthOrders - lastMonthOrders) / lastMonthOrders * 100);
+                    trend = pct >= 0 ? $"بزيادة {pct}٪" : $"بانخفاض {Math.Abs(pct)}٪";
+                }
+
+                var pointsRecord = await _context.RetailerPoints.FirstOrDefaultAsync(p => p.RetailerId == retailerId);
+                var totalPointsBalance = pointsRecord?.Balance ?? 0;
+
+                string loyaltyTier;
+                if (totalPointsBalance >= 5000) loyaltyTier = "بلاتيني";
+                else if (totalPointsBalance >= 2000) loyaltyTier = "ذهبي";
+                else if (totalPointsBalance >= 500) loyaltyTier = "فضي";
+                else loyaltyTier = "برونزي";
+
+                var totalSavingsIQD = await _context.Orders
+                    .Where(o => o.RetailerId == retailerId && o.Status == OrderStatus.Delivered)
+                    .SumAsync(o => (decimal?)(o.TotalAmountIQD - o.FinalTotalIQD)) ?? 0m;
+
+                var totalSpendingIQD = await _context.Orders
+                    .Where(o => o.RetailerId == retailerId && o.Status == OrderStatus.Delivered)
+                    .SumAsync(o => (decimal?)o.FinalTotalIQD) ?? 0m;
+
+                var thisMonthDistributors = await _context.Orders
+                    .Where(o => o.RetailerId == retailerId && o.OrderDate >= monthStart)
+                    .Select(o => o.MerchantId)
+                    .Distinct()
+                    .CountAsync();
+
+                var thisMonthProducts = await _context.OrderItems
+                    .Where(i => i.Order.RetailerId == retailerId && i.Order.OrderDate >= monthStart)
+                    .Select(i => i.ProductId)
+                    .Distinct()
+                    .CountAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        thisMonthOrders,
+                        thisMonthOrdersTrend = trend,
+                        totalPointsBalance,
+                        loyaltyTier,
+                        totalSavingsIQD = Math.Max(0, totalSavingsIQD),
+                        totalSpendingIQD = Math.Max(0, totalSpendingIQD),
+                        thisMonthDistributors,
+                        thisMonthProducts
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpGet("me/credit")]
         public async Task<IActionResult> GetCredit()
         {
