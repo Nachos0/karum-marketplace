@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../data/repository.dart';
+import '../providers/api_providers.dart';
+import '../theme.dart';
+import '../widgets/merchant_card.dart';
+
+class MerchantsScreen extends ConsumerStatefulWidget {
+  const MerchantsScreen({super.key});
+
+  @override
+  ConsumerState<MerchantsScreen> createState() => _MerchantsScreenState();
+}
+
+class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
+  String _filter = 'all';
+  static const _cities = ['all', 'بغداد', 'البصرة', 'أربيل', 'النجف', 'الموصل', 'كربلاء'];
+
+  @override
+  Widget build(BuildContext context) {
+    final merchantsAsync = ref.watch(merchantsProvider);
+    final apiMerchants = merchantsAsync.valueOrNull?.map((m) => m.toMerchant()).toList();
+    final allMerchants = apiMerchants ?? MERCHANTS;
+    final list = _filter == 'all'
+        ? allMerchants
+        : allMerchants.where((m) => m.city.contains(_filter)).toList();
+
+    return Scaffold(
+      backgroundColor: AppTheme.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              color: AppTheme.bg,
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => context.pop(),
+                    child: Container(
+                      width: 36, height: 36,
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        border: Border.all(color: AppTheme.line),
+                        borderRadius: BorderRadius.circular(36 / 2.7),
+                      ),
+                      child: const Icon(Icons.arrow_forward, size: 16, color: AppTheme.ink),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('الموزّعون', style: AppTheme.cairo(fontSize: 15.5, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+                        Text('${arnFormat(MERCHANTS.length)} موزّعون موثّقون', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // City filter chips
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                itemCount: _cities.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (context, i) {
+                  final c = _cities[i];
+                  final isActive = _filter == c;
+                  return GestureDetector(
+                    onTap: () => setState(() => _filter = c),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: isActive ? AppTheme.ink : AppTheme.surface,
+                        border: Border.all(color: isActive ? AppTheme.ink : AppTheme.line),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        c == 'all' ? 'الكل · ${arnFormat(MERCHANTS.length)}' : c,
+                        style: AppTheme.cairo(
+                          fontSize: 12.5, fontWeight: FontWeight.w600,
+                          color: isActive ? Colors.white : AppTheme.ink2,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // Merchants list
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, i) => MerchantCard(merchant: list[i]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

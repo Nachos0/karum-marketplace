@@ -1,30 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'core/theme/app_theme.dart';
-import 'core/theme/app_colors.dart';
-import 'core/providers/app_providers.dart';
-import 'core/widgets/bottom_nav.dart';
-import 'features/auth/auth_screen.dart';
-import 'features/home/home_screen.dart';
-import 'features/browse/presentation/screens/browse_screen.dart';
-import 'features/search/search_screen.dart';
-import 'features/cart/cart_screen.dart';
-import 'features/cart/checkout_screen.dart';
-import 'features/cart/order_success_screen.dart';
-import 'features/orders/orders_screen.dart';
-import 'features/orders/order_detail_screen.dart';
-import 'features/product/product_screen.dart';
-import 'features/notifications/notifications_screen.dart';
-import 'features/profile/profile_screen.dart';
-import 'features/profile/points_screen.dart';
-import 'features/profile/settings_screen.dart';
-import 'features/merchant/merchant_screen.dart';
-import 'features/category/category_screen.dart';
-import 'features/merchants/merchants_screen.dart';
-import 'features/home/home_providers.dart' show CategoryItem;
+import 'package:go_router/go_router.dart';
 
-void main() async {
+import 'core/network/api_client.dart';
+import 'providers/cart_provider.dart';
+import 'theme.dart';
+import 'widgets/bottom_nav.dart';
+
+import 'screens/login_screen.dart';
+import 'screens/register_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/search_screen.dart';
+import 'screens/categories_screen.dart';
+import 'screens/merchants_screen.dart';
+import 'screens/merchant_screen.dart';
+import 'screens/product_screen.dart';
+import 'screens/cart_screen.dart';
+import 'screens/checkout_screen.dart';
+import 'screens/confirm_order_screen.dart';
+import 'screens/success_screen.dart';
+import 'screens/orders_screen.dart';
+import 'screens/order_detail_screen.dart';
+import 'screens/account_screen.dart';
+import 'screens/notifications_screen.dart';
+import 'screens/edit_profile_screen.dart';
+import 'screens/addresses_screen.dart';
+import 'screens/help_screen.dart';
+
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -33,140 +37,91 @@ void main() async {
   runApp(const ProviderScope(child: KarumApp()));
 }
 
-class KarumApp extends ConsumerWidget {
+Page<dynamic> _slide(BuildContext ctx, GoRouterState state, Widget child) =>
+    CustomTransitionPage(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      transitionsBuilder: (_, anim, secondAnim, c) {
+        final slide = Tween<Offset>(begin: const Offset(-1, 0), end: Offset.zero)
+            .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
+        return SlideTransition(position: slide, child: c);
+      },
+    );
+
+final _router = GoRouter(
+  initialLocation: '/login',
+  redirect: (context, state) async {
+    final token = await readToken();
+    final isAuth = token != null && token.isNotEmpty;
+    final onPublic = state.matchedLocation == '/login' || state.matchedLocation == '/register';
+    if (!isAuth && !onPublic) return '/login';
+    if (isAuth && onPublic) return '/home';
+    return null;
+  },
+  routes: [
+    GoRoute(path: '/login',    builder: (_, __) => const LoginScreen()),
+    GoRoute(path: '/register', builder: (_, s) => RegisterScreen(phone: s.uri.queryParameters['phone'] ?? '')),
+    GoRoute(path: '/success',  builder: (_, s) => SuccessScreen(orderId: s.uri.queryParameters['id'] ?? '')),
+    GoRoute(path: '/confirm-order/:mid', pageBuilder: (ctx, s) => _slide(ctx, s, ConfirmOrderScreen(merchantId: s.pathParameters['mid'] ?? ''))),
+    GoRoute(path: '/checkout/:mid',      pageBuilder: (ctx, s) => _slide(ctx, s, CheckoutScreen(merchantId: s.pathParameters['mid'] ?? ''))),
+    GoRoute(path: '/product/:id',   pageBuilder: (ctx, s) => _slide(ctx, s, ProductScreen(productId: s.pathParameters['id']!))),
+    GoRoute(path: '/merchant/:id',  pageBuilder: (ctx, s) => _slide(ctx, s, MerchantScreen(merchantId: s.pathParameters['id']!))),
+    GoRoute(path: '/order/:id',     pageBuilder: (ctx, s) => _slide(ctx, s, OrderDetailScreen(orderId: s.pathParameters['id']!))),
+    GoRoute(path: '/notifications', pageBuilder: (ctx, s) => _slide(ctx, s, const NotificationsScreen())),
+    GoRoute(path: '/edit-profile',  pageBuilder: (ctx, s) => _slide(ctx, s, const EditProfileScreen())),
+    GoRoute(path: '/addresses',     pageBuilder: (ctx, s) => _slide(ctx, s, const AddressesScreen())),
+    GoRoute(path: '/help',          pageBuilder: (ctx, s) => _slide(ctx, s, const HelpScreen())),
+    ShellRoute(
+      builder: (_, state, child) => ScaffoldWithNav(child: child, location: state.uri.path),
+      routes: [
+        GoRoute(path: '/home',       builder: (_, __) => const HomeScreen()),
+        GoRoute(path: '/search',     builder: (_, __) => const SearchScreen()),
+        GoRoute(path: '/categories', builder: (_, s) => CategoriesScreen(initialCatId: s.uri.queryParameters['cat'])),
+        GoRoute(path: '/cart',       builder: (_, __) => const CartScreen()),
+        GoRoute(path: '/account',    builder: (_, __) => const AccountScreen()),
+        GoRoute(path: '/orders',     builder: (_, __) => const OrdersScreen()),
+        GoRoute(path: '/merchants',  builder: (_, __) => const MerchantsScreen()),
+      ],
+    ),
+  ],
+);
+
+class KarumApp extends StatelessWidget {
   const KarumApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authProvider);
-
-    return MaterialApp(
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
       title: 'كارم',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: AppTheme.theme,
+      routerConfig: _router,
+      locale: const Locale('ar'),
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child!,
       ),
-      home: auth == null ? const AuthScreen() : const MainShell(),
-      onGenerateRoute: _onGenerateRoute,
-    );
-  }
-
-  static Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
-    final args =
-        settings.arguments as Map<String, dynamic>? ?? {};
-
-    Widget? page = switch (settings.name) {
-      '/login' => const AuthScreen(),
-      '/checkout' => const CheckoutScreen(),
-      '/order-success' => OrderSuccessScreen(
-          orderId: args['orderId'] as String?,
-          orderCount: (args['orderCount'] as int?) ?? 1,
-        ),
-      '/orders' => const OrdersScreen(),
-      '/order-detail' => OrderDetailScreen(
-          orderId: args['orderId'] as String? ?? '',
-        ),
-      '/product' => ProductScreen(
-          productId: args['productId'] as String? ?? '',
-        ),
-      '/merchant' => MerchantScreen(
-          merchantId: args['merchantId'] as String? ?? '',
-        ),
-      '/notifications' => const NotificationsScreen(),
-      '/points' => const PointsScreen(),
-      '/settings' => const SettingsScreen(),
-      '/referral' => const _PlaceholderScreen(title: 'الإحالات'),
-      '/categories' => const BrowseScreen(),
-      '/merchants' => const MerchantsScreen(),
-      '/search' => const SearchScreen(),
-      '/profile' => const ProfileScreen(),
-      '/category' => CategoryProductsScreen(
-          category: CategoryItem(
-            id: args['categoryId'] as String? ?? '',
-            nameAr: args['categoryName'] as String? ?? '',
-            tint: '#F4F1EC',
-            fg: '#14120F',
-            count: 0,
-          ),
-        ),
-      _ => null,
-    };
-
-    if (page == null) return null;
-
-    return PageRouteBuilder(
-      settings: settings,
-      pageBuilder: (context, animation, secondary) => page,
-      transitionsBuilder: (context, animation, secondary, child) {
-        const begin = Offset(-1.0, 0.0); // RTL: slide from left
-        final tween = Tween(begin: begin, end: Offset.zero)
-            .chain(CurveTween(curve: Curves.easeOutCubic));
-        return SlideTransition(
-          position: animation.drive(tween),
-          child: child,
-        );
-      },
-      transitionDuration: const Duration(milliseconds: 250),
     );
   }
 }
 
-// ── Main shell (bottom nav + IndexedStack) ────────────────────────────────────
-
-class MainShell extends ConsumerWidget {
-  const MainShell({super.key});
-
-  static const _screens = <Widget>[
-    HomeScreen(),
-    BrowseScreen(),
-    SearchScreen(),
-    CartScreen(),
-    ProfileScreen(),
-  ];
+class ScaffoldWithNav extends ConsumerWidget {
+  final Widget child;
+  final String location;
+  const ScaffoldWithNav({super.key, required this.child, required this.location});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tab = ref.watch(tabIndexProvider);
-    final cartCount = ref.watch(
-      cartProvider.select((m) =>
-          m.values.fold(0, (s, i) => s + i.quantity)),
-    );
-
+    final cartCount = ref.watch(cartProvider.select((s) => s.totalCount));
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: IndexedStack(index: tab, children: _screens),
+      backgroundColor: AppTheme.bg,
+      body: child,
       bottomNavigationBar: KarumBottomNav(
-        activeIndex: tab,
-        cartBadge: cartCount,
-        onTap: (i) => ref.read(tabIndexProvider.notifier).state = i,
+        location: location,
+        cartCount: cartCount,
       ),
-    );
-  }
-}
-
-// ── Placeholder for unbuilt screens ──────────────────────────────────────────
-
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  const _PlaceholderScreen({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_forward_ios_rounded,
-              color: AppColors.ink, size: 18),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(title),
-      ),
-      body: const SizedBox.shrink(),
     );
   }
 }
