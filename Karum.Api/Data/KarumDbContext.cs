@@ -37,6 +37,10 @@ namespace Karum.Api.Data
         public DbSet<ErrorLog> ErrorLogs { get; set; }
         public DbSet<RetailerPoints> RetailerPoints { get; set; }
         public DbSet<PointsTransaction> PointsTransactions { get; set; }
+        public DbSet<RetailerAddress> RetailerAddresses { get; set; }
+        public DbSet<SupportTicket> SupportTickets { get; set; }
+        public DbSet<SupportTicketMessage> SupportTicketMessages { get; set; }
+        public DbSet<SupportMacro> SupportMacros { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -261,6 +265,51 @@ namespace Karum.Api.Data
                 .WithMany()
                 .HasForeignKey(pt => pt.OrderId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<RetailerAddress>()
+                .HasOne(a => a.Retailer)
+                .WithMany()
+                .HasForeignKey(a => a.RetailerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<RetailerAddress>()
+                .HasIndex(a => new { a.RetailerId, a.IsDefault });
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasOne(t => t.Retailer)
+                .WithMany()
+                .HasForeignKey(t => t.RetailerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasOne(t => t.Order)
+                .WithMany()
+                .HasForeignKey(t => t.OrderId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasOne(t => t.AssignedToAdmin)
+                .WithMany()
+                .HasForeignKey(t => t.AssignedToAdminId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasIndex(t => new { t.Status, t.AssignedToAdminId, t.UpdatedAt });
+
+            modelBuilder.Entity<SupportTicketMessage>()
+                .HasOne(m => m.Ticket)
+                .WithMany(t => t.Messages)
+                .HasForeignKey(m => m.TicketId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupportTicketMessage>()
+                .HasOne(m => m.SenderUser)
+                .WithMany()
+                .HasForeignKey(m => m.SenderUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<SupportMacro>()
+                .HasIndex(m => new { m.IsActive, m.SortOrder });
         }
     }
 }

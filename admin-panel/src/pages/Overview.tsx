@@ -4,6 +4,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { useOverview } from '../hooks/useOverview'
+import { useRealtimeMetrics } from '../hooks/useRealtimeMetrics'
 import { AR } from '../constants/arabic'
 import { ROUTES } from '../constants/routes'
 import { TopBar } from '../components/layout/TopBar'
@@ -47,6 +48,7 @@ const STATUS_LABEL: Record<string, string> = {
 export default function Overview() {
   const [period, setPeriod] = useState('30d')
   const { data, isLoading } = useOverview(period)
+  const realtime = useRealtimeMetrics().data
   const navigate = useNavigate()
 
   const kpis = data?.kpis
@@ -110,6 +112,8 @@ export default function Overview() {
             />
           </KpiStrip>
         )}
+
+        <RealtimeCapacityPanel data={realtime} />
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20 }}>
 
@@ -323,6 +327,71 @@ export default function Overview() {
         </div>
       </div>
     </>
+  )
+}
+
+function RealtimeCapacityPanel({ data }: { data?: import('../types').RealtimeMetrics }) {
+  const active = data?.activeConnections ?? 0
+  const total = Math.max(data?.totalConnections ?? 0, 1)
+  const ratio = Math.min(1, active / total)
+  const eventEntries = Object.entries(data?.eventsByType ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4)
+
+  return (
+    <div
+      style={{
+        borderRadius: 14,
+        border: '1px solid color-mix(in srgb, var(--brand) 35%, var(--line))',
+        background:
+          'linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, white), color-mix(in srgb, var(--surface) 85%, var(--brand) 15%))',
+        boxShadow: 'var(--shadow-1)',
+        padding: 16,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div>
+          <div style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 600 }}>Realtime Capacity</div>
+          <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: '-.3px' }}>SignalR + Backplane Health</div>
+        </div>
+        <Badge variant="blue">{active.toLocaleString('ar-IQ')} حيّ</Badge>
+      </div>
+
+      <div style={{ height: 8, borderRadius: 999, background: 'color-mix(in srgb, var(--line) 80%, white)', overflow: 'hidden' }}>
+        <div
+          style={{
+            width: `${Math.max(3, ratio * 100)}%`,
+            height: '100%',
+            background: ratio > 0.75 ? 'var(--amber)' : 'var(--brand)',
+            transition: 'width .35s ease',
+          }}
+        />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 10, marginTop: 12 }}>
+        <MetricMini label="إجمالي الاتصالات" value={(data?.totalConnections ?? 0).toLocaleString('ar-IQ')} />
+        <MetricMini label="إجمالي الفصل" value={(data?.totalDisconnections ?? 0).toLocaleString('ar-IQ')} />
+        <MetricMini label="الأحداث المنشورة" value={(data?.totalEventsPublished ?? 0).toLocaleString('ar-IQ')} />
+      </div>
+
+      {eventEntries.length > 0 && (
+        <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 8 }}>
+          {eventEntries.map(([k, v]) => (
+            <div key={k} style={{ background: 'var(--surface)', border: '1px solid var(--line-2)', borderRadius: 8, padding: '8px 9px' }}>
+              <div style={{ fontSize: 10, color: 'var(--ink-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k}</div>
+              <div style={{ fontWeight: 800, fontSize: 13 }}>{v.toLocaleString('ar-IQ')}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MetricMini({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--line-2)', borderRadius: 8, padding: '8px 10px' }}>
+      <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>{label}</div>
+      <div style={{ fontWeight: 800, fontSize: 14 }}>{value}</div>
+    </div>
   )
 }
 

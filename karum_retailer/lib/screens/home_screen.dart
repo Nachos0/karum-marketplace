@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/repository.dart';
-import '../data/models.dart';
 import '../data/api_models.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
@@ -102,36 +101,29 @@ class HomeScreen extends ConsumerWidget {
                             itemBuilder: (context, i) => CategoryTile(cat: cats[i].toCategory()),
                           ),
                         ),
-                        loading: () => SizedBox(
-                          height: 108,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: CATS.length > 8 ? 8 : CATS.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
-                            itemBuilder: (context, i) => CategoryTile(cat: CATS[i]),
-                          ),
-                        ),
-                        error: (_, __) => SizedBox(
-                          height: 108,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: CATS.length > 8 ? 8 : CATS.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
-                            itemBuilder: (context, i) => CategoryTile(cat: CATS[i]),
-                          ),
-                        ),
+                        loading: () => _SkeletonRow(count: 6, width: 78, height: 108),
+                        error: (_, __) => _SkeletonRow(count: 6, width: 78, height: 108),
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    // Flash deals
+                    // Flash deals — from promotions endpoint, fallback to discounted top sellers
                     FadeSlideIn(
                       delay: const Duration(milliseconds: 300),
-                      child: homeFeed.when(
-                        data: (feed) => _FlashDeals(products: feed.topSellers.take(4).map((p) => p.toProduct()).toList()),
-                        loading: () => _FlashDeals(products: PRODUCTS.where((p) => p.discount != null).take(4).toList()),
-                        error: (_, __) => _FlashDeals(products: PRODUCTS.where((p) => p.discount != null).take(4).toList()),
-                      ),
+                      child: Consumer(builder: (ctx, ref, _) {
+                        final promos = ref.watch(activePromotionsProvider).valueOrNull;
+                        final feed = ref.watch(homeFeedProvider).valueOrNull;
+                        final List<ApiProduct> deals;
+                        if (promos != null && promos.isNotEmpty) {
+                          deals = promos.take(4).toList();
+                        } else if (feed != null) {
+                          deals = feed.topSellers.where((p) => p.discount > 0).take(4).toList();
+                          if (deals.isEmpty) return const SizedBox.shrink();
+                        } else {
+                          deals = const [];
+                        }
+                        return _FlashDeals(apiProducts: deals);
+                      }),
                     ),
                     const SizedBox(height: 16),
 
@@ -151,15 +143,9 @@ class HomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                     homeFeed.when(
-                      data: (feed) => _HorizontalCards(
-                        products: feed.topSellers.map((p) => p.toProduct()).toList(),
-                      ),
-                      loading: () => _HorizontalCards(
-                        products: PRODUCTS.where((p) => p.hot || p.rating >= 4.7).take(6).toList(),
-                      ),
-                      error: (_, __) => _HorizontalCards(
-                        products: PRODUCTS.where((p) => p.hot || p.rating >= 4.7).take(6).toList(),
-                      ),
+                      data: (feed) => _HorizontalCards(apiProducts: feed.topSellers),
+                      loading: () => _SkeletonRow(count: 4, width: 140, height: 240),
+                      error: (_, __) => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: 16),
 
@@ -179,26 +165,21 @@ class HomeScreen extends ConsumerWidget {
                         )).toList(),
                       ),
                       loading: () => Column(
-                        children: MERCHANTS.where((m) => m.premier).map((m) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: MerchantCard(merchant: m),
-                        )).toList(),
+                        children: List.generate(2, (_) => const Padding(
+                          padding: EdgeInsets.only(bottom: 10),
+                          child: _SkeletonBox(height: 100),
+                        )),
                       ),
-                      error: (_, __) => Column(
-                        children: MERCHANTS.where((m) => m.premier).map((m) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: MerchantCard(merchant: m),
-                        )).toList(),
-                      ),
+                      error: (_, __) => const SizedBox.shrink(),
                     ),
 
                     // New products
                     SectionHeader(title: 'منتجات جديدة', action: 'الكل'),
                     const SizedBox(height: 10),
                     homeFeed.when(
-                      data: (feed) => _HorizontalCards(products: feed.newArrivals.take(6).map((p) => p.toProduct()).toList()),
-                      loading: () => _HorizontalCards(products: PRODUCTS.where((p) => p.isNew).take(4).toList()),
-                      error: (_, __) => _HorizontalCards(products: PRODUCTS.where((p) => p.isNew).take(4).toList()),
+                      data: (feed) => _HorizontalCards(apiProducts: feed.newArrivals.take(6).toList()),
+                      loading: () => _SkeletonRow(count: 4, width: 140, height: 240),
+                      error: (_, __) => const SizedBox.shrink(),
                     ),
                     const SizedBox(height: 16),
 
@@ -353,43 +334,62 @@ class _ActiveOrderWidget extends ConsumerStatefulWidget {
 }
 
 class _ActiveOrderWidgetState extends ConsumerState<_ActiveOrderWidget> {
-  double _progress = 0.64;
-  Timer? _timer;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 800), (_) {
-      setState(() => _progress = (_progress + 0.002).clamp(0.0, 0.98));
+    // Poll for order status changes every 30 seconds
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        ref.invalidate(activeOrdersProvider);
+        ref.invalidate(ordersProvider);
+      }
     });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _refreshTimer?.cancel();
     super.dispose();
+  }
+
+  String _statusLabel(String status) {
+    switch (status.toLowerCase()) {
+      case 'accepted': return 'تم القبول';
+      case 'preparing': return 'قيد التجهيز';
+      case 'outfordelivery': return 'في الطريق';
+      default: return 'بانتظار التأكيد';
+    }
+  }
+
+  double _progressFor(String status) {
+    switch (status.toLowerCase()) {
+      case 'accepted': return 0.25;
+      case 'preparing': return 0.55;
+      case 'outfordelivery': return 0.85;
+      default: return 0.1;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeAsync = ref.watch(activeOrderProvider);
-    final apiOrder = activeAsync.valueOrNull;
+    final ordersAsync = ref.watch(ordersProvider);
+    final allOrders = ordersAsync.valueOrNull ?? [];
+    final activeOrders = allOrders.where((o) {
+      final s = o.status.toLowerCase();
+      return s == 'pending' || s == 'accepted' || s == 'preparing' || s == 'outfordelivery';
+    }).toList();
 
-    // Fallback to static data while API loads
-    if (activeAsync.isLoading) return const SizedBox.shrink();
-    if (apiOrder == null) return const SizedBox.shrink();
+    if (ordersAsync.isLoading && allOrders.isEmpty) return const SizedBox.shrink();
+    if (activeOrders.isEmpty) return const SizedBox.shrink();
 
-    final orderId = apiOrder.id;
-    final merchantShort = apiOrder.merchantName;
-
+    final order = activeOrders.first;
     return GestureDetector(
-      onTap: () => context.push('/order/$orderId'),
+      onTap: () => _showActiveOrdersSheet(context, activeOrders),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.ink,
-          borderRadius: BorderRadius.circular(18),
-        ),
+        decoration: BoxDecoration(color: AppTheme.ink, borderRadius: BorderRadius.circular(18)),
         child: Column(
           children: [
             Row(
@@ -397,67 +397,40 @@ class _ActiveOrderWidgetState extends ConsumerState<_ActiveOrderWidget> {
                 Container(
                   width: 42, height: 42,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const Center(child: Icon(Icons.local_shipping_outlined, size: 20, color: Colors.white)),
-                      Positioned(
-                        top: -2, right: -2,
-                        child: Container(
-                          width: 10, height: 10,
-                          decoration: BoxDecoration(
-                            color: AppTheme.green,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppTheme.ink, width: 2),
-                          ),
-                        ),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    const Center(child: Icon(Icons.local_shipping_outlined, size: 20, color: Colors.white)),
+                    Positioned(top: -2, right: -2,
+                      child: Container(width: 10, height: 10,
+                        decoration: BoxDecoration(color: AppTheme.green, shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.ink, width: 2)),
                       ),
-                    ],
-                  ),
+                    ),
+                  ]),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '#${apiOrder.orderNumber}',
-                            style: AppTheme.mono(
-                              fontSize: 10, color: Colors.white.withOpacity(0.65),
-                              fontWeight: FontWeight.w600, letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              'في الطريق',
-                              style: AppTheme.cairo(fontSize: 9.5, color: Colors.white, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text('${arnFormat(activeOrders.length)} طلبات قيد التنفيذ',
+                        style: AppTheme.cairo(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w900)),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(5)),
+                        child: Text(_statusLabel(order.status),
+                          style: AppTheme.cairo(fontSize: 9.5, color: Colors.white, fontWeight: FontWeight.w700)),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'طلبك في الطريق إليك',
-                        style: AppTheme.cairo(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.2),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$merchantShort · يتم التواصل من قِبل الموزّع عند الاقتراب',
-                        style: AppTheme.cairo(fontSize: 10.5, color: Colors.white.withOpacity(0.7)),
-                      ),
-                    ],
-                  ),
+                    ]),
+                    const SizedBox(height: 3),
+                    Text('#${order.orderNumber} · ${order.merchantName}',
+                      style: AppTheme.cairo(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.9))),
+                    const SizedBox(height: 2),
+                    Text('اضغط لعرض القائمة الكاملة',
+                      style: AppTheme.cairo(fontSize: 11, color: Colors.white.withValues(alpha: 0.8), fontWeight: FontWeight.w600)),
+                  ]),
                 ),
                 const Icon(Icons.arrow_back_ios, size: 14, color: Colors.white),
               ],
@@ -466,20 +439,73 @@ class _ActiveOrderWidgetState extends ConsumerState<_ActiveOrderWidget> {
             ClipRRect(
               borderRadius: BorderRadius.circular(3),
               child: LinearProgressIndicator(
-                value: _progress,
-                backgroundColor: Colors.white.withOpacity(0.12),
+                value: _progressFor(order.status),
+                backgroundColor: Colors.white.withValues(alpha: 0.12),
                 valueColor: const AlwaysStoppedAnimation(AppTheme.brand),
                 minHeight: 5,
               ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: ['قيد التجهيز', 'في الطريق', 'سُلِّم'].map((l) =>
-                Text(l, style: AppTheme.mono(fontSize: 9.5, color: Colors.white.withOpacity(0.6))),
-              ).toList(),
-            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showActiveOrdersSheet(BuildContext context, List<ApiOrder> activeOrders) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (_) => SafeArea(
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+          itemCount: activeOrders.length + 1,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (ctx, i) {
+            if (i == 0) {
+              return Container(
+                padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+                child: Text(
+                  'الطلبات قيد التنفيذ (${arnFormat(activeOrders.length)})',
+                  style: AppTheme.cairo(fontSize: 14, fontWeight: FontWeight.w900),
+                ),
+              );
+            }
+            final o = activeOrders[i - 1];
+            return GestureDetector(
+              onTap: () {
+                Navigator.of(ctx).pop();
+                context.push('/order/${o.id}');
+              },
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.bg,
+                  border: Border.all(color: AppTheme.line),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('#${o.orderNumber}', style: AppTheme.mono(fontSize: 10.5, color: AppTheme.ink3)),
+                          const SizedBox(height: 2),
+                          Text(o.merchantName, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Text(_statusLabel(o.status), style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.brand)),
+                        ],
+                      ),
+                    ),
+                    Text(fmtIQD(o.finalTotalIQD), style: AppTheme.mono(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -740,20 +766,27 @@ class _MicroStat extends StatelessWidget {
 }
 
 class _FlashDeals extends StatefulWidget {
-  final List<Product> products;
-  const _FlashDeals({required this.products});
+  final List<ApiProduct> apiProducts;
+  const _FlashDeals({required this.apiProducts});
   @override
   State<_FlashDeals> createState() => _FlashDealsState();
 }
 
 class _FlashDealsState extends State<_FlashDeals> {
-  int _seconds = 8 * 3600 + 24 * 60 + 12;
+  late int _seconds;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    final expiries = widget.apiProducts
+        .map((p) => p.secondsRemaining)
+        .whereType<int>()
+        .where((s) => s > 0)
+        .toList();
+    _seconds = expiries.isNotEmpty ? expiries.reduce((a, b) => a < b ? a : b) : 0;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _seconds <= 0) return;
       setState(() => _seconds = (_seconds - 1).clamp(0, 999999));
     });
   }
@@ -793,14 +826,17 @@ class _FlashDealsState extends State<_FlashDeals> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(5)),
               child: Text(
-                'ينتهي خلال ${_fmt(_seconds)}',
+                _seconds > 0 ? 'ينتهي خلال ${_fmt(_seconds)}' : 'العروض متاحة الآن',
                 style: AppTheme.mono(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.brand),
               ),
             ),
           ],
         ),
         const SizedBox(height: 10),
-        _HorizontalCards(products: widget.products),
+        if (widget.apiProducts.isEmpty)
+          _SkeletonRow(count: 4, width: 140, height: 240)
+        else
+          _HorizontalCards(apiProducts: widget.apiProducts),
       ],
     );
   }
@@ -808,8 +844,8 @@ class _FlashDealsState extends State<_FlashDeals> {
 
 // Horizontal scrolling row of item cards — same card, consistent width
 class _HorizontalCards extends StatelessWidget {
-  final List<Product> products;
-  const _HorizontalCards({required this.products});
+  final List<ApiProduct> apiProducts;
+  const _HorizontalCards({required this.apiProducts});
 
   @override
   Widget build(BuildContext context) {
@@ -819,9 +855,17 @@ class _HorizontalCards extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
-        itemCount: products.length,
+        itemCount: apiProducts.length,
         separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (context, i) => SizedBox(width: cardW, child: ItemCard(product: products[i])),
+        itemBuilder: (context, i) {
+          final ap = apiProducts[i];
+          final m = ApiMerchant(
+            id: ap.merchantId, storeName: ap.merchantName,
+            minimumOrderValueIQD: ap.merchantMinimumOrderIQD > 0 ? ap.merchantMinimumOrderIQD : 50000,
+            verificationStatus: '', isPremier: false, isVerified: true,
+          ).toMerchant();
+          return SizedBox(width: cardW, child: ItemCard(product: ap.toProduct(), merchant: m));
+        },
       ),
     );
   }
@@ -990,6 +1034,45 @@ class _BusinessInsight extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SkeletonBox extends StatelessWidget {
+  final double height;
+  final double? width;
+  const _SkeletonBox({required this.height, this.width});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppTheme.surface2,
+        borderRadius: BorderRadius.circular(12),
+      ),
+    );
+  }
+}
+
+class _SkeletonRow extends StatelessWidget {
+  final int count;
+  final double width;
+  final double height;
+  const _SkeletonRow({required this.count, required this.width, required this.height});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: count,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, __) => _SkeletonBox(height: height, width: width),
       ),
     );
   }

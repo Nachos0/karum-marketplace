@@ -17,6 +17,12 @@ abstract final class ApiEndpoints {
   static const retailerWallet      = '$_base/retailers/me/wallet';
   static const retailerReferral    = '$_base/retailers/me/referral';
   static const reorderSuggestions  = '$_base/retailers/me/reorder-suggestions';
+  static const retailerAddresses   = '$_base/retailers/me/addresses';
+  static String retailerAddress(String id) => '$_base/retailers/me/addresses/$id';
+  static String retailerAddressDefault(String id) => '$_base/retailers/me/addresses/$id/default';
+  static const supportTickets      = '$_base/retailers/me/support/tickets';
+  static String supportTicket(String id) => '$_base/retailers/me/support/tickets/$id';
+  static String supportTicketMessages(String id) => '$_base/retailers/me/support/tickets/$id/messages';
 
   // ── Notifications ─────────────────────────────────────────────
   static const notifications       = '$_base/notifications/me';

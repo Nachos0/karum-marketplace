@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Karum.Api.Data;
+using Karum.Api.Hubs;
 using Karum.Api.Models;
 using Karum.Api.Services;
 using System;
@@ -10,6 +11,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 
 namespace Karum.Api.Controllers
 {
@@ -19,11 +21,15 @@ namespace Karum.Api.Controllers
     {
         private readonly KarumDbContext _context;
         private readonly INotificationDeliveryService _notificationService;
+        private readonly IHubContext<RealtimeHub> _hub;
+        private readonly RealtimeMetricsService _metrics;
 
-        public OrdersController(KarumDbContext context, INotificationDeliveryService notificationService)
+        public OrdersController(KarumDbContext context, INotificationDeliveryService notificationService, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics)
         {
             _context = context;
             _notificationService = notificationService;
+            _hub = hub;
+            _metrics = metrics;
         }
 
         [HttpPost]
@@ -277,6 +283,12 @@ namespace Karum.Api.Controllers
 
                 await _notificationService.SendNotificationAsync(merchant.Id, "طلب جديد",
                     $"طلب جديد بقيمة {finalBillIQD:N0} د.ع", NotificationType.NewOrder, order.Id.ToString());
+                await _hub.Clients.Group($"user:{retailerId}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = order.Status.ToString() });
+                _metrics.EventPublished("order.updated");
+                await _hub.Clients.Group($"user:{merchant.Id}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = order.Status.ToString() });
+                _metrics.EventPublished("order.updated");
+                await _hub.Clients.Group($"user:{merchant.Id}").SendAsync("notification.created", new { orderId = order.Id, type = "NewOrder" });
+                _metrics.EventPublished("notification.created");
 
                 // Award points: 100 points per 50,000 IQD spent
                 const decimal pointsPerIQD = 100m / 50000m;

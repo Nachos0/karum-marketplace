@@ -1,7 +1,10 @@
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { useRealtime } from '../../hooks/useRealtime'
 
 export function Layout() {
+  useRealtime()
+
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)' }}>
       <Sidebar />

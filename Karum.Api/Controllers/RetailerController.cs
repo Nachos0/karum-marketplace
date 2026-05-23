@@ -6,9 +6,12 @@ using System.Security.Claims;
 using System.Diagnostics;
 using System;
 using Karum.Api.Data;
+using Karum.Api.Hubs;
 using Karum.Api.Models;
 using Karum.Api.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Karum.Api.Controllers
 {
@@ -18,8 +21,11 @@ namespace Karum.Api.Controllers
     public class RetailerController : ControllerBase
     {
         private readonly KarumDbContext _context;
+        private readonly IHubContext<RealtimeHub> _hub;
+        private readonly RealtimeMetricsService _metrics;
+        private readonly IdempotencyService _idempotency;
 
-        public RetailerController(KarumDbContext context) { _context = context; }
+        public RetailerController(KarumDbContext context, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics, IdempotencyService idempotency) { _context = context; _hub = hub; _metrics = metrics; _idempotency = idempotency; }
 
         [HttpGet("me")]
         public async Task<IActionResult> GetMe()
@@ -52,6 +58,7 @@ namespace Karum.Api.Controllers
                         shopName = retailer.StoreName,
                         retailer.PhoneNumber,
                         retailer.PhotoUrl,
+                        retailer.Address,
                         neighborhoodZoneId = retailer.NeighborhoodZoneId,
                         neighborhoodZoneName = retailer.NeighborhoodZone != null ? retailer.NeighborhoodZone.NeighborhoodName : "",
                         retailer.City,
@@ -62,6 +69,61 @@ namespace Karum.Api.Controllers
                         pointsToNextReward,
                         nextRewardThreshold
                     }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpPatch("me")]
+        public async Task<IActionResult> UpdateMe([FromBody] UpdateRetailerMeDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var retailerId = GetCurrentUserId();
+                if (retailerId == Guid.Empty) return Unauthorized();
+
+                var retailer = await _context.Retailers.FirstOrDefaultAsync(r => r.Id == retailerId);
+                if (retailer == null) return NotFound(new { success = false, message = "البقال غير موجود" });
+
+                if (!string.IsNullOrWhiteSpace(request.FullName))
+                    retailer.FullName = request.FullName.Trim();
+
+                if (!string.IsNullOrWhiteSpace(request.ShopName))
+                    retailer.StoreName = request.ShopName.Trim();
+
+                if (!string.IsNullOrWhiteSpace(request.City))
+                    retailer.City = request.City.Trim();
+
+                if (!string.IsNullOrWhiteSpace(request.Address))
+                    retailer.Address = request.Address.Trim();
+
+                if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
+                    retailer.PhoneNumber = request.PhoneNumber.Trim();
+
+                retailer.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        retailer.Id,
+                        retailer.FullName,
+                        shopName = retailer.StoreName,
+                        retailer.PhoneNumber,
+                        retailer.PhotoUrl,
+                        retailer.Address,
+                        retailer.City,
+                    },
+                    message = "تم تحديث البيانات"
                 });
             }
             catch (Exception ex)
@@ -838,9 +900,13 @@ namespace Karum.Api.Controllers
                     {
                         p.Id,
                         p.ProductId,
+                        merchantId = p.Product.MerchantId,
                         productName = p.Product.NameAr,
+                        category = p.Product.Category,
+                        unit = p.Product.Unit.ToString(),
                         imageUrl = p.Product.ImageUrl,
                         merchantName = p.Product.Merchant?.StoreName ?? "",
+                        stockQuantity = p.Product.StockQuantity,
                         originalPriceIQD = basePriceIQD,
                         dealPriceIQD,
                         discountType = p.DiscountType.ToString(),
@@ -860,6 +926,273 @@ namespace Karum.Api.Controllers
                 await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
             }
+        }
+
+        [HttpGet("me/addresses")]
+        public async Task<IActionResult> GetMyAddresses()
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var addresses = await _context.RetailerAddresses
+                .Where(a => a.RetailerId == retailerId)
+                .OrderByDescending(a => a.IsDefault)
+                .ThenByDescending(a => a.UpdatedAt)
+                .Select(a => new { a.Id, a.Label, a.City, a.AddressLine, a.ContactPhone, a.IsDefault })
+                .ToListAsync();
+            return Ok(new { success = true, data = addresses });
+        }
+
+        [HttpPost("me/addresses")]
+        public async Task<IActionResult> CreateAddress([FromBody] UpsertRetailerAddressDto request)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Label) || string.IsNullOrWhiteSpace(request.AddressLine))
+                return BadRequest(new { success = false, message = "اسم العنوان والعنوان التفصيلي مطلوبان" });
+
+            var hasAny = await _context.RetailerAddresses.AnyAsync(a => a.RetailerId == retailerId);
+            var makeDefault = request.IsDefault || !hasAny;
+            if (makeDefault)
+            {
+                var defaults = await _context.RetailerAddresses.Where(a => a.RetailerId == retailerId && a.IsDefault).ToListAsync();
+                foreach (var d in defaults) d.IsDefault = false;
+            }
+
+            var address = new RetailerAddress
+            {
+                RetailerId = retailerId,
+                Label = request.Label.Trim(),
+                City = (request.City ?? "").Trim(),
+                AddressLine = request.AddressLine.Trim(),
+                ContactPhone = (request.ContactPhone ?? "").Trim(),
+                IsDefault = makeDefault
+            };
+            _context.RetailerAddresses.Add(address);
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, data = address, message = "تمت إضافة العنوان" });
+        }
+
+        [HttpPatch("me/addresses/{id:guid}")]
+        public async Task<IActionResult> UpdateAddress(Guid id, [FromBody] UpsertRetailerAddressDto request)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var address = await _context.RetailerAddresses.FirstOrDefaultAsync(a => a.Id == id && a.RetailerId == retailerId);
+            if (address == null) return NotFound(new { success = false, message = "العنوان غير موجود" });
+
+            if (!string.IsNullOrWhiteSpace(request.Label)) address.Label = request.Label.Trim();
+            if (!string.IsNullOrWhiteSpace(request.City)) address.City = request.City.Trim();
+            if (!string.IsNullOrWhiteSpace(request.AddressLine)) address.AddressLine = request.AddressLine.Trim();
+            if (!string.IsNullOrWhiteSpace(request.ContactPhone)) address.ContactPhone = request.ContactPhone.Trim();
+            address.UpdatedAt = DateTime.UtcNow;
+
+            if (request.IsDefault)
+            {
+                var defaults = await _context.RetailerAddresses.Where(a => a.RetailerId == retailerId && a.IsDefault && a.Id != id).ToListAsync();
+                foreach (var d in defaults) d.IsDefault = false;
+                address.IsDefault = true;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, data = address, message = "تم تحديث العنوان" });
+        }
+
+        [HttpPatch("me/addresses/{id:guid}/default")]
+        public async Task<IActionResult> SetDefaultAddress(Guid id)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var address = await _context.RetailerAddresses.FirstOrDefaultAsync(a => a.Id == id && a.RetailerId == retailerId);
+            if (address == null) return NotFound(new { success = false, message = "العنوان غير موجود" });
+
+            var defaults = await _context.RetailerAddresses.Where(a => a.RetailerId == retailerId && a.IsDefault && a.Id != id).ToListAsync();
+            foreach (var d in defaults) d.IsDefault = false;
+            address.IsDefault = true;
+            address.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, message = "تم تعيين العنوان الافتراضي" });
+        }
+
+        [HttpDelete("me/addresses/{id:guid}")]
+        public async Task<IActionResult> DeleteAddress(Guid id)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var address = await _context.RetailerAddresses.FirstOrDefaultAsync(a => a.Id == id && a.RetailerId == retailerId);
+            if (address == null) return NotFound(new { success = false, message = "العنوان غير موجود" });
+
+            var wasDefault = address.IsDefault;
+            _context.RetailerAddresses.Remove(address);
+            await _context.SaveChangesAsync();
+
+            if (wasDefault)
+            {
+                var fallback = await _context.RetailerAddresses.Where(a => a.RetailerId == retailerId).OrderByDescending(a => a.UpdatedAt).FirstOrDefaultAsync();
+                if (fallback != null)
+                {
+                    fallback.IsDefault = true;
+                    fallback.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                }
+            }
+            return Ok(new { success = true, message = "تم حذف العنوان" });
+        }
+
+        [HttpGet("me/support/tickets")]
+        public async Task<IActionResult> GetSupportTickets()
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var tickets = await _context.SupportTickets
+                .Where(t => t.RetailerId == retailerId)
+                .OrderByDescending(t => t.UpdatedAt)
+                .Select(t => new
+                {
+                    t.Id,
+                    t.Subject,
+                    t.Category,
+                    priority = t.Priority.ToString(),
+                    status = t.Status.ToString(),
+                    t.OrderId,
+                    t.OrderNumber,
+                    t.Source,
+                    t.AssignedToAdminId,
+                    t.CreatedAt,
+                    t.UpdatedAt,
+                    lastMessage = t.Messages
+                        .Where(m => !m.IsInternalNote)
+                        .OrderByDescending(m => m.CreatedAt)
+                        .Select(m => m.Message)
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
+            return Ok(new { success = true, data = tickets });
+        }
+
+        [HttpPost("me/support/tickets")]
+        [EnableRateLimiting("support-ticket-create")]
+        public async Task<IActionResult> CreateSupportTicket([FromBody] CreateSupportTicketDto request)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Subject) || string.IsNullOrWhiteSpace(request.Message))
+                return BadRequest(new { success = false, message = "عنوان التذكرة ورسالتها مطلوبان" });
+
+            Guid? orderId = null;
+            string? orderNumber = null;
+            if (request.OrderId.HasValue)
+            {
+                var order = await _context.Orders
+                    .Where(o => o.Id == request.OrderId.Value && o.RetailerId == retailerId)
+                    .Select(o => new { o.Id, o.OrderNumber })
+                    .FirstOrDefaultAsync();
+                if (order != null)
+                {
+                    orderId = order.Id;
+                    orderNumber = order.OrderNumber;
+                }
+            }
+
+            var ticket = new SupportTicket
+            {
+                RetailerId = retailerId,
+                Subject = request.Subject.Trim(),
+                Category = string.IsNullOrWhiteSpace(request.Category)
+                    ? (request.OrderId.HasValue ? "OrderIssue" : "General")
+                    : request.Category.Trim(),
+                Priority = Enum.TryParse<SupportTicketPriority>(request.Priority ?? "Normal", true, out var p)
+                    ? p
+                    : SupportTicketPriority.Normal,
+                Source = string.IsNullOrWhiteSpace(request.Source) ? "HelpCenter" : request.Source.Trim(),
+                OrderId = orderId,
+                OrderNumber = orderNumber,
+                Status = SupportTicketStatus.Open
+            };
+            _context.SupportTickets.Add(ticket);
+            _context.SupportTicketMessages.Add(new SupportTicketMessage
+            {
+                Ticket = ticket,
+                SenderUserId = retailerId,
+                IsFromSupportAgent = false,
+                Message = request.Message.Trim()
+            });
+            await _context.SaveChangesAsync();
+            await _hub.Clients.Group("admin-support").SendAsync("ticket.created", new { ticketId = ticket.Id, retailerId, orderId, orderNumber });
+            _metrics.EventPublished("ticket.created");
+            await _hub.Clients.Group($"user:{retailerId}").SendAsync("ticket.updated", new { ticketId = ticket.Id });
+            _metrics.EventPublished("ticket.updated");
+            return Ok(new { success = true, data = new { ticket.Id }, message = "تم إنشاء التذكرة" });
+        }
+
+        [HttpGet("me/support/tickets/{id:guid}")]
+        public async Task<IActionResult> GetSupportTicket(Guid id)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            var ticket = await _context.SupportTickets
+                .Include(t => t.Messages)
+                .FirstOrDefaultAsync(t => t.Id == id && t.RetailerId == retailerId);
+            if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    ticket.Id,
+                    ticket.Subject,
+                    ticket.Category,
+                    priority = ticket.Priority.ToString(),
+                    status = ticket.Status.ToString(),
+                    ticket.OrderId,
+                    ticket.OrderNumber,
+                    ticket.Source,
+                    ticket.AssignedToAdminId,
+                    ticket.CreatedAt,
+                    messages = ticket.Messages
+                        .Where(m => !m.IsInternalNote)
+                        .OrderBy(m => m.CreatedAt)
+                        .Select(m => new { m.Id, m.Message, m.IsFromSupportAgent, m.CreatedAt })
+                }
+            });
+        }
+
+        [HttpPost("me/support/tickets/{id:guid}/messages")]
+        [EnableRateLimiting("support-message-send")]
+        public async Task<IActionResult> AddSupportTicketMessage(Guid id, [FromBody] AddSupportMessageDto request)
+        {
+            var retailerId = GetCurrentUserId();
+            if (retailerId == Guid.Empty) return Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Message))
+                return BadRequest(new { success = false, message = "الرسالة مطلوبة" });
+            var idemKey = Request.Headers["Idempotency-Key"].ToString();
+            if (!string.IsNullOrWhiteSpace(idemKey))
+            {
+                var scope = $"retailer-support-msg:{retailerId}:{id}:{idemKey.Trim()}";
+                if (_idempotency.IsDuplicate(scope, TimeSpan.FromSeconds(30)))
+                    return Ok(new { success = true, message = "تم تجاهل إعادة الإرسال المكررة" });
+            }
+
+            var ticket = await _context.SupportTickets.FirstOrDefaultAsync(t => t.Id == id && t.RetailerId == retailerId);
+            if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+
+            _context.SupportTicketMessages.Add(new SupportTicketMessage
+            {
+                TicketId = id,
+                SenderUserId = retailerId,
+                IsFromSupportAgent = false,
+                Message = request.Message.Trim()
+            });
+            ticket.UpdatedAt = DateTime.UtcNow;
+            if (ticket.Status == SupportTicketStatus.Resolved || ticket.Status == SupportTicketStatus.Closed || ticket.Status == SupportTicketStatus.WaitingCustomer)
+                ticket.Status = SupportTicketStatus.InProgress;
+
+            await _context.SaveChangesAsync();
+            await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.message.created", new { ticketId = id, from = "retailer" });
+            _metrics.EventPublished("ticket.message.created");
+            await _hub.Clients.Group("admin-support").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
+            _metrics.EventPublished("ticket.updated");
+            return Ok(new { success = true, message = "تم إرسال الرسالة" });
         }
 
         private Guid GetCurrentUserId()
@@ -899,5 +1232,38 @@ namespace Karum.Api.Controllers
     {
         public Guid ProductId { get; set; }
         public int DefaultQuantity { get; set; } = 1;
+    }
+
+    public class UpdateRetailerMeDto
+    {
+        public string? FullName { get; set; }
+        public string? ShopName { get; set; }
+        public string? City { get; set; }
+        public string? Address { get; set; }
+        public string? PhoneNumber { get; set; }
+    }
+
+    public class UpsertRetailerAddressDto
+    {
+        public string? Label { get; set; }
+        public string? City { get; set; }
+        public string? AddressLine { get; set; }
+        public string? ContactPhone { get; set; }
+        public bool IsDefault { get; set; } = false;
+    }
+
+    public class CreateSupportTicketDto
+    {
+        public string? Subject { get; set; }
+        public string? Category { get; set; }
+        public string? Priority { get; set; }
+        public string? Source { get; set; }
+        public Guid? OrderId { get; set; }
+        public string? Message { get; set; }
+    }
+
+    public class AddSupportMessageDto
+    {
+        public string? Message { get; set; }
     }
 }

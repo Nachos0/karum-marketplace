@@ -11,6 +11,18 @@ echo ""
 # ── Backend ────────────────────────────────────────────────────────────────────
 echo "[1] Starting Backend API (port 5091)..."
 cd "$SCRIPT_DIR/Karum.Api"
+
+# DB preflight (PostgreSQL)
+if command -v pg_isready >/dev/null 2>&1; then
+    if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+        echo "    ERROR: PostgreSQL is not ready on localhost:5432"
+        echo "    Start PostgreSQL first, then run this script again."
+        exit 1
+    fi
+else
+    echo "    WARN: pg_isready not found; skipping DB readiness check."
+fi
+
 dotnet run &
 BACKEND_PID=$!
 echo "    PID: $BACKEND_PID"
@@ -51,8 +63,7 @@ echo "    PID: $ADMIN_PID"
 sleep 3
 
 # Open browsers
-xdg-open "http://localhost:5173" &>/dev/null &
-xdg-open "http://localhost:5174" &>/dev/null &
+
 
 # ── Flutter ────────────────────────────────────────────────────────────────────
 echo "[4] Starting Flutter Retailer App..."
@@ -67,7 +78,7 @@ if [ -n "$DEVICE" ]; then
         --dart-define=API_URL=http://10.0.2.2:5091/api
 else
     echo "    Target: Linux desktop"
-    flutter run -d linux \
+    flutter run -d linux  \
         --dart-define=API_URL=http://localhost:5091/api
 fi
 

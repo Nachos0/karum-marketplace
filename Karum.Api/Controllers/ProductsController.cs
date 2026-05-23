@@ -69,6 +69,19 @@ namespace Karum.Api.Controllers
                     .ToListAsync();
 
                 var productIdList = products.Select(p => p.Id).ToList();
+                var now = DateTime.UtcNow;
+                var activePromos = await _context.Promotions
+                    .Where(pr => productIdList.Contains(pr.ProductId) &&
+                                 pr.IsActive &&
+                                 pr.StartsAt <= now &&
+                                 pr.EndsAt >= now &&
+                                 (pr.MaxRedemptions == null || pr.RedeemedCount < pr.MaxRedemptions))
+                    .GroupBy(pr => pr.ProductId)
+                    .Select(g => g.OrderByDescending(x => x.DiscountType == Models.DiscountType.Percentage ? x.DiscountValue : 0)
+                                  .ThenBy(x => x.EndsAt)
+                                  .First())
+                    .ToListAsync();
+                var promoByProduct = activePromos.ToDictionary(p => p.ProductId, p => p);
                 var weekAgo = DateTime.UtcNow.AddDays(-7);
                 var weeklyCounts = await _context.OrderItems
                     .Include(oi => oi.Order)
@@ -81,15 +94,30 @@ namespace Karum.Api.Controllers
 
                 var result = products.Select(p => new
                 {
+                    Promo = promoByProduct.TryGetValue(p.Id, out var promo) ? promo : null,
+                    BasePriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate,
                     p.Id, p.NameAr, p.NameEn, p.Description, p.Category, p.SubCategory,
                     p.BasePriceUSD,
-                    BasePriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate,
                     Unit = p.Unit.ToString(), p.ImageUrl, p.MerchantId,
                     MerchantName = p.Merchant?.StoreName ?? "",
                     MerchantLogoUrl = p.Merchant?.LogoUrl ?? "",
                     p.StockQuantity, p.MinOrderQuantity, p.IsFeatured,
                     IsNew = (DateTime.UtcNow - p.CreatedAt).TotalDays <= 14,
-                    Discount = 0,
+                    originalPriceIQD = p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate,
+                    dealPriceIQD = promoByProduct.TryGetValue(p.Id, out var pr)
+                        ? (pr.DiscountType == Models.DiscountType.Percentage
+                            ? (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) * (1 - pr.DiscountValue / 100m)
+                            : Math.Max(0, (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) - pr.DiscountValue))
+                        : (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate),
+                    Discount = promoByProduct.TryGetValue(p.Id, out var p2)
+                        ? (p2.DiscountType == Models.DiscountType.Percentage
+                            ? (int)Math.Round(p2.DiscountValue)
+                            : (int)Math.Round(((p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate) > 0
+                                ? (p2.DiscountValue / (p.BasePriceIQD > 0 ? p.BasePriceIQD : p.BasePriceUSD * exchangeRate)) * 100m
+                                : 0m)))
+                        : 0,
+                    discountType = promoByProduct.TryGetValue(p.Id, out var p3) ? p3.DiscountType.ToString() : null,
+                    discountValue = promoByProduct.TryGetValue(p.Id, out var p4) ? p4.DiscountValue : (decimal?)null,
                     StockStatus = p.StockQuantity == 0 ? "نفدت الكمية" : p.StockQuantity <= p.ReorderPoint ? "كمية محدودة" : "متوفر",
                     PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).OrderBy(t => t.MinQuantity),
                     weeklyOrderCount = weeklyCountDict.GetValueOrDefault(p.Id, 0)
@@ -205,6 +233,23 @@ namespace Karum.Api.Controllers
                 }
 
                 var basePriceIQD = product.BasePriceIQD > 0 ? product.BasePriceIQD : product.BasePriceUSD * exchangeRate;
+                var now = DateTime.UtcNow;
+                var activePromo = await _context.Promotions
+                    .Where(pr => pr.ProductId == product.Id &&
+                                 pr.IsActive &&
+                                 pr.StartsAt <= now &&
+                                 pr.EndsAt >= now &&
+                                 (pr.MaxRedemptions == null || pr.RedeemedCount < pr.MaxRedemptions))
+                    .OrderByDescending(pr => pr.DiscountType == Models.DiscountType.Percentage ? pr.DiscountValue : 0)
+                    .ThenBy(pr => pr.EndsAt)
+                    .FirstOrDefaultAsync();
+
+                var dealPriceIQD = activePromo == null
+                    ? basePriceIQD
+                    : (activePromo.DiscountType == Models.DiscountType.Percentage
+                        ? basePriceIQD * (1 - activePromo.DiscountValue / 100m)
+                        : Math.Max(0, basePriceIQD - activePromo.DiscountValue));
+
                 string stockStatus = product.StockQuantity == 0 ? "نفدت الكمية"
                     : product.StockQuantity <= product.ReorderPoint ? "كمية محدودة"
                     : "متوفر";
@@ -222,6 +267,15 @@ namespace Karum.Api.Controllers
                         product.SubCategory,
                         product.BasePriceUSD,
                         BasePriceIQD = basePriceIQD,
+                        originalPriceIQD = basePriceIQD,
+                        dealPriceIQD = dealPriceIQD,
+                        Discount = activePromo == null
+                            ? 0
+                            : (activePromo.DiscountType == Models.DiscountType.Percentage
+                                ? (int)Math.Round(activePromo.DiscountValue)
+                                : (int)Math.Round(basePriceIQD > 0 ? (activePromo.DiscountValue / basePriceIQD) * 100m : 0m)),
+                        discountType = activePromo?.DiscountType.ToString(),
+                        discountValue = activePromo?.DiscountValue,
                         Unit = product.Unit.ToString(),
                         product.ImageUrl,
                         product.StockQuantity,

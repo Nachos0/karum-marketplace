@@ -9,6 +9,7 @@ import Login from './pages/Login'
 import Overview from './pages/Overview'
 import Orders from './pages/Orders'
 import Disputes from './pages/Disputes'
+import Support from './pages/Support'
 import Merchants from './pages/Merchants'
 import Retailers from './pages/Retailers'
 import Catalog from './pages/Catalog'
@@ -47,6 +48,7 @@ export default function App() {
           <Route path={ROUTES.OVERVIEW}   element={<Overview />} />
           <Route path={ROUTES.ORDERS}     element={<Guarded path={ROUTES.ORDERS}     element={<Orders />} />} />
           <Route path={ROUTES.DISPUTES}   element={<Guarded path={ROUTES.DISPUTES}   element={<Disputes />} />} />
+          <Route path={ROUTES.SUPPORT}    element={<Guarded path={ROUTES.SUPPORT}    element={<Support />} />} />
           <Route path={ROUTES.MERCHANTS}  element={<Guarded path={ROUTES.MERCHANTS}  element={<Merchants />} />} />
           <Route path={ROUTES.RETAILERS}  element={<Guarded path={ROUTES.RETAILERS}  element={<Retailers />} />} />
           <Route path={ROUTES.CATALOG}    element={<Guarded path={ROUTES.CATALOG}    element={<Catalog />} />} />

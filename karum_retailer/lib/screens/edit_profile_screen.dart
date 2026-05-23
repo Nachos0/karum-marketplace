@@ -47,6 +47,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _ownerName.text = retailer.fullName.isNotEmpty ? retailer.fullName : USER.ownerName;
     _phone.text     = retailer.phone.isNotEmpty    ? retailer.phone    : USER.phone;
     _city.text      = retailer.city ?? USER.city;
+    _address.text   = retailer.address ?? USER.address;
   }
 
   Future<void> _save() async {
@@ -57,16 +58,26 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         'shopName': _shopName.text.trim(),
         'fullName': _ownerName.text.trim(),
         'city': _city.text.trim(),
+        'address': _address.text.trim(),
+        if (_phone.text.trim().isNotEmpty) 'phoneNumber': _phone.text.trim(),
       });
       ref.invalidate(retailerMeProvider);
-    } catch (_) {
-      // Best-effort — show saved anyway for UX
+      if (!mounted) return;
+      setState(() { _saving = false; _saved = true; });
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted) context.pop();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('فشل الحفظ، حاول مجدداً', style: AppTheme.cairo(fontSize: 12, color: Colors.white)),
+          backgroundColor: AppTheme.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
-    if (!mounted) return;
-    setState(() { _saving = false; _saved = true; });
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (mounted) context.pop();
-    });
   }
 
   @override

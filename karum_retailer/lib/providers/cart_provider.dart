@@ -120,7 +120,7 @@ class CartState {
       final freeAt = meta?.freeDeliveryAt ?? 0;
       final fee = meta?.deliveryFee ?? 0;
       final deliveryCost = (freeAt > 0 && subtotal >= freeAt) ? 0 : fee;
-      final tax = (subtotal * 0.05).round();
+      final tax = 0;
       final total = subtotal + deliveryCost + tax;
       return CartGroup(
         merchantId: mId,
@@ -166,7 +166,7 @@ class CartNotifier extends Notifier<CartState> {
     }
     final merchants = Map<String, _MerchantMeta>.from(state._merchants);
     merchants[m.id] = _MerchantMeta(
-      name: m.short, color: m.color, minOrder: m.minOrder,
+      name: m.name, color: m.color, minOrder: m.minOrder,
       deliveryFee: m.deliveryFee, freeDeliveryAt: m.freeDeliveryAt,
       delivery: m.delivery,
     );

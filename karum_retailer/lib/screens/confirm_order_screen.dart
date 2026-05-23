@@ -11,7 +11,8 @@ import '../widgets/pressable.dart';
 
 class ConfirmOrderScreen extends ConsumerStatefulWidget {
   final String merchantId;
-  const ConfirmOrderScreen({super.key, required this.merchantId});
+  final String? deliveryAddress;
+  const ConfirmOrderScreen({super.key, required this.merchantId, this.deliveryAddress});
 
   @override
   ConsumerState<ConfirmOrderScreen> createState() => _ConfirmOrderScreenState();
@@ -25,7 +26,6 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
   late final List<CartItem> _lines;
   late final int _subtotal;
   late final int _delivery;
-  late final int _tax;
   late final int _total;
   String _payMethod = 'COD';
 
@@ -37,7 +37,6 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
     _lines = group?.lines ?? [];
     _subtotal = group?.subtotal ?? 0;
     _delivery = group?.deliveryCost ?? 0;
-    _tax = group?.tax ?? 0;
     _total = group?.total ?? 0;
     _startTimer();
   }
@@ -52,6 +51,17 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
 
   Future<void> _finalize() async {
     if (_finalized || _submitting) return;
+    final group = ref.read(cartProvider).groupForMerchant(widget.merchantId);
+    final minOrder = group?.minOrder ?? 0;
+    final subtotal = group?.subtotal ?? _subtotal;
+    if (minOrder > 0 && subtotal < minOrder) {
+      final msg = 'الحد الأدنى للطلب ${fmtIQD(minOrder)} د.ع. مجموعك الحالي ${fmtIQD(subtotal)} د.ع';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg, style: AppTheme.cairo(fontSize: 12, color: Colors.white))),
+      );
+      return;
+    }
+
     _finalized = true;
     _timer?.cancel();
     setState(() => _submitting = true);
@@ -66,15 +76,27 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
       merchantId: widget.merchantId,
       items: items,
       paymentMethod: _payMethod,
+      deliveryAddress: widget.deliveryAddress,
     );
 
     if (!mounted) return;
+
+    if (result == null || result['success'] == false) {
+      _finalized = false;
+      setState(() => _submitting = false);
+      final msg = result?['message']?.toString() ?? 'تعذّر إرسال الطلب. حاول مجدداً.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg, style: AppTheme.cairo(fontSize: 12, color: Colors.white))),
+      );
+      return;
+    }
 
     ref.read(cartProvider.notifier).clearMerchantItems(widget.merchantId);
     // Invalidate orders list so it refreshes on next view
     ref.invalidate(ordersProvider);
 
-    final orderId = result?['orderNumber'] ?? result?['id'] ?? 'جديد';
+    final data = result['data'] as Map<String, dynamic>? ?? const {};
+    final orderId = data['orderNumber']?.toString() ?? data['orderId']?.toString() ?? 'جديد';
     context.go('/success?id=$orderId');
   }
 
@@ -259,8 +281,6 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
                           _Row('المجموع الفرعي', '${fmtIQD(_subtotal)} د.ع'),
                           const SizedBox(height: 5),
                           _Row('التوصيل', _delivery == 0 ? 'مجاني' : '${fmtIQD(_delivery)} د.ع', valueColor: _delivery == 0 ? AppTheme.green : null),
-                          const SizedBox(height: 5),
-                          _Row('ضريبة (٥٪)', '${fmtIQD(_tax)} د.ع'),
                           const SizedBox(height: 8),
                           const Divider(color: AppTheme.line, height: 1),
                           const SizedBox(height: 8),

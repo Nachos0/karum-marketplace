@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../data/repository.dart';
+import '../data/repository.dart' show CATS, SUBCATS;
 import '../data/models.dart';
 import '../data/api_models.dart';
 import '../providers/api_providers.dart';
@@ -48,22 +48,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
 
   List<String> get _subs => SUBCATS[_activeCat] ?? ['الكل'];
 
-  List<Product> _productsFromApi(List<ApiProduct>? apiList) {
-    var list = apiList != null
-        ? apiList.map((p) => p.toProduct()).toList()
-        : productsByCat(_activeCat);
-    if (list.length < 4) {
-      final extra = PRODUCTS.where((p) => p.cat != _activeCat).take(6 - list.length).toList();
-      list = [...list, ...extra];
-    }
-    if (_inStockOnly) list = list.where((p) => p.stock > 0).toList();
+  List<ApiProduct> _filterSortApi(List<ApiProduct>? apiList) {
+    var list = apiList ?? <ApiProduct>[];
+    if (_inStockOnly) list = list.where((p) => p.stockQuantity > 0).toList();
     switch (_sort) {
       case _Sort.priceAsc:
-        list.sort((a, b) => a.price.compareTo(b.price));
+        list.sort((a, b) => a.priceIQD.compareTo(b.priceIQD));
       case _Sort.priceDesc:
-        list.sort((a, b) => b.price.compareTo(a.price));
+        list.sort((a, b) => b.priceIQD.compareTo(a.priceIQD));
       case _Sort.ratingDesc:
-        list.sort((a, b) => b.rating.compareTo(a.rating));
+        list.sort((a, b) => a.merchantName.compareTo(b.merchantName));
     }
     return list;
   }
@@ -127,8 +121,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
     }
     final cat = cats.firstWhere((c) => c.id == _activeCat, orElse: () => cats.first);
 
-    final apiProductsAsync = ref.watch(productsProvider({'categoryId': _activeCat}));
-    final products = _productsFromApi(apiProductsAsync.valueOrNull);
+    final apiProductsAsync = ref.watch(productsByCatProvider(cat.name));
+    final apiProducts = _filterSortApi(apiProductsAsync.valueOrNull);
     final isAll = _activeSub == 'all';
 
     return Scaffold(
@@ -160,7 +154,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('الفئات', style: AppTheme.cairo(fontSize: 15.5, fontWeight: FontWeight.w700)),
-                        Text('${arnFormat(cats.length)} فئة · ${arnFormat(PRODUCTS.length + 1200)}+ منتج',
+                        Text('${arnFormat(cats.length)} فئة · ١٢٠٠+ منتج',
                             style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
                       ],
                     ),
@@ -238,7 +232,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                           decoration: BoxDecoration(color: cat.fg, shape: BoxShape.circle)),
                       const SizedBox(width: 6),
                       Text(cat.name, style: AppTheme.cairo(fontSize: 11, fontWeight: FontWeight.w700)),
-                      Text(' · ${arnFormat(products.length)} منتج',
+                      Text(' · ${arnFormat(apiProducts.length)} منتج',
                           style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3)),
                     ],
                   ),
@@ -311,11 +305,18 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
 
             // Products
             Expanded(
-              child: isAll
-                  ? _AnimatedGrid(key: ValueKey('all-$_activeCat-$_sort-$_inStockOnly'),
-                      products: products, scrollController: _scrollCtrl)
-                  : _StaticGrid(key: ValueKey('sub-$_activeCat-$_activeSub-$_sort-$_inStockOnly'),
-                      products: products, scrollController: _scrollCtrl),
+              child: apiProductsAsync.isLoading && apiProducts.isEmpty
+                  ? const Center(child: CircularProgressIndicator(color: AppTheme.brand))
+                  : apiProducts.isEmpty
+                      ? Center(child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text('لا توجد منتجات في هذه الفئة', style: AppTheme.cairo(fontSize: 12, color: AppTheme.ink3)),
+                        ))
+                      : isAll
+                          ? _AnimatedGrid(key: ValueKey('all-$_activeCat-$_sort-$_inStockOnly'),
+                              apiProducts: apiProducts, scrollController: _scrollCtrl)
+                          : _StaticGrid(key: ValueKey('sub-$_activeCat-$_activeSub-$_sort-$_inStockOnly'),
+                              apiProducts: apiProducts, scrollController: _scrollCtrl),
             ),
           ],
         ),
@@ -476,9 +477,9 @@ class _FilterSheetState extends State<_FilterSheet> {
 // ─── Grids ───────────────────────────────────────────────────────────────────
 
 class _AnimatedGrid extends StatefulWidget {
-  final List<Product> products;
+  final List<ApiProduct> apiProducts;
   final ScrollController scrollController;
-  const _AnimatedGrid({super.key, required this.products, required this.scrollController});
+  const _AnimatedGrid({super.key, required this.apiProducts, required this.scrollController});
   @override State<_AnimatedGrid> createState() => _AnimatedGridState();
 }
 
@@ -489,7 +490,7 @@ class _AnimatedGridState extends State<_AnimatedGrid> with SingleTickerProviderS
 
   @override
   Widget build(BuildContext context) {
-    final rows = _toRows(widget.products);
+    final rows = _toRows(widget.apiProducts);
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) => ListView.separated(
@@ -517,9 +518,9 @@ class _AnimatedGridState extends State<_AnimatedGrid> with SingleTickerProviderS
 }
 
 class _StaticGrid extends StatefulWidget {
-  final List<Product> products;
+  final List<ApiProduct> apiProducts;
   final ScrollController scrollController;
-  const _StaticGrid({super.key, required this.products, required this.scrollController});
+  const _StaticGrid({super.key, required this.apiProducts, required this.scrollController});
   @override State<_StaticGrid> createState() => _StaticGridState();
 }
 
@@ -534,31 +535,40 @@ class _StaticGridState extends State<_StaticGrid> with SingleTickerProviderState
     child: ListView.separated(
       controller: widget.scrollController,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      itemCount: _toRows(widget.products).length,
+      itemCount: _toRows(widget.apiProducts).length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, i) => _RowWidget(row: _toRows(widget.products)[i]),
+      itemBuilder: (context, i) => _RowWidget(row: _toRows(widget.apiProducts)[i]),
     ),
   );
 }
 
 class _RowWidget extends StatelessWidget {
-  final List<Product> row;
+  final List<ApiProduct> row;
   const _RowWidget({required this.row});
   @override
-  Widget build(BuildContext context) => IntrinsicHeight(
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: ItemCard(product: row[0])),
-        const SizedBox(width: 10),
-        Expanded(child: row.length > 1 ? ItemCard(product: row[1]) : const SizedBox()),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    Merchant _merchantFor(ApiProduct ap) => ApiMerchant(
+      id: ap.merchantId, storeName: ap.merchantName,
+      minimumOrderValueIQD: ap.merchantMinimumOrderIQD > 0 ? ap.merchantMinimumOrderIQD : 50000,
+      verificationStatus: '', isPremier: false, isVerified: true,
+    ).toMerchant();
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ItemCard(product: row[0].toProduct(), merchant: _merchantFor(row[0]))),
+          const SizedBox(width: 10),
+          Expanded(child: row.length > 1
+              ? ItemCard(product: row[1].toProduct(), merchant: _merchantFor(row[1]))
+              : const SizedBox()),
+        ],
+      ),
+    );
+  }
 }
 
-List<List<Product>> _toRows(List<Product> products) {
-  final rows = <List<Product>>[];
+List<List<ApiProduct>> _toRows(List<ApiProduct> products) {
+  final rows = <List<ApiProduct>>[];
   for (int i = 0; i < products.length; i += 2) {
     rows.add([products[i], if (i + 1 < products.length) products[i + 1]]);
   }

@@ -110,6 +110,18 @@ final homeFeedProvider = FutureProvider<ApiHomeFeed>((ref) async {
 
 // ── Products ──────────────────────────────────────────────────────────────────
 
+// Products by category name — use String key to avoid Map identity equality bug
+final productsByCatProvider = FutureProvider.family<List<ApiProduct>, String>(
+  (ref, category) async {
+    final json = await apiGet(ApiEndpoints.products,
+        params: category.isEmpty ? null : {'category': category});
+    final data = json['data'];
+    if (data is! List) return [];
+    return data.whereType<Map<String, dynamic>>().map(ApiProduct.fromJson).toList();
+  },
+);
+
+// Generic products with arbitrary params (search etc.) — keep for search
 final productsProvider = FutureProvider.family<List<ApiProduct>, Map<String, dynamic>>(
   (ref, params) async {
     final json = await apiGet(ApiEndpoints.products, params: params.isEmpty ? null : params);
@@ -146,6 +158,15 @@ final merchantDetailProvider = FutureProvider.family<Map<String, dynamic>, Strin
     final json = await apiGet(ApiEndpoints.merchant(id));
     final data = json['data'] as Map<String, dynamic>? ?? json;
     return data;
+  },
+);
+
+final merchantProductsProvider = FutureProvider.family<List<ApiProduct>, String>(
+  (ref, merchantId) async {
+    final json = await apiGet(ApiEndpoints.merchantProducts(merchantId));
+    final data = (json['data'] is List) ? json['data'] : (json is List ? json : null);
+    if (data is! List) return [];
+    return data.whereType<Map<String, dynamic>>().map(ApiProduct.fromJson).toList();
   },
 );
 
@@ -204,7 +225,7 @@ class OrderSubmitNotifier extends AsyncNotifier<Map<String, dynamic>?> {
     } on DioException catch (e) {
       final msg = _dioMessage(e, 'فشل إرسال الطلب');
       state = AsyncError(msg, StackTrace.current);
-      return null;
+      return {'success': false, 'message': msg};
     }
   }
 }
@@ -231,6 +252,74 @@ final notificationsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) a
     final data = json['data'] ?? json['items'] ?? json;
     if (data is List) return data.whereType<Map<String, dynamic>>().toList();
     return [];
+  } catch (_) {
+    return [];
+  }
+});
+
+// ── Active promotions (flash deals) ──────────────────────────────────────────
+
+final activePromotionsProvider = FutureProvider<List<ApiProduct>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.activePromotions);
+    final data = json['data'];
+    if (data is! List) return [];
+    // Promotions may embed a product or be a product list directly
+    return data.whereType<Map<String, dynamic>>().map((j) {
+      final product = j['product'] as Map<String, dynamic>? ?? j;
+      return ApiProduct.fromJson(product);
+    }).toList();
+  } catch (_) {
+    return [];
+  }
+});
+
+// ── Active orders (all, auto-refreshing) ─────────────────────────────────────
+
+final activeOrdersProvider = FutureProvider<List<ApiActiveOrder>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.myOrders, params: {'pageSize': '50'});
+    final data = json['data'];
+    if (data is! List) return [];
+    const activeStatuses = {'Pending', 'Accepted', 'Preparing', 'OutForDelivery'};
+    return data
+        .whereType<Map<String, dynamic>>()
+        .where((j) => activeStatuses.contains((j['status'] ?? '').toString()))
+        .map(ApiActiveOrder.fromJson)
+        .toList();
+  } catch (_) {
+    return [];
+  }
+});
+
+final addressesProvider = FutureProvider<List<ApiAddress>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.retailerAddresses);
+    final data = json['data'];
+    if (data is! List) return [];
+    return data.whereType<Map<String, dynamic>>().map(ApiAddress.fromJson).toList();
+  } catch (_) {
+    return [];
+  }
+});
+
+final supportTicketsProvider = FutureProvider<List<ApiSupportTicket>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.supportTickets);
+    final data = json['data'];
+    if (data is! List) return [];
+    return data.whereType<Map<String, dynamic>>().map(ApiSupportTicket.fromJson).toList();
+  } catch (_) {
+    return [];
+  }
+});
+
+final supportTicketMessagesProvider = FutureProvider.family<List<ApiSupportMessage>, String>((ref, ticketId) async {
+  try {
+    final json = await apiGet(ApiEndpoints.supportTicket(ticketId));
+    final data = (json['data'] as Map<String, dynamic>?)?['messages'];
+    if (data is! List) return [];
+    return data.whereType<Map<String, dynamic>>().map(ApiSupportMessage.fromJson).toList();
   } catch (_) {
     return [];
   }

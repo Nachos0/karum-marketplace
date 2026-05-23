@@ -17,12 +17,52 @@ class ProductScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final apiProduct = ref.watch(productDetailProvider(productId)).valueOrNull;
-    final p = apiProduct?.toProduct() ?? productById(productId) ?? PRODUCTS[0];
-    final m = merchantById(p.merchant) ?? (apiProduct != null ? ApiMerchant(
-      id: apiProduct.merchantId, storeName: apiProduct.merchantName,
-      minimumOrderValueIQD: 0, verificationStatus: '', isPremier: false, isVerified: false,
-    ).toMerchant() : MERCHANTS[0]);
+    final apiProductAsync = ref.watch(productDetailProvider(productId));
+    final apiProduct = apiProductAsync.valueOrNull;
+    final p = apiProduct?.toProduct() ?? productById(productId);
+    if (apiProductAsync.hasError && p == null) {
+      return Scaffold(
+        backgroundColor: AppTheme.bg,
+        body: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('تعذّر تحميل المنتج', style: AppTheme.cairo(fontSize: 14, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: () => context.pop(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppTheme.line)),
+                    child: Text('رجوع', style: AppTheme.cairo(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (p == null) {
+      return Scaffold(
+        backgroundColor: AppTheme.bg,
+        body: const Center(child: CircularProgressIndicator(color: AppTheme.brand)),
+      );
+    }
+    final m = apiProduct != null
+        ? ApiMerchant(
+            id: apiProduct.merchantId, storeName: apiProduct.merchantName,
+            minimumOrderValueIQD: apiProduct.merchantMinimumOrderIQD > 0 ? apiProduct.merchantMinimumOrderIQD : 50000,
+            verificationStatus: '', isPremier: false, isVerified: true,
+          ).toMerchant()
+        : (merchantById(p.merchant) ?? Merchant(
+            id: p.merchant, name: p.brand, short: p.brand,
+            initial: p.brand.isNotEmpty ? p.brand.substring(0, 1) : 'م',
+            city: '', rating: 0, reviews: 0, delivery: '',
+            minOrder: 0, tags: [], verified: false, premier: false,
+            deliveryFee: 0, freeDeliveryAt: 0, color: AppTheme.brand,
+          ));
     final qty = ref.watch(cartProvider.select((s) => s.getQty(p.id)));
 
     final tiers = p.tiers.isNotEmpty
@@ -33,7 +73,11 @@ class ProductScreen extends ConsumerWidget {
                 PriceTier(qty: '١–٤ ${p.unit}', price: p.price),
                 PriceTier(qty: '+٥ ${p.unit}', price: (p.price * 0.94).round(), best: true),
               ]);
-    final related = PRODUCTS.where((x) => x.cat == p.cat && x.id != p.id).take(4).toList();
+    final relatedApiAsync = ref.watch(productsByCatProvider(p.cat));
+    final related = (relatedApiAsync.valueOrNull ?? <ApiProduct>[])
+        .where((x) => x.id != p.id)
+        .take(4)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -197,7 +241,7 @@ class ProductScreen extends ConsumerWidget {
                               if (p.was != null)
                                 Text('${fmtIQD(p.was!)} د.ع',
                                   style: AppTheme.mono(fontSize: 11, color: AppTheme.ink4).copyWith(decoration: TextDecoration.lineThrough)),
-                              Text('للـ${p.unit} · شامل الضريبة', style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3)),
+                              Text('للـ${p.unit}', style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3)),
                             ],
                           ),
                           Column(
@@ -270,7 +314,15 @@ class ProductScreen extends ConsumerWidget {
                             padding: EdgeInsets.zero,
                             itemCount: related.length,
                             separatorBuilder: (_, __) => const SizedBox(width: 10),
-                            itemBuilder: (_, i) => SizedBox(width: w, child: ItemCard(product: related[i])),
+                            itemBuilder: (_, i) {
+                              final ap = related[i];
+                              final rm = ApiMerchant(
+                                id: ap.merchantId, storeName: ap.merchantName,
+                                minimumOrderValueIQD: ap.merchantMinimumOrderIQD > 0 ? ap.merchantMinimumOrderIQD : 50000,
+                                verificationStatus: '', isPremier: false, isVerified: true,
+                              ).toMerchant();
+                              return SizedBox(width: w, child: ItemCard(product: ap.toProduct(), merchant: rm));
+                            },
                           ),
                         );
                       }),

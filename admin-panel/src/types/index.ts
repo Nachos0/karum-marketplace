@@ -38,9 +38,56 @@ export interface AdminOverview {
 export interface AdminCounts {
   pendingOrders: number
   activeDisputes: number
+  activeSupportTickets?: number
   pendingMerchantVerifications: number
   pendingRetailers: number
   pendingProducts: number
+}
+
+export interface RealtimeMetrics {
+  activeConnections: number
+  totalConnections: number
+  totalDisconnections: number
+  totalEventsPublished: number
+  eventsByType: Record<string, number>
+}
+
+export interface SupportTicket {
+  id: string
+  subject: string
+  category: string
+  priority: string
+  status: string
+  source: string
+  orderId?: string | null
+  orderNumber?: string | null
+  createdAt: string
+  updatedAt: string
+  retailerName: string
+  retailerPhone: string
+  assignedToAdminId?: string | null
+  assignedToAdminName?: string | null
+  lastMessage?: string | null
+  messagesCount: number
+}
+
+export interface SupportTicketMessage {
+  id: string
+  message: string
+  isFromSupportAgent: boolean
+  isInternalNote?: boolean
+  createdAt: string
+  senderName: string
+}
+
+export interface SupportMacro {
+  id: string
+  title: string
+  body: string
+  category: string
+  isActive: boolean
+  sortOrder: number
+  updatedAt: string
 }
 
 export interface TopMerchant {

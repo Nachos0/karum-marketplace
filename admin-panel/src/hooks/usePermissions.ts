@@ -2,8 +2,8 @@ const ROLE_KEY = 'karum_admin_display_role'
 
 // Pages each role can access (SuperAdmin gets everything — not listed here)
 const ALLOWED_ROUTES: Record<string, string[]> = {
-  'مدير العمليات': ['/', '/orders', '/disputes', '/merchants', '/retailers', '/catalog', '/finances', '/exchange', '/referrals', '/promotions', '/reports', '/audit-log'],
-  'دعم العملاء':   ['/', '/orders', '/disputes'],
+  'مدير العمليات': ['/', '/orders', '/disputes', '/support', '/merchants', '/retailers', '/catalog', '/finances', '/exchange', '/referrals', '/promotions', '/reports', '/audit-log'],
+  'دعم العملاء':   ['/', '/orders', '/disputes', '/support'],
   'المالية':        ['/', '/finances', '/exchange', '/referrals', '/reports'],
   'كتالوج المنتجات': ['/', '/catalog', '/merchants'],
 }
@@ -15,6 +15,9 @@ const PERMISSIONS: Record<string, string[]> = {
     'merchant.verify', 'merchant.suspend', 'merchant.create',
     'retailer.creditLimit', 'retailer.suspend',
     'dispute.resolve',
+    'support.claim',
+    'support.reply',
+    'support.status',
     'order.forceStatus',
     'catalog.approve',
     'exchange.setRate',
@@ -26,6 +29,9 @@ const PERMISSIONS: Record<string, string[]> = {
     'merchant.verify', 'merchant.suspend', 'merchant.create',
     'retailer.creditLimit', 'retailer.suspend',
     'dispute.resolve',
+    'support.claim',
+    'support.reply',
+    'support.status',
     'order.forceStatus',
     'catalog.approve',
     'referral.credit',
@@ -33,6 +39,9 @@ const PERMISSIONS: Record<string, string[]> = {
   ],
   'دعم العملاء': [
     'dispute.resolve',
+    'support.claim',
+    'support.reply',
+    'support.status',
     'order.forceStatus',
   ],
   'المالية': [

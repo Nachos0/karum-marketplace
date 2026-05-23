@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../providers/api_providers.dart';
+import '../theme.dart' show arnFormat;
 import '../theme.dart';
 import '../widgets/pressable.dart';
 
-class SuccessScreen extends StatefulWidget {
+class SuccessScreen extends ConsumerStatefulWidget {
   final String orderId;
   const SuccessScreen({super.key, required this.orderId});
 
   @override
-  State<SuccessScreen> createState() => _SuccessScreenState();
+  ConsumerState<SuccessScreen> createState() => _SuccessScreenState();
 }
 
-class _SuccessScreenState extends State<SuccessScreen> with TickerProviderStateMixin {
+class _SuccessScreenState extends ConsumerState<SuccessScreen> with TickerProviderStateMixin {
   late final AnimationController _scale;
   late final AnimationController _pulse;
 
@@ -89,18 +92,26 @@ class _SuccessScreenState extends State<SuccessScreen> with TickerProviderStateM
                       const SizedBox(height: 20),
 
                       // Order info card
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppTheme.line)),
-                        child: Column(
-                          children: [
-                            _InfoRow('رقم الطلب', '#${widget.orderId}'),
-                            const SizedBox(height: 6),
-                            _InfoRow('عدد الطلبات', '١ طلب'),
-                            const SizedBox(height: 6),
-                            _InfoRow('التوصيل المتوقع', 'غداً ٩ ص – ١٢ ظ'),
-                          ],
-                        ),
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final orderAsync = ref.watch(orderDetailApiProvider(widget.orderId));
+                          final order = orderAsync.valueOrNull;
+                          final itemCount = order?.itemCount ?? 1;
+                          final delivery = order != null ? '٢٤–٤٨ ساعة' : '—';
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppTheme.line)),
+                            child: Column(
+                              children: [
+                                _InfoRow('رقم الطلب', '#${widget.orderId}'),
+                                const SizedBox(height: 6),
+                                _InfoRow('عدد المنتجات', '${arnFormat(itemCount)} منتج'),
+                                const SizedBox(height: 6),
+                                _InfoRow('مدة التوصيل المتوقعة', delivery),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

@@ -11,6 +11,7 @@ class ApiUser {
   final String email;
   final String? photoUrl;
   final String? city;
+  final String? address;
 
   const ApiUser({
     required this.id,
@@ -20,6 +21,7 @@ class ApiUser {
     required this.email,
     this.photoUrl,
     this.city,
+    this.address,
   });
 
   factory ApiUser.fromJson(Map<String, dynamic> j) => ApiUser(
@@ -30,6 +32,7 @@ class ApiUser {
     email: j['email'] ?? '',
     photoUrl: j['photoUrl'],
     city: j['city'],
+    address: j['address'],
   );
 }
 
@@ -78,17 +81,20 @@ class ApiProduct {
   final String category;
   final String? subCategory;
   final double priceIQD;
+  final double? originalPriceIQD;
   final String unit;
   final String? imageUrl;
   final String merchantId;
   final String merchantName;
   final String? merchantLogoUrl;
+  final double merchantMinimumOrderIQD;
   final int stockQuantity;
   final int minOrderQuantity;
   final bool isFeatured;
   final bool isNew;
   final int discount;
   final String stockStatus;
+  final int? secondsRemaining;
   final List<ApiPriceTier> priceTiers;
 
   const ApiProduct({
@@ -99,42 +105,61 @@ class ApiProduct {
     required this.category,
     this.subCategory,
     required this.priceIQD,
+    this.originalPriceIQD,
     required this.unit,
     this.imageUrl,
     required this.merchantId,
     required this.merchantName,
     this.merchantLogoUrl,
+    required this.merchantMinimumOrderIQD,
     required this.stockQuantity,
     required this.minOrderQuantity,
     required this.isFeatured,
     required this.isNew,
     required this.discount,
     required this.stockStatus,
+    this.secondsRemaining,
     required this.priceTiers,
   });
 
   factory ApiProduct.fromJson(Map<String, dynamic> j) {
-    final price = (j['basePriceIQD'] ?? j['priceIQD'] ?? j['BasePriceIQD'] ?? 0).toDouble();
+    final merchantObj = j['merchant'] as Map<String, dynamic>?;
+    final deal = (j['dealPriceIQD'] as num?)?.toDouble();
+    final base = (j['basePriceIQD'] ?? j['priceIQD'] ?? j['BasePriceIQD'] ?? 0).toDouble();
+    final discountType = (j['discountType'] ?? '').toString().toLowerCase();
+    final discountValue = (j['discountValue'] as num?)?.toDouble();
     final tiers = (j['priceTiers'] ?? j['PriceTiers'] ?? []) as List<dynamic>;
     return ApiProduct(
-      id: j['id']?.toString() ?? '',
-      nameAr: j['nameAr'] ?? j['NameAr'] ?? '',
+      id: (j['productId'] ?? j['ProductId'] ?? j['id'] ?? '').toString(),
+      nameAr: j['nameAr'] ?? j['NameAr'] ?? j['productName'] ?? '',
       nameEn: j['nameEn'] ?? j['NameEn'],
       description: j['description'] ?? j['Description'],
       category: j['category'] ?? j['Category'] ?? '',
       subCategory: j['subCategory'] ?? j['SubCategory'],
-      priceIQD: price,
+      priceIQD: (deal != null && deal > 0)
+          ? deal
+          : (base > 0 ? base : (j['originalPriceIQD'] ?? 0).toDouble()),
+      originalPriceIQD: (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD']) == null
+          ? null
+          : (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD']).toDouble(),
       unit: j['unit'] ?? j['Unit'] ?? '',
       imageUrl: j['imageUrl'] ?? j['ImageUrl'],
-      merchantId: (j['merchantId'] ?? j['MerchantId'] ?? '').toString(),
-      merchantName: j['merchantName'] ?? j['MerchantName'] ?? '',
-      merchantLogoUrl: j['merchantLogoUrl'] ?? j['MerchantLogoUrl'],
+      merchantId: (j['merchantId'] ?? j['MerchantId'] ?? merchantObj?['id'] ?? '').toString(),
+      merchantName: j['merchantName'] ?? j['MerchantName'] ?? merchantObj?['storeName'] ?? '',
+      merchantLogoUrl: j['merchantLogoUrl'] ?? j['MerchantLogoUrl'] ?? merchantObj?['logoUrl'],
+      merchantMinimumOrderIQD: (j['minimumOrderValueIQD'] ??
+              j['merchantMinimumOrderIQD'] ??
+              merchantObj?['minimumOrderValueIQD'] ??
+              50000)
+          .toDouble(),
       stockQuantity: j['stockQuantity'] ?? j['StockQuantity'] ?? 0,
       minOrderQuantity: j['minOrderQuantity'] ?? j['MinOrderQuantity'] ?? 1,
       isFeatured: j['isFeatured'] ?? j['IsFeatured'] ?? false,
       isNew: j['isNew'] ?? j['IsNew'] ?? false,
-      discount: j['discount'] ?? j['Discount'] ?? 0,
+      discount: (j['discount'] ?? j['Discount']) ??
+          ((discountType == 'percentage' && discountValue != null) ? discountValue.round() : 0),
       stockStatus: j['stockStatus'] ?? j['StockStatus'] ?? 'متوفر',
+      secondsRemaining: (j['secondsRemaining'] as num?)?.toInt(),
       priceTiers: tiers.map((t) => ApiPriceTier.fromJson(t as Map<String, dynamic>)).toList(),
     );
   }
@@ -148,7 +173,9 @@ class ApiProduct {
     unit: unit,
     emoji: _categoryEmoji(category),
     price: priceIQD.round(),
-    was: null,
+    was: originalPriceIQD != null && originalPriceIQD! > priceIQD
+        ? originalPriceIQD!.round()
+        : null,
     discount: discount > 0 ? discount : null,
     stock: stockQuantity,
     hot: isFeatured,
@@ -207,6 +234,11 @@ class ApiMerchant {
   final String verificationStatus;
   final bool isPremier;
   final bool isVerified;
+  final double rating;
+  final int reviewCount;
+  final String? deliveryTime;
+  final double deliveryFeeIQD;
+  final double freeDeliveryThresholdIQD;
 
   const ApiMerchant({
     required this.id,
@@ -219,6 +251,11 @@ class ApiMerchant {
     required this.verificationStatus,
     required this.isPremier,
     required this.isVerified,
+    this.rating = 0,
+    this.reviewCount = 0,
+    this.deliveryTime,
+    this.deliveryFeeIQD = 0,
+    this.freeDeliveryThresholdIQD = 0,
   });
 
   factory ApiMerchant.fromJson(Map<String, dynamic> j) {
@@ -234,25 +271,39 @@ class ApiMerchant {
       verificationStatus: vs,
       isPremier: vs == 'Premium' || j['isPremier'] == true,
       isVerified: j['isVerified'] == true || vs == 'Verified' || vs == 'Premium',
+      rating: (j['rating'] ?? j['averageRating'] ?? 0).toDouble(),
+      reviewCount: j['reviewCount'] ?? j['totalReviews'] ?? 0,
+      deliveryTime: j['deliveryTime'] ?? j['deliveryTimeEstimate'],
+      deliveryFeeIQD: (j['deliveryFeeIQD'] ?? j['deliveryFee'] ?? 0).toDouble(),
+      freeDeliveryThresholdIQD: (j['freeDeliveryThresholdIQD'] ?? j['freeDeliveryAt'] ?? 0).toDouble(),
     );
+  }
+
+  Color get _brandColor {
+    const palette = [
+      Color(0xFFB85A2C), Color(0xFF177348), Color(0xFF1F5FCF),
+      Color(0xFFA6691A), Color(0xFF7A3818), Color(0xFF2E7D6B),
+    ];
+    final idx = id.isEmpty ? 0 : id.codeUnits.fold(0, (s, c) => s + c) % palette.length;
+    return palette[idx];
   }
 
   Merchant toMerchant() => Merchant(
     id: id,
     name: storeName,
-    short: storeName.length > 12 ? storeName.substring(0, 12) : storeName,
+    short: storeName,
     initial: storeName.isNotEmpty ? storeName.substring(0, 1) : 'م',
     city: city ?? 'العراق',
-    rating: 4.7,
-    reviews: 0,
-    delivery: '٢٤–٤٨ ساعة',
+    rating: rating > 0 ? rating : 4.5,
+    reviews: reviewCount,
+    delivery: deliveryTime ?? '٢٤–٤٨ ساعة',
     minOrder: minimumOrderValueIQD.round(),
     tags: const [],
     verified: isVerified,
     premier: isPremier,
-    deliveryFee: 0,
-    freeDeliveryAt: 200000,
-    color: const Color(0xFFB85A2C),
+    deliveryFee: deliveryFeeIQD.round(),
+    freeDeliveryAt: freeDeliveryThresholdIQD > 0 ? freeDeliveryThresholdIQD.round() : 200000,
+    color: _brandColor,
   );
 }
 
@@ -508,4 +559,87 @@ class ApiActiveOrder {
       default: return 'بانتظار التأكيد';
     }
   }
+}
+
+class ApiAddress {
+  final String id;
+  final String label;
+  final String city;
+  final String addressLine;
+  final String contactPhone;
+  final bool isDefault;
+
+  const ApiAddress({
+    required this.id,
+    required this.label,
+    required this.city,
+    required this.addressLine,
+    required this.contactPhone,
+    required this.isDefault,
+  });
+
+  factory ApiAddress.fromJson(Map<String, dynamic> j) => ApiAddress(
+    id: j['id']?.toString() ?? '',
+    label: j['label'] ?? '',
+    city: j['city'] ?? '',
+    addressLine: j['addressLine'] ?? '',
+    contactPhone: j['contactPhone'] ?? '',
+    isDefault: j['isDefault'] == true,
+  );
+
+  String get fullAddress => [city, addressLine].where((x) => x.trim().isNotEmpty).join(' - ');
+}
+
+class ApiSupportTicket {
+  final String id;
+  final String subject;
+  final String category;
+  final String priority;
+  final String status;
+  final String source;
+  final String? orderId;
+  final String? orderNumber;
+  final String? lastMessage;
+
+  const ApiSupportTicket({
+    required this.id,
+    required this.subject,
+    required this.category,
+    required this.priority,
+    required this.status,
+    required this.source,
+    this.orderId,
+    this.orderNumber,
+    this.lastMessage,
+  });
+
+  factory ApiSupportTicket.fromJson(Map<String, dynamic> j) => ApiSupportTicket(
+    id: j['id']?.toString() ?? '',
+    subject: j['subject'] ?? '',
+    category: j['category'] ?? '',
+    priority: j['priority'] ?? 'Normal',
+    status: j['status'] ?? 'Open',
+    source: j['source'] ?? 'HelpCenter',
+    orderId: j['orderId']?.toString(),
+    orderNumber: j['orderNumber']?.toString(),
+    lastMessage: j['lastMessage']?.toString(),
+  );
+}
+
+class ApiSupportMessage {
+  final String id;
+  final String message;
+  final bool isFromSupportAgent;
+
+  const ApiSupportMessage({
+    required this.id,
+    required this.message,
+    required this.isFromSupportAgent,
+  });
+
+  factory ApiSupportMessage.fromJson(Map<String, dynamic> j) => ApiSupportMessage(
+    id: j['id']?.toString() ?? '',
+    message: j['message'] ?? '',
+    isFromSupportAgent: j['isFromSupportAgent'] == true,
+  );
 }

@@ -144,7 +144,7 @@ namespace Karum.Api.Controllers
                     PriceTiers = p.PriceTiers.Select(t => new { t.MinQuantity, t.PriceIQD }).ToList()
                 });
 
-                return Ok(result);
+                return Ok(new { success = true, data = result });
             }
             catch (Exception ex)
             {

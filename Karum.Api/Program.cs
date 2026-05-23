@@ -1,10 +1,12 @@
 using Karum.Api.Data;
+using Karum.Api.Hubs;
 using Karum.Api.Middleware;
 using Karum.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,8 +20,66 @@ builder.Services.AddControllers()
 builder.Services.AddScoped<IMerchantService, MerchantService>();
 builder.Services.AddScoped<IErrorLogService, ErrorLogService>();
 builder.Services.AddScoped<INotificationDeliveryService, NotificationDeliveryService>();
+builder.Services.AddSingleton<RealtimeMetricsService>();
+builder.Services.AddSingleton<IdempotencyService>();
+builder.Services.AddMemoryCache();
 builder.Services.AddHostedService<CreditMonitoringService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("support-ticket-create", httpContext =>
+    {
+        var userKey = httpContext.User.FindFirst("sub")?.Value ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"support-ticket-create:{userKey}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            });
+    });
+
+    options.AddPolicy("support-message-send", httpContext =>
+    {
+        var userKey = httpContext.User.FindFirst("sub")?.Value ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"support-message-send:{userKey}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            });
+    });
+
+    options.AddPolicy("admin-support-message-send", httpContext =>
+    {
+        var userKey = httpContext.User.FindFirst("sub")?.Value ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"admin-support-message-send:{userKey}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 40,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            });
+    });
+});
 builder.Services.AddOpenApi();
+var redisConn = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redisConn))
+{
+    builder.Services.AddSignalR().AddStackExchangeRedis(redisConn);
+}
+else
+{
+    builder.Services.AddSignalR();
+}
 
 builder.Services.AddDbContext<KarumDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -29,6 +89,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/realtime"))
+                    context.Token = accessToken;
+                return Task.CompletedTask;
+            }
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -61,13 +132,81 @@ app.UseCors(builder => builder.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader(
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHub<RealtimeHub>("/hubs/realtime");
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<KarumDbContext>();
     db.Database.Migrate();
+    db.Database.ExecuteSqlRaw(@"
+CREATE TABLE IF NOT EXISTS ""RetailerAddresses"" (
+  ""Id"" uuid PRIMARY KEY,
+  ""RetailerId"" uuid NOT NULL REFERENCES ""Users""(""Id"") ON DELETE CASCADE,
+  ""Label"" text NOT NULL DEFAULT '',
+  ""City"" text NOT NULL DEFAULT '',
+  ""AddressLine"" text NOT NULL DEFAULT '',
+  ""ContactPhone"" text NOT NULL DEFAULT '',
+  ""IsDefault"" boolean NOT NULL DEFAULT false,
+  ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT now(),
+  ""UpdatedAt"" timestamp with time zone NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ""IX_RetailerAddresses_RetailerId_IsDefault"" ON ""RetailerAddresses"" (""RetailerId"", ""IsDefault"");
+
+CREATE TABLE IF NOT EXISTS ""SupportTickets"" (
+  ""Id"" uuid PRIMARY KEY,
+  ""RetailerId"" uuid NOT NULL REFERENCES ""Users""(""Id"") ON DELETE CASCADE,
+  ""OrderId"" uuid NULL REFERENCES ""Orders""(""Id"") ON DELETE SET NULL,
+  ""OrderNumber"" text NULL,
+  ""Subject"" text NOT NULL DEFAULT '',
+  ""Category"" text NOT NULL DEFAULT '',
+  ""Source"" text NOT NULL DEFAULT 'HelpCenter',
+  ""Priority"" integer NOT NULL DEFAULT 1,
+  ""Status"" integer NOT NULL DEFAULT 0,
+  ""AssignedToAdminId"" uuid NULL REFERENCES ""Users""(""Id"") ON DELETE SET NULL,
+  ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT now(),
+  ""UpdatedAt"" timestamp with time zone NOT NULL DEFAULT now()
+);
+ALTER TABLE ""SupportTickets"" ADD COLUMN IF NOT EXISTS ""OrderId"" uuid NULL;
+ALTER TABLE ""SupportTickets"" ADD COLUMN IF NOT EXISTS ""OrderNumber"" text NULL;
+ALTER TABLE ""SupportTickets"" ADD COLUMN IF NOT EXISTS ""Source"" text NOT NULL DEFAULT 'HelpCenter';
+ALTER TABLE ""SupportTickets"" ADD COLUMN IF NOT EXISTS ""Priority"" integer NOT NULL DEFAULT 1;
+ALTER TABLE ""SupportTickets"" ADD COLUMN IF NOT EXISTS ""AssignedToAdminId"" uuid NULL;
+DO $$ BEGIN
+  ALTER TABLE ""SupportTickets"" ADD CONSTRAINT ""FK_SupportTickets_Orders_OrderId"" FOREIGN KEY (""OrderId"") REFERENCES ""Orders""(""Id"") ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE ""SupportTickets"" ADD CONSTRAINT ""FK_SupportTickets_Users_AssignedToAdminId"" FOREIGN KEY (""AssignedToAdminId"") REFERENCES ""Users""(""Id"") ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+CREATE INDEX IF NOT EXISTS ""IX_SupportTickets_Status_AssignedToAdminId_UpdatedAt"" ON ""SupportTickets"" (""Status"", ""AssignedToAdminId"", ""UpdatedAt"");
+
+CREATE TABLE IF NOT EXISTS ""SupportTicketMessages"" (
+  ""Id"" uuid PRIMARY KEY,
+  ""TicketId"" uuid NOT NULL REFERENCES ""SupportTickets""(""Id"") ON DELETE CASCADE,
+  ""SenderUserId"" uuid NOT NULL REFERENCES ""Users""(""Id"") ON DELETE RESTRICT,
+  ""IsFromSupportAgent"" boolean NOT NULL DEFAULT false,
+  ""IsInternalNote"" boolean NOT NULL DEFAULT false,
+  ""Message"" text NOT NULL DEFAULT '',
+  ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT now()
+);
+ALTER TABLE ""SupportTicketMessages"" ADD COLUMN IF NOT EXISTS ""IsInternalNote"" boolean NOT NULL DEFAULT false;");
+    db.Database.ExecuteSqlRaw(@"
+CREATE TABLE IF NOT EXISTS ""SupportMacros"" (
+  ""Id"" uuid PRIMARY KEY,
+  ""Title"" text NOT NULL DEFAULT '',
+  ""Body"" text NOT NULL DEFAULT '',
+  ""Category"" text NOT NULL DEFAULT 'General',
+  ""IsActive"" boolean NOT NULL DEFAULT true,
+  ""SortOrder"" integer NOT NULL DEFAULT 0,
+  ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT now(),
+  ""UpdatedAt"" timestamp with time zone NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ""IX_SupportMacros_IsActive_SortOrder"" ON ""SupportMacros"" (""IsActive"", ""SortOrder"");
+");
 }
 
 app.Run();

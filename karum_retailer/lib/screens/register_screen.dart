@@ -1,22 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/network/api_client.dart';
+import '../core/constants/api_endpoints.dart';
+import '../providers/api_providers.dart';
 import '../theme.dart';
 
-class RegisterScreen extends StatefulWidget {
+class RegisterScreen extends ConsumerStatefulWidget {
   final String phone;
   const RegisterScreen({super.key, this.phone = ''});
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String _shopName = '';
   String _ownerName = '';
   String _city = '';
   String _area = '';
   String _shopType = 'grocery';
   bool _agree = false;
+  bool _saving = false;
+  String? _error;
 
   static const _cities = [
     'بغداد', 'البصرة', 'الموصل', 'أربيل', 'النجف',
@@ -35,7 +41,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _ownerName.trim().length >= 2 &&
       _city.isNotEmpty &&
       _area.trim().length >= 5 &&
-      _agree;
+      _agree &&
+      !_saving;
+
+  Future<void> _submit() async {
+    if (!_valid) return;
+    setState(() { _saving = true; _error = null; });
+    try {
+      await apiPatch(ApiEndpoints.retailerMe, body: {
+        'shopName': _shopName.trim(),
+        'fullName': _ownerName.trim(),
+        'city': _city,
+        'address': _area.trim(),
+        'shopType': _shopType,
+      });
+      ref.invalidate(retailerMeProvider);
+      if (mounted) context.go('/home');
+    } catch (e) {
+      setState(() { _saving = false; _error = 'فشل حفظ البيانات، حاول مجدداً'; });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -338,18 +363,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  if (_error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF0EE),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppTheme.red.withOpacity(0.3)),
+                      ),
+                      child: Text(_error!, style: AppTheme.cairo(fontSize: 12, color: AppTheme.red)),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   SizedBox(
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: _valid ? () => context.go('/home') : null,
+                      onPressed: _valid ? _submit : null,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _valid ? AppTheme.brand : AppTheme.surface3,
                         foregroundColor: _valid ? Colors.white : AppTheme.ink4,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
                         elevation: 0,
                       ),
-                      child: Row(
+                      child: _saving
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                          : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const Icon(Icons.check, size: 16),
@@ -368,7 +407,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   const SizedBox(height: 8),
                   Center(
                     child: TextButton(
-                      onPressed: () => context.go('/home'),
+                      onPressed: _saving ? null : () => context.go('/home'),
                       child: Text(
                         'إكمال لاحقاً',
                         style: AppTheme.cairo(fontSize: 11.5, color: AppTheme.ink3, fontWeight: FontWeight.w600),

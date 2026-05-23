@@ -25,7 +25,13 @@ class CartScreen extends ConsumerWidget {
               child: Row(
                 children: [
                   GestureDetector(
-                    onTap: () => context.pop(),
+                    onTap: () {
+                      if (Navigator.of(context).canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/home');
+                      }
+                    },
                     child: Container(
                       width: 36, height: 36,
                       decoration: BoxDecoration(
@@ -179,10 +185,10 @@ class _CartGroup extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final m = group.merchant;
-    final minMet = group.subtotal >= group.minOrder;
-    final freeAt = group.freeDeliveryAt;
-    final freePct = freeAt > 0 ? (group.subtotal / freeAt * 100).clamp(0.0, 100.0) : 100.0;
-    final toFree = freeAt > 0 ? (freeAt - group.subtotal).clamp(0, freeAt) : 0;
+    final minValue = group.minOrder > 0 ? group.minOrder : 50000;
+    final minMet = group.subtotal >= minValue;
+    final minPct = (group.subtotal / minValue * 100).clamp(0.0, 100.0);
+    final toMin = (minValue - group.subtotal).clamp(0, minValue);
 
     return Container(
       decoration: BoxDecoration(
@@ -220,6 +226,23 @@ class _CartGroup extends ConsumerWidget {
                           Flexible(child: Text('${arnFormat(group.lines.length)} منتجات', overflow: TextOverflow.ellipsis, style: AppTheme.mono(fontSize: 10, color: AppTheme.ink3))),
                         ],
                       ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppTheme.line),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('الحد الأدنى', style: AppTheme.cairo(fontSize: 9.5, color: AppTheme.ink3, fontWeight: FontWeight.w700)),
+                            const SizedBox(width: 5),
+                            Text('${fmtIQD(group.minOrder)} د.ع', style: AppTheme.mono(fontSize: 10, color: AppTheme.ink, fontWeight: FontWeight.w800)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -238,89 +261,56 @@ class _CartGroup extends ConsumerWidget {
             ),
           ),
 
-          if (toFree > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
-                decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(10)),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: RichText(
-                            text: TextSpan(
-                              style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.brand2, fontWeight: FontWeight.w700),
-                              children: [
-                                const TextSpan(text: 'أضف '),
-                                TextSpan(text: fmtIQD(toFree), style: AppTheme.mono(fontSize: 10.5, color: AppTheme.brand2, fontWeight: FontWeight.w700)),
-                                const TextSpan(text: ' د.ع للتوصيل المجاني'),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text('${arnFormat(freePct.round())}٪', style: AppTheme.mono(fontSize: 10.5, color: AppTheme.brand2, fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: freePct / 100,
-                        backgroundColor: Colors.black.withOpacity(0.06),
-                        valueColor: const AlwaysStoppedAnimation(AppTheme.brand),
-                        minHeight: 4,
-                      ),
-                    ),
-                  ],
-                ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
+              decoration: BoxDecoration(
+                color: minMet ? AppTheme.greenSoft : AppTheme.brandTint,
+                borderRadius: BorderRadius.circular(10),
               ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(11, 7, 11, 7),
-                decoration: BoxDecoration(color: AppTheme.greenSoft, borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline, size: 12, color: AppTheme.green),
-                    const SizedBox(width: 6),
-                    Text('تأهلت للتوصيل المجاني', style: AppTheme.cairo(fontSize: 11, color: AppTheme.green, fontWeight: FontWeight.w700)),
-                  ],
-                ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: minMet
+                            ? Text('تم الوصول للحد الأدنى للطلب',
+                                style: AppTheme.cairo(fontSize: 10.8, color: AppTheme.green, fontWeight: FontWeight.w800))
+                            : RichText(
+                                text: TextSpan(
+                                  style: AppTheme.cairo(fontSize: 10.8, color: AppTheme.brand2, fontWeight: FontWeight.w700),
+                                  children: [
+                                    const TextSpan(text: 'أضف '),
+                                    TextSpan(text: fmtIQD(toMin), style: AppTheme.mono(fontSize: 10.8, color: AppTheme.brand2, fontWeight: FontWeight.w800)),
+                                    const TextSpan(text: ' د.ع للوصول للحد الأدنى'),
+                                  ],
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('${arnFormat(minPct.round())}٪',
+                          style: AppTheme.mono(
+                              fontSize: 10.8,
+                              color: minMet ? AppTheme.green : AppTheme.brand2,
+                              fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: minPct / 100,
+                      backgroundColor: Colors.black.withValues(alpha: 0.06),
+                      valueColor: AlwaysStoppedAnimation(minMet ? AppTheme.green : AppTheme.brand),
+                      minHeight: 4,
+                    ),
+                  ),
+                ],
               ),
             ),
-
-          if (!minMet)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
-                decoration: const BoxDecoration(color: Color(0xFFFBEBC8), borderRadius: BorderRadius.all(Radius.circular(10))),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline, size: 12, color: AppTheme.amber),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: RichText(
-                        text: TextSpan(
-                          style: AppTheme.cairo(fontSize: 11, color: AppTheme.amber, fontWeight: FontWeight.w700),
-                          children: [
-                            const TextSpan(text: 'أضف '),
-                            TextSpan(text: fmtIQD(group.minOrder - group.subtotal), style: AppTheme.mono(fontSize: 11, color: AppTheme.amber, fontWeight: FontWeight.w700)),
-                            const TextSpan(text: ' د.ع للوصول للحد الأدنى'),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          ),
 
           Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -329,9 +319,9 @@ class _CartGroup extends ConsumerWidget {
               children: [
                 _Row(label: 'المجموع الفرعي', value: '${fmtIQD(group.subtotal)} د.ع'),
                 const SizedBox(height: 4),
-                _Row(label: 'التوصيل', value: group.deliveryCost == 0 ? 'مجاني' : '${fmtIQD(group.deliveryCost)} د.ع', valueColor: group.deliveryCost == 0 ? AppTheme.green : null),
+                _Row(label: 'الحد الأدنى للطلب', value: '${fmtIQD(minValue)} د.ع'),
                 const SizedBox(height: 4),
-                _Row(label: 'ضريبة (٥٪)', value: '${fmtIQD(group.tax)} د.ع'),
+                _Row(label: 'التوصيل', value: group.deliveryCost == 0 ? 'مجاني' : '${fmtIQD(group.deliveryCost)} د.ع', valueColor: group.deliveryCost == 0 ? AppTheme.green : null),
                 const SizedBox(height: 8),
                 const Divider(color: AppTheme.line, height: 1),
                 const SizedBox(height: 8),
@@ -388,7 +378,7 @@ class _CartGroup extends ConsumerWidget {
                                     style: AppTheme.cairo(fontSize: 12, color: AppTheme.ink4),
                                     children: [
                                       const TextSpan(text: 'أضف '),
-                                      TextSpan(text: fmtIQD(group.minOrder - group.subtotal), style: AppTheme.mono(fontSize: 12, color: AppTheme.ink4)),
+                                      TextSpan(text: fmtIQD(minValue - group.subtotal), style: AppTheme.mono(fontSize: 12, color: AppTheme.ink4)),
                                       const TextSpan(text: ' د.ع لتقديم الطلب'),
                                     ],
                                   ),

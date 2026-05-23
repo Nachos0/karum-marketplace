@@ -676,6 +676,47 @@ namespace Karum.Api.Migrations
                     b.ToTable("RepaymentSchedules");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.RetailerAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AddressLine")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContactPhone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RetailerId", "IsDefault");
+
+                    b.ToTable("RetailerAddresses");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.RetailerCredit", b =>
                 {
                     b.Property<int>("Id")
@@ -821,6 +862,92 @@ namespace Karum.Api.Migrations
                     b.HasIndex("SavedListId");
 
                     b.ToTable("SavedListItems");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.SupportTicket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedToAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OrderNumber")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedToAdminId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("RetailerId");
+
+                    b.HasIndex("Status", "AssignedToAdminId", "UpdatedAt");
+
+                    b.ToTable("SupportTickets");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.SupportTicketMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsFromSupportAgent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("TicketId");
+
+                    b.ToTable("SupportTicketMessages");
                 });
 
             modelBuilder.Entity("Karum.Api.Models.SystemSetting", b =>
@@ -1306,6 +1433,17 @@ namespace Karum.Api.Migrations
                     b.Navigation("Retailer");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.RetailerAddress", b =>
+                {
+                    b.HasOne("Karum.Api.Models.Retailer", "Retailer")
+                        .WithMany()
+                        .HasForeignKey("RetailerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Retailer");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.RetailerCredit", b =>
                 {
                     b.HasOne("Karum.Api.Models.Retailer", "Retailer")
@@ -1377,6 +1515,50 @@ namespace Karum.Api.Migrations
                     b.Navigation("SavedList");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.SupportTicket", b =>
+                {
+                    b.HasOne("Karum.Api.Models.SuperAdmin", "AssignedToAdmin")
+                        .WithMany()
+                        .HasForeignKey("AssignedToAdminId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Karum.Api.Models.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Karum.Api.Models.Retailer", "Retailer")
+                        .WithMany()
+                        .HasForeignKey("RetailerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssignedToAdmin");
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Retailer");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.SupportTicketMessage", b =>
+                {
+                    b.HasOne("Karum.Api.Models.User", "SenderUser")
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Karum.Api.Models.SupportTicket", "Ticket")
+                        .WithMany("Messages")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SenderUser");
+
+                    b.Navigation("Ticket");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.User", b =>
                 {
                     b.HasOne("Karum.Api.Models.User", "ReferredByUser")
@@ -1430,6 +1612,11 @@ namespace Karum.Api.Migrations
             modelBuilder.Entity("Karum.Api.Models.SavedList", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.SupportTicket", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("Karum.Api.Models.Merchant", b =>

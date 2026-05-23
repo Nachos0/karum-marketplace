@@ -10,7 +10,7 @@ interface NavItem {
   path: string
   label: string
   icon: React.ReactNode
-  countKey?: keyof { activeDisputes: number; pendingMerchantVerifications: number; pendingRetailers: number; pendingOrders: number; pendingProducts: number }
+  countKey?: keyof { activeDisputes: number; activeSupportTickets: number; pendingMerchantVerifications: number; pendingRetailers: number; pendingOrders: number; pendingProducts: number }
   countColor?: string
 }
 
@@ -21,6 +21,7 @@ const navGroups: { section: string; items: NavItem[] }[] = [
       { path: ROUTES.OVERVIEW,  label: AR.overview,  icon: <IconOverview /> },
       { path: ROUTES.ORDERS,    label: AR.orders,    icon: <IconOrders />,   countKey: 'pendingOrders' },
       { path: ROUTES.DISPUTES,  label: AR.disputes,  icon: <IconDisputes />, countKey: 'activeDisputes', countColor: 'var(--red)' },
+      { path: ROUTES.SUPPORT,   label: 'الدعم الفني', icon: <IconSupport />, countKey: 'activeSupportTickets', countColor: 'var(--amber)' },
     ],
   },
   {
@@ -168,6 +169,7 @@ export function Sidebar() {
 function IconOverview()  { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg> }
 function IconOrders()    { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0"/></svg> }
 function IconDisputes()  { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg> }
+function IconSupport()   { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> }
 function IconMerchants() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> }
 function IconRetailers() { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> }
 function IconCatalog()   { return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg> }

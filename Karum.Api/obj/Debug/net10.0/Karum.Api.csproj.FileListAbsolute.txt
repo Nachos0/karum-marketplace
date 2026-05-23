@@ -161,3 +161,9 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/klrer92lq4-{0}-0v0khycycj-0v0khycycj.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/8mid0pik1d-{0}-mkv33d42a2-mkv33d42a2.gz
 /home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/5qiwlljq6s-{0}-okmxkcrbux-okmxkcrbux.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/MessagePack.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/MessagePack.Annotations.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.AspNetCore.SignalR.StackExchangeRedis.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.NET.StringTools.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Pipelines.Sockets.Unofficial.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/StackExchange.Redis.dll

@@ -126,56 +126,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildEmpty(BuildContext context) {
+    final catsAsync = ref.watch(categoriesProvider);
+    final merchantsAsync = ref.watch(merchantsProvider);
+
+    final cats = catsAsync.valueOrNull?.take(8).map((c) => c.toCategory()).toList()
+        ?? CATS.take(8).toList();
+    final merchants = merchantsAsync.valueOrNull?.take(3).map((m) => m.toMerchant()).toList()
+        ?? MERCHANTS.take(3).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Recent searches
-        if (RECENT_SEARCHES.isNotEmpty) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('عمليات بحث سابقة', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
-              Text('مسح الكل', style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3, fontWeight: FontWeight.w600)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              border: Border.all(color: AppTheme.line),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              children: RECENT_SEARCHES.asMap().entries.map((entry) {
-                return GestureDetector(
-                  onTap: () {
-                    _controller.text = entry.value;
-                    setState(() => _query = entry.value);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      border: entry.key > 0
-                          ? const Border(top: BorderSide(color: AppTheme.line2))
-                          : null,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.history, size: 15, color: AppTheme.ink3),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(entry.value, style: AppTheme.cairo(fontSize: 12.5))),
-                        const Icon(Icons.arrow_back_ios, size: 14, color: AppTheme.ink4),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // Trending
+        // Trending — static curated terms (no trending API endpoint exists)
         Row(
           children: [
             Container(
@@ -194,6 +156,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             return GestureDetector(
               onTap: () {
                 _controller.text = entry.value;
+                _onSearch(entry.value);
                 setState(() => _query = entry.value);
               },
               child: Container(
@@ -208,7 +171,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   children: [
                     Container(
                       width: 16, height: 16,
-                      decoration: BoxDecoration(color: AppTheme.brandTint, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: AppTheme.brandTint, shape: BoxShape.circle),
                       child: Center(
                         child: Text(
                           arnFormat(entry.key + 1),
@@ -226,7 +189,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Category grid
+        // Category grid from API
         Text('تصفح حسب الفئة', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
         GridView.count(
@@ -236,14 +199,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           crossAxisSpacing: 8,
           mainAxisSpacing: 8,
           childAspectRatio: 0.85,
-          children: CATS.take(8).map((c) => CategoryTile(cat: c)).toList(),
+          children: cats.map((c) => CategoryTile(cat: c)).toList(),
         ),
         const SizedBox(height: 16),
 
-        // Top merchants
+        // Top merchants from API
         Text('الموزّعون', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
-        ...MERCHANTS.take(3).map((m) => Padding(
+        ...merchants.map((m) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: MerchantCard(merchant: m, compact: true),
         )),

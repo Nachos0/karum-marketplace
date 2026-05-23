@@ -145,7 +145,7 @@ export function PromotionModal({ open, onClose }: Props) {
                       type="button"
                       onClick={() => { setSelected(p); setErrors((e) => { const n = {...e}; delete n.product; return n }) }}
                       style={{
-                        width: '100%', padding: '10px 14px', background: 'none', border: 'none',
+                        width: '100%', padding: '10px 14px', border: 'none',
                         borderTop: '1px solid var(--line-2)', cursor: 'pointer', textAlign: 'start', fontFamily: 'inherit',
                         display: 'flex', alignItems: 'center', gap: 10,
                         outline: selected?.id === p.id ? '2px solid var(--brand)' : 'none',

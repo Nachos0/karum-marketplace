@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/repository.dart';
+import '../data/models.dart';
 import '../data/api_models.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
@@ -29,13 +30,19 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
         : null;
     final m = apiMerchant?.toMerchant() ?? merchantById(widget.merchantId) ?? MERCHANTS[0];
 
-    final apiProducts = detailData != null && detailData['products'] != null
-        ? (detailData['products'] as List<dynamic>)
-            .whereType<Map<String, dynamic>>()
-            .map((j) => ApiProduct.fromJson(j).toProduct())
-            .toList()
-        : null;
-    final items = apiProducts ?? productsByMerchant(widget.merchantId);
+    // Also fetch products directly from merchant products endpoint as fallback
+    final merchantProductsAsync = ref.watch(merchantProductsProvider(widget.merchantId));
+    final List<Product> items;
+    if (detailData != null && detailData['products'] != null) {
+      items = (detailData['products'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map((j) => ApiProduct.fromJson(j).toProduct())
+          .toList();
+    } else if (merchantProductsAsync.valueOrNull != null) {
+      items = merchantProductsAsync.valueOrNull!.map((p) => p.toProduct()).toList();
+    } else {
+      items = [];
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -133,7 +140,7 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
                         childAspectRatio: 0.72,
-                        children: items.map((p) => ItemCard(product: p)).toList(),
+                        children: items.map((p) => ItemCard(product: p, merchant: m)).toList(),
                       ),
                     ],
 

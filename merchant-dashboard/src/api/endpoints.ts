@@ -31,5 +31,5 @@ export const EP = {
 
   // Notifications
   NOTIFICATIONS: '/notifications/me',
-  NOTIFICATIONS_READ_ALL: '/notifications/read-all',
+  NOTIFICATIONS_READ_ALL: '/notifications/me/read-all',
 } as const

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../data/api_models.dart';
 import '../data/repository.dart';
 import '../providers/api_providers.dart';
 import '../providers/cart_provider.dart';
@@ -19,6 +20,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   String _pay = 'cash';
+  String? _selectedAddressId;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +29,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final grand = group?.total ?? 0;
     final m = group?.merchant ?? (merchantById(widget.merchantId) ?? MERCHANTS[0]);
     final retailer = ref.watch(retailerMeProvider).valueOrNull;
+    final addresses = ref.watch(addressesProvider).valueOrNull ?? const [];
+    ApiAddress? defaultAddress;
+    for (final a in addresses) {
+      if (a.isDefault) {
+        defaultAddress = a;
+        break;
+      }
+    }
+    ApiAddress? selected;
+    for (final a in addresses) {
+      if (a.id == _selectedAddressId) {
+        selected = a;
+        break;
+      }
+    }
+    selected ??= defaultAddress;
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -66,7 +84,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     _Stepper(),
                     const SizedBox(height: 14),
 
-                    _SectionTitle('عنوان التوصيل', action: 'تغيير'),
+                    _SectionTitle('عنوان التوصيل', action: 'تغيير', onActionTap: addresses.isEmpty ? null : () {
+                      showModalBottomSheet(
+                        context: context,
+                        builder: (_) => ListView(
+                          shrinkWrap: true,
+                          children: addresses.map((a) => ListTile(
+                            title: Text(a.label, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            subtitle: Text(a.fullAddress, style: AppTheme.cairo(fontSize: 11)),
+                            trailing: a.id == (selected?.id ?? '') ? const Icon(Icons.check, color: AppTheme.brand) : null,
+                            onTap: () {
+                              setState(() => _selectedAddressId = a.id);
+                              Navigator.of(context).pop();
+                            },
+                          )).toList(),
+                        ),
+                      );
+                    }),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -84,11 +118,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(retailer?.shopName ?? USER.shopName, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                Text(selected?.label ?? retailer?.shopName ?? USER.shopName, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w800)),
                                 const SizedBox(height: 3),
-                                Text(retailer?.city ?? USER.address, style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3, height: 1.5)),
+                                Text(selected?.fullAddress ?? retailer?.address ?? retailer?.city ?? USER.address, style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3, height: 1.5)),
                                 const SizedBox(height: 1),
-                                Text(retailer?.phone ?? USER.phone, style: AppTheme.mono(fontSize: 11, color: AppTheme.ink3)),
+                                Text(selected?.contactPhone ?? retailer?.phone ?? USER.phone, style: AppTheme.mono(fontSize: 11, color: AppTheme.ink3)),
                               ],
                             ),
                           ),
@@ -154,7 +188,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                           children: [
                                             _Chip('المجموع: ${fmtIQD(group.subtotal)}'),
                                             _Chip(group.deliveryCost == 0 ? 'التوصيل: مجاني' : 'التوصيل: ${fmtIQD(group.deliveryCost)}', green: group.deliveryCost == 0),
-                                            _Chip('ضريبة: ${fmtIQD(group.tax)}'),
                                           ],
                                         ),
                                       ],
@@ -227,7 +260,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ),
                   const SizedBox(height: 8),
                   Pressable(
-                    onTap: () => context.push('/confirm-order/${widget.merchantId}'),
+                    onTap: () {
+                      final address = selected?.fullAddress ?? retailer?.address ?? retailer?.city ?? '';
+                      final encoded = Uri.encodeComponent(address);
+                      context.push('/confirm-order/${widget.merchantId}?deliveryAddress=$encoded');
+                    },
                     child: Container(
                       height: 48,
                       decoration: BoxDecoration(color: m.color, borderRadius: BorderRadius.circular(24)),
@@ -297,7 +334,8 @@ class _Stepper extends StatelessWidget {
 class _SectionTitle extends StatelessWidget {
   final String title;
   final String? action;
-  const _SectionTitle(this.title, {this.action});
+  final VoidCallback? onActionTap;
+  const _SectionTitle(this.title, {this.action, this.onActionTap});
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +343,11 @@ class _SectionTitle extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(title, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w800)),
-        if (action != null) Text(action!, style: AppTheme.cairo(fontSize: 11, color: AppTheme.brand, fontWeight: FontWeight.w700)),
+        if (action != null)
+          Pressable(
+            onTap: onActionTap,
+            child: Text(action!, style: AppTheme.cairo(fontSize: 11, color: AppTheme.brand, fontWeight: FontWeight.w700)),
+          ),
       ],
     );
   }

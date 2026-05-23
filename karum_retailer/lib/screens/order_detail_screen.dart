@@ -67,7 +67,7 @@ class OrderDetailScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 14),
                                 Pressable(
-                                  onTap: () {},
+                                  onTap: () => context.push('/help?orderId=${order.id}&orderNumber=${Uri.encodeComponent(order.orderNumber)}'),
                                   child: Container(
                                     height: 40,
                                     padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -205,7 +205,7 @@ class OrderDetailScreen extends ConsumerWidget {
                           ],
                           const SizedBox(width: 8),
                           Expanded(child: Pressable(
-                            onTap: () {},
+                            onTap: () => context.push('/help?orderId=${order.id}&orderNumber=${Uri.encodeComponent(order.orderNumber)}'),
                             child: Container(
                               height: 42,
                               decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppTheme.line)),

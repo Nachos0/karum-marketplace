@@ -7,9 +7,12 @@ using System.Threading.Tasks;
 using System.Security.Claims;
 using System.Diagnostics;
 using Karum.Api.Data;
+using Karum.Api.Hubs;
 using Karum.Api.Models;
 using Karum.Api.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Karum.Api.Controllers
 {
@@ -19,9 +22,12 @@ namespace Karum.Api.Controllers
     public class AdminController : ControllerBase
     {
         private readonly KarumDbContext _context;
+        private readonly IHubContext<RealtimeHub> _hub;
+        private readonly RealtimeMetricsService _metrics;
+        private readonly IdempotencyService _idempotency;
         private const decimal CommissionRate = 0.02m;
 
-        public AdminController(KarumDbContext context) { _context = context; }
+        public AdminController(KarumDbContext context, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics, IdempotencyService idempotency) { _context = context; _hub = hub; _metrics = metrics; _idempotency = idempotency; }
 
         // ── GET /api/admin/overview?period= ──────────────────────────────────────
         [HttpGet("overview")]
@@ -190,6 +196,8 @@ namespace Karum.Api.Controllers
                 var pendingVerifications   = await _context.Merchants.CountAsync(m => m.VerificationStatus == VerificationStatus.Pending);
                 var pendingRetailers       = await _context.Retailers.CountAsync(r => r.VerificationStatus == VerificationStatus.Pending);
                 var pendingProducts        = await _context.Products.CountAsync(p => !p.IsActive);
+                var activeSupportTickets   = await _context.SupportTickets.CountAsync(t =>
+                    t.Status == SupportTicketStatus.Open || t.Status == SupportTicketStatus.InProgress || t.Status == SupportTicketStatus.WaitingCustomer);
 
                 return Ok(new
                 {
@@ -198,6 +206,7 @@ namespace Karum.Api.Controllers
                     {
                         pendingOrders,
                         activeDisputes,
+                        activeSupportTickets,
                         pendingMerchantVerifications = pendingVerifications,
                         pendingRetailers,
                         pendingProducts
@@ -356,6 +365,10 @@ namespace Karum.Api.Controllers
                     order.CancellationReason = request.Reason;
 
                 await _context.SaveChangesAsync();
+                await _hub.Clients.Group($"user:{order.RetailerId}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = newStatus.ToString() });
+                _metrics.EventPublished("order.updated");
+                await _hub.Clients.Group($"user:{order.MerchantId}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = newStatus.ToString() });
+                _metrics.EventPublished("order.updated");
                 return Ok(new { success = true, message = "تم تحديث حالة الطلب" });
             }
             catch (Exception ex)
@@ -1201,6 +1214,290 @@ namespace Karum.Api.Controllers
             }
         }
 
+        // ── GET /api/admin/support/tickets ──────────────────────────────────────
+        [HttpGet("support/tickets")]
+        public async Task<IActionResult> GetSupportTickets(
+            [FromQuery] string? status = null,
+            [FromQuery] bool mine = false,
+            [FromQuery] string? source = null,
+            [FromQuery] string? category = null,
+            [FromQuery] string? priority = null)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var adminId = GetCurrentUserId();
+                var query = _context.SupportTickets
+                    .Include(t => t.Retailer)
+                    .Include(t => t.AssignedToAdmin)
+                    .AsQueryable();
+
+                if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<SupportTicketStatus>(status, true, out var ts))
+                    query = query.Where(t => t.Status == ts);
+                if (mine && adminId != Guid.Empty)
+                    query = query.Where(t => t.AssignedToAdminId == adminId);
+                if (!string.IsNullOrWhiteSpace(source))
+                    query = query.Where(t => t.Source == source);
+                if (!string.IsNullOrWhiteSpace(category))
+                    query = query.Where(t => t.Category == category);
+                if (!string.IsNullOrWhiteSpace(priority) && Enum.TryParse<SupportTicketPriority>(priority, true, out var tp))
+                    query = query.Where(t => t.Priority == tp);
+
+                var tickets = await query
+                    .OrderByDescending(t => t.UpdatedAt)
+                    .Take(300)
+                    .Select(t => new
+                    {
+                        t.Id,
+                        t.Subject,
+                        t.Category,
+                        priority = t.Priority.ToString(),
+                        status = t.Status.ToString(),
+                        t.Source,
+                        t.OrderId,
+                        t.OrderNumber,
+                        t.CreatedAt,
+                        t.UpdatedAt,
+                        retailerName = t.Retailer != null ? t.Retailer.StoreName : "",
+                        retailerPhone = t.Retailer != null ? t.Retailer.PhoneNumber : "",
+                        assignedToAdminId = t.AssignedToAdminId,
+                        assignedToAdminName = t.AssignedToAdmin != null ? t.AssignedToAdmin.FullName : null,
+                        lastMessage = t.Messages.OrderByDescending(m => m.CreatedAt).Select(m => m.Message).FirstOrDefault(),
+                        messagesCount = t.Messages.Count()
+                    })
+                    .ToListAsync();
+
+                return Ok(new { success = true, data = tickets });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── GET /api/admin/support/tickets/{id} ─────────────────────────────────
+        [HttpGet("support/tickets/{id:guid}")]
+        public async Task<IActionResult> GetSupportTicket(Guid id)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var ticket = await _context.SupportTickets
+                    .Include(t => t.Retailer)
+                    .Include(t => t.AssignedToAdmin)
+                    .Include(t => t.Messages)
+                    .ThenInclude(m => m.SenderUser)
+                    .FirstOrDefaultAsync(t => t.Id == id);
+                if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+
+                return Ok(new
+                {
+                    success = true,
+                    data = new
+                    {
+                        ticket.Id,
+                        ticket.Subject,
+                        ticket.Category,
+                        priority = ticket.Priority.ToString(),
+                        status = ticket.Status.ToString(),
+                        ticket.Source,
+                        ticket.OrderId,
+                        ticket.OrderNumber,
+                        ticket.CreatedAt,
+                        ticket.UpdatedAt,
+                        retailerName = ticket.Retailer?.StoreName ?? "",
+                        retailerPhone = ticket.Retailer?.PhoneNumber ?? "",
+                        assignedToAdminId = ticket.AssignedToAdminId,
+                        assignedToAdminName = ticket.AssignedToAdmin?.FullName,
+                        messages = ticket.Messages.OrderBy(m => m.CreatedAt).Select(m => new
+                        {
+                            m.Id,
+                            m.Message,
+                            m.IsFromSupportAgent,
+                            m.IsInternalNote,
+                            m.CreatedAt,
+                            senderName = m.SenderUser != null ? m.SenderUser.FullName : "—"
+                        })
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── PATCH /api/admin/support/tickets/{id}/claim ─────────────────────────
+        [HttpPatch("support/tickets/{id:guid}/claim")]
+        public async Task<IActionResult> ClaimSupportTicket(Guid id)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var adminId = GetCurrentUserId();
+                if (adminId == Guid.Empty) return Unauthorized();
+                var ticket = await _context.SupportTickets.FirstOrDefaultAsync(t => t.Id == id);
+                if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+
+                ticket.AssignedToAdminId = adminId;
+                ticket.Status = ticket.Status == SupportTicketStatus.Open ? SupportTicketStatus.InProgress : ticket.Status;
+                ticket.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString(), assignedToAdminId = adminId });
+                _metrics.EventPublished("ticket.updated");
+                await _hub.Clients.Group($"user:{ticket.RetailerId}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
+                _metrics.EventPublished("ticket.updated");
+                return Ok(new { success = true, message = "تم استلام التذكرة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── PATCH /api/admin/support/tickets/{id}/status ────────────────────────
+        [HttpPatch("support/tickets/{id:guid}/status")]
+        public async Task<IActionResult> UpdateSupportTicketStatus(Guid id, [FromBody] UpdateSupportTicketStatusDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                if (!Enum.TryParse<SupportTicketStatus>(request.Status, true, out var status))
+                    return BadRequest(new { success = false, message = "حالة التذكرة غير صالحة" });
+
+                var ticket = await _context.SupportTickets.FirstOrDefaultAsync(t => t.Id == id);
+                if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+                ticket.Status = status;
+                ticket.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
+                _metrics.EventPublished("ticket.updated");
+                await _hub.Clients.Group($"user:{ticket.RetailerId}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
+                _metrics.EventPublished("ticket.updated");
+                return Ok(new { success = true, message = "تم تحديث الحالة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        // ── POST /api/admin/support/tickets/{id}/messages ───────────────────────
+        [HttpPost("support/tickets/{id:guid}/messages")]
+        [EnableRateLimiting("admin-support-message-send")]
+        public async Task<IActionResult> AddSupportTicketMessage(Guid id, [FromBody] AddSupportTicketMessageDto request)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var adminId = GetCurrentUserId();
+                if (adminId == Guid.Empty) return Unauthorized();
+                if (string.IsNullOrWhiteSpace(request.Message))
+                    return BadRequest(new { success = false, message = "الرسالة مطلوبة" });
+                var idemKey = Request.Headers["Idempotency-Key"].ToString();
+                if (!string.IsNullOrWhiteSpace(idemKey))
+                {
+                    var scope = $"admin-support-msg:{adminId}:{id}:{idemKey.Trim()}";
+                    if (_idempotency.IsDuplicate(scope, TimeSpan.FromSeconds(30)))
+                        return Ok(new { success = true, message = "تم تجاهل إعادة الإرسال المكررة" });
+                }
+
+                var ticket = await _context.SupportTickets.FirstOrDefaultAsync(t => t.Id == id);
+                if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+                ticket.AssignedToAdminId = ticket.AssignedToAdminId ?? adminId;
+                if (!request.IsInternalNote)
+                    ticket.Status = SupportTicketStatus.WaitingCustomer;
+                ticket.UpdatedAt = DateTime.UtcNow;
+
+                _context.SupportTicketMessages.Add(new SupportTicketMessage
+                {
+                    TicketId = id,
+                    SenderUserId = adminId,
+                    IsFromSupportAgent = true,
+                    IsInternalNote = request.IsInternalNote,
+                    Message = request.Message.Trim()
+                });
+
+                await _context.SaveChangesAsync();
+                await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.message.created", new { ticketId = id, from = request.IsInternalNote ? "support-internal" : "support" });
+                _metrics.EventPublished("ticket.message.created");
+                if (!request.IsInternalNote)
+                {
+                    await _hub.Clients.Group($"user:{ticket.RetailerId}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
+                    _metrics.EventPublished("ticket.updated");
+                }
+                return Ok(new { success = true, message = "تم إرسال الرسالة" });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                var _errorLog = HttpContext.RequestServices.GetRequiredService<IErrorLogService>();
+                await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
+                return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
+            }
+        }
+
+        [HttpGet("support/macros")]
+        public async Task<IActionResult> GetSupportMacros([FromQuery] bool activeOnly = true)
+        {
+            var query = _context.SupportMacros.AsQueryable();
+            if (activeOnly) query = query.Where(m => m.IsActive);
+            var data = await query
+                .OrderBy(m => m.SortOrder)
+                .ThenBy(m => m.CreatedAt)
+                .Select(m => new { m.Id, m.Title, m.Body, m.Category, m.IsActive, m.SortOrder, m.UpdatedAt })
+                .ToListAsync();
+            return Ok(new { success = true, data });
+        }
+
+        [HttpPost("support/macros")]
+        public async Task<IActionResult> CreateSupportMacro([FromBody] UpsertSupportMacroDto request)
+        {
+            if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
+                return BadRequest(new { success = false, message = "عنوان الماكرو ونصه مطلوبان" });
+            var macro = new SupportMacro
+            {
+                Title = request.Title.Trim(),
+                Body = request.Body.Trim(),
+                Category = string.IsNullOrWhiteSpace(request.Category) ? "General" : request.Category.Trim(),
+                IsActive = request.IsActive ?? true,
+                SortOrder = request.SortOrder ?? 0
+            };
+            _context.SupportMacros.Add(macro);
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, data = new { macro.Id }, message = "تم إنشاء الماكرو" });
+        }
+
+        [HttpPatch("support/macros/{id:guid}")]
+        public async Task<IActionResult> UpdateSupportMacro(Guid id, [FromBody] UpsertSupportMacroDto request)
+        {
+            var macro = await _context.SupportMacros.FirstOrDefaultAsync(m => m.Id == id);
+            if (macro == null) return NotFound(new { success = false, message = "الماكرو غير موجود" });
+            if (!string.IsNullOrWhiteSpace(request.Title)) macro.Title = request.Title.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Body)) macro.Body = request.Body.Trim();
+            if (!string.IsNullOrWhiteSpace(request.Category)) macro.Category = request.Category.Trim();
+            if (request.IsActive.HasValue) macro.IsActive = request.IsActive.Value;
+            if (request.SortOrder.HasValue) macro.SortOrder = request.SortOrder.Value;
+            macro.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, message = "تم تحديث الماكرو" });
+        }
+
+        [HttpGet("realtime/metrics")]
+        public IActionResult GetRealtimeMetrics() => Ok(new { success = true, data = _metrics.Snapshot() });
+
         // ── helpers ──────────────────────────────────────────────────────────────
         private Guid GetCurrentUserId()
         {
@@ -1226,6 +1523,16 @@ namespace Karum.Api.Controllers
     public class SetExchangeRateDto  { public decimal UsdToIQD { get; set; } }
     public class ForceStatusDto      { public string Status { get; set; } = ""; public string? Reason { get; set; } }
     public class ApproveProductDto   { public bool Approved { get; set; } public string? Reason { get; set; } }
+    public class UpdateSupportTicketStatusDto { public string Status { get; set; } = ""; }
+    public class AddSupportTicketMessageDto { public string Message { get; set; } = ""; public bool IsInternalNote { get; set; } = false; }
+    public class UpsertSupportMacroDto
+    {
+        public string? Title { get; set; }
+        public string? Body { get; set; }
+        public string? Category { get; set; }
+        public bool? IsActive { get; set; }
+        public int? SortOrder { get; set; }
+    }
     public class PlatformSettingsPatchDto
     {
         public decimal? CommissionRate { get; set; }

@@ -7,9 +7,11 @@ using System.Diagnostics;
 using System.Security.Claims;
 using System.Collections.Generic;
 using Karum.Api.Data;
+using Karum.Api.Hubs;
 using Karum.Api.Models;
 using Karum.Api.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using ClosedXML.Excel;
 
 namespace Karum.Api.Controllers
@@ -21,12 +23,16 @@ namespace Karum.Api.Controllers
     {
         private readonly KarumDbContext _context;
         private readonly INotificationDeliveryService _notificationService;
+        private readonly IHubContext<RealtimeHub> _hub;
+        private readonly RealtimeMetricsService _metrics;
         private const decimal CommissionRate = 0.02m;
 
-        public MerchantMeController(KarumDbContext context, INotificationDeliveryService notificationService)
+        public MerchantMeController(KarumDbContext context, INotificationDeliveryService notificationService, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics)
         {
             _context = context;
             _notificationService = notificationService;
+            _hub = hub;
+            _metrics = metrics;
         }
 
         [HttpGet("orders")]
@@ -188,6 +194,12 @@ namespace Karum.Api.Controllers
 
                 _ = _notificationService.SendNotificationAsync(order.RetailerId, "تحديث الطلب",
                     statusLabel, NotificationType.StatusUpdate, order.Id.ToString());
+                await _hub.Clients.Group($"user:{order.RetailerId}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = newStatus.ToString() });
+                _metrics.EventPublished("order.updated");
+                await _hub.Clients.Group($"user:{order.RetailerId}").SendAsync("notification.created", new { orderId = order.Id, type = "StatusUpdate" });
+                _metrics.EventPublished("notification.created");
+                await _hub.Clients.Group($"user:{merchantId}").SendAsync("order.updated", new { orderId = order.Id, orderNumber = order.OrderNumber, status = newStatus.ToString() });
+                _metrics.EventPublished("order.updated");
 
                 return Ok(new { success = true, data = new { orderId = id, status = newStatus.ToString() } });
             }
