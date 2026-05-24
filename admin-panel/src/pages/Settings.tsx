@@ -59,7 +59,7 @@ export default function Settings() {
     <>
       <TopBar title={AR.settings} />
 
-      <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 560 }}>
+      <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 880 }}>
         <Card>
           <CardHeader><CardTitle>إعدادات المنصة</CardTitle></CardHeader>
           <CardBody>
@@ -68,46 +68,69 @@ export default function Settings() {
                 {[1,2,3].map(i => <div key={i} style={{ height: 40, borderRadius: 8, background: 'var(--surface-2)', animation: 'skeleton 1.4s ease infinite' }} />)}
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+                  <MetricBox
+                    label={AR.commissionRate}
+                    value={`${Number(commissionRate || 0).toFixed(1)}%`}
+                    hint="نسبة اقتطاع المنصة من الطلبات المكتملة"
+                  />
+                  <MetricBox
+                    label={AR.minOrder}
+                    value={`${Number(minOrder || 0).toLocaleString('ar-IQ')} د.ع`}
+                    hint="الحد الأدنى الافتراضي عند تفعيل سياسات عامة"
+                  />
+                  <MetricBox
+                    label={AR.maintenanceMode}
+                    value={maintenance ? 'مفعّل' : 'متوقف'}
+                    hint={maintenance ? AR.maintenanceWarning : 'المنصة متاحة حالياً'}
+                    danger={maintenance}
+                  />
+                </div>
 
-                <Field label={`${AR.commissionRate} (%)`}>
-                  <input type="number" value={commissionRate} onChange={e => setCommissionRate(e.target.value)}
-                    min="0" max="100" step="0.1" dir="ltr"
-                    style={inputStyle} />
-                </Field>
+                <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <Field label={`${AR.commissionRate} (%)`}>
+                    <input type="number" value={commissionRate} onChange={e => setCommissionRate(e.target.value)}
+                      min="0" max="100" step="0.1" dir="ltr"
+                      style={inputStyle} />
+                  </Field>
 
-                <Field label={`${AR.minOrder} (د.ع)`}>
-                  <input type="number" value={minOrder} onChange={e => setMinOrder(e.target.value)}
-                    min="0" step="1000" dir="ltr"
-                    style={inputStyle} />
-                </Field>
+                  <Field label={`${AR.minOrder} (د.ع)`}>
+                    <input type="number" value={minOrder} onChange={e => setMinOrder(e.target.value)}
+                      min="0" step="1000" dir="ltr"
+                      style={inputStyle} />
+                  </Field>
+                </div>
 
-                <Field label={AR.maintenanceMode}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <button
-                      onClick={() => setMaintenance(v => !v)}
-                      style={{
-                        width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
-                        background: maintenance ? 'var(--red)' : 'var(--surface-2)',
-                        position: 'relative', transition: 'background .2s', flexShrink: 0,
-                      }}
-                    >
-                      <span style={{
-                        position: 'absolute', top: 3, width: 18, height: 18, borderRadius: '50%',
-                        background: '#fff', transition: 'left .2s',
-                        left: maintenance ? 23 : 3,
-                      }} />
-                    </button>
-                    {maintenance && (
-                      <span style={{ fontSize: 12, color: 'var(--red)', fontWeight: 600 }}>
-                        ⚠ {AR.maintenanceWarning}
-                      </span>
-                    )}
-                  </div>
-                </Field>
+                <div style={{ marginTop: 14 }}>
+                  <Field label={AR.maintenanceMode}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>{maintenance ? 'وضع الصيانة مفعّل' : 'وضع الصيانة متوقف'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
+                          {maintenance ? AR.maintenanceWarning : 'لن يتأثر المستخدمون حالياً.'}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setMaintenance(v => !v)}
+                        style={{
+                          width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
+                          background: maintenance ? 'var(--red)' : 'var(--surface-2)',
+                          position: 'relative', transition: 'background .2s', flexShrink: 0,
+                        }}
+                      >
+                        <span style={{
+                          position: 'absolute', top: 3, width: 18, height: 18, borderRadius: '50%',
+                          background: '#fff', transition: 'left .2s',
+                          left: maintenance ? 23 : 3,
+                        }} />
+                      </button>
+                    </div>
+                  </Field>
+                </div>
 
                 {can('settings.edit') && (
-                  <div style={{ paddingTop: 4 }}>
+                  <div style={{ paddingTop: 12 }}>
                     <Button variant="primary" onClick={handleSave} disabled={saveMut.isPending}>
                       {saveMut.isPending ? '…' : AR.saveSettings}
                     </Button>
@@ -140,6 +163,16 @@ export default function Settings() {
         </Card>
       </div>
     </>
+  )
+}
+
+function MetricBox({ label, value, hint, danger }: { label: string; value: string; hint: string; danger?: boolean }) {
+  return (
+    <div style={{ border: `1px solid ${danger ? 'rgba(214,62,62,.35)' : 'var(--line)'}`, background: danger ? 'rgba(214,62,62,.06)' : 'var(--surface)', borderRadius: 12, padding: 12 }}>
+      <div style={{ fontSize: 11, color: 'var(--ink-3)', marginBottom: 6 }}>{label}</div>
+      <div style={{ fontSize: 18, fontWeight: 800, color: danger ? 'var(--red)' : 'var(--ink)' }}>{value}</div>
+      <div style={{ fontSize: 11.5, color: danger ? 'var(--red)' : 'var(--ink-3)', marginTop: 3 }}>{hint}</div>
+    </div>
   )
 }
 

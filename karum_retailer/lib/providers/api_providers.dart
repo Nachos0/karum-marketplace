@@ -4,6 +4,18 @@ import '../core/network/api_client.dart';
 import '../core/constants/api_endpoints.dart';
 import '../data/api_models.dart';
 
+class IraqDistrict {
+  final int id;
+  final String district;
+  const IraqDistrict({required this.id, required this.district});
+}
+
+class IraqCityLocations {
+  final String city;
+  final List<IraqDistrict> districts;
+  const IraqCityLocations({required this.city, required this.districts});
+}
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
 class AuthState {
@@ -180,6 +192,29 @@ final merchantsProvider = FutureProvider<List<ApiMerchant>>((ref) async {
   return data.whereType<Map<String, dynamic>>().map(ApiMerchant.fromJson).toList();
 });
 
+final iraqLocationsProvider = FutureProvider<List<IraqCityLocations>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.iraqLocations);
+    final data = json['data'];
+    if (data is! List) return const [];
+    return data.whereType<Map<String, dynamic>>().map((c) {
+      final districtsRaw = c['districts'];
+      final districts = districtsRaw is List
+          ? districtsRaw.whereType<Map<String, dynamic>>().map((d) => IraqDistrict(
+              id: (d['id'] as num?)?.toInt() ?? 0,
+              district: (d['district'] ?? '').toString(),
+            )).where((d) => d.id > 0).toList()
+          : <IraqDistrict>[];
+      return IraqCityLocations(
+        city: (c['city'] ?? '').toString(),
+        districts: districts,
+      );
+    }).where((c) => c.city.trim().isNotEmpty).toList();
+  } catch (_) {
+    return const [];
+  }
+});
+
 final merchantDetailProvider = FutureProvider.family<Map<String, dynamic>, String>(
   (ref, id) async {
     final json = await apiGet(ApiEndpoints.merchant(id));
@@ -223,6 +258,21 @@ final searchResultsProvider = FutureProvider<List<ApiProduct>>((ref) async {
   final data = json['data'];
   if (data is! List) return [];
   return data.whereType<Map<String, dynamic>>().map(ApiProduct.fromJson).toList();
+});
+
+final searchTrendingProvider = FutureProvider<List<String>>((ref) async {
+  try {
+    final json = await apiGet(ApiEndpoints.searchTrending);
+    final data = json['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<dynamic>()
+        .map((e) => e.toString().trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  } catch (_) {
+    return const [];
+  }
 });
 
 // ── Order submission ──────────────────────────────────────────────────────────

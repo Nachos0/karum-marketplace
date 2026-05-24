@@ -3,6 +3,7 @@ import client from '../api/client'
 import { EP } from '../api/endpoints'
 import { AR } from '../constants/arabic'
 import { formatIQD } from '../utils/money'
+import { formatArabicDateShort } from '../utils/dates'
 import { KpiCard, KpiStrip } from '../components/ui/KpiCard'
 import { KpiStripSkeleton, TableSkeleton } from '../components/ui/Skeleton'
 import { Card, CardBody } from '../components/ui/Card'
@@ -101,7 +102,7 @@ export function Customers() {
                       {c.neighborhoodZoneId ? `منطقة ${c.neighborhoodZoneId.toLocaleString('ar-IQ')}` : '—'}
                     </td>
                     <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)' }} className="num">
-                      —
+                      {c.firstOrderDate ? formatArabicDateShort(c.firstOrderDate) : '—'}
                     </td>
                     <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)', fontWeight: 600 }} className="num">
                       {c.orderCount.toLocaleString('ar-IQ')}

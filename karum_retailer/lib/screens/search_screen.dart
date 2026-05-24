@@ -128,16 +128,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget _buildEmpty(BuildContext context) {
     final catsAsync = ref.watch(categoriesProvider);
     final merchantsAsync = ref.watch(merchantsProvider);
+    final trendingAsync = ref.watch(searchTrendingProvider);
 
     final cats = catsAsync.valueOrNull?.take(8).map((c) => c.toCategory()).toList()
         ?? CATS.take(8).toList();
     final merchants = merchantsAsync.valueOrNull?.take(3).map((m) => m.toMerchant()).toList()
         ?? MERCHANTS.take(3).toList();
+    final trending = (trendingAsync.valueOrNull?.where((t) => t.trim().isNotEmpty).toList() ?? TRENDING)
+        .take(8)
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Trending — static curated terms (no trending API endpoint exists)
         Row(
           children: [
             Container(
@@ -152,7 +155,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         const SizedBox(height: 10),
         Wrap(
           spacing: 6, runSpacing: 6,
-          children: TRENDING.asMap().entries.map((entry) {
+          children: trending.asMap().entries.map((entry) {
             return GestureDetector(
               onTap: () {
                 _controller.text = entry.value;

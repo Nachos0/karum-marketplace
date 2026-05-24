@@ -204,6 +204,7 @@ export interface Customer {
   reputationScore: number
   totalSpentIQD: number
   orderCount: number
+  firstOrderDate: string
   lastOrderDate: string
   creditLimitIQD: number
   usedCreditIQD: number

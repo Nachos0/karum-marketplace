@@ -65,6 +65,20 @@ namespace Karum.Api.Controllers
                 if (merchant == null || !merchant.IsActive)
                     return BadRequest(new { success = false, message = "التاجر غير موجود" });
 
+                var retailerZoneId = await _context.Retailers
+                    .Where(r => r.Id == retailerId)
+                    .Select(r => r.NeighborhoodZoneId)
+                    .FirstOrDefaultAsync();
+
+                if (!retailerZoneId.HasValue)
+                    return BadRequest(new { success = false, message = "يرجى تحديد منطقتك أولاً قبل إتمام الطلب" });
+
+                if (request.DeliveryZoneId.HasValue && request.DeliveryZoneId.Value != retailerZoneId.Value)
+                    return BadRequest(new { success = false, message = "منطقة التوصيل لا تطابق منطقة حسابك" });
+
+                if (merchant.DeliveryZones == null || !merchant.DeliveryZones.Contains(retailerZoneId.Value))
+                    return BadRequest(new { success = false, message = "هذا الموزع لا يوصل إلى منطقتك حالياً" });
+
                 var exchangeRate = await GetExchangeRateAsync();
                 var productIds = request.Items.Select(i => i.ProductId).ToList();
                 var products = await _context.Products
@@ -104,7 +118,7 @@ namespace Karum.Api.Controllers
                     OrderDate = DateTime.UtcNow,
                     Status = OrderStatus.Pending,
                     ExchangeRateAtCheckout = exchangeRate,
-                    DeliveryZoneId = request.DeliveryZoneId,
+                    DeliveryZoneId = request.DeliveryZoneId ?? retailerZoneId,
                     DeliveryAddress = request.DeliveryAddress ?? "",
                     Notes = request.Notes ?? "",
                     ScheduledDeliveryDate = request.ScheduledDeliveryDate

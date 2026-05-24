@@ -62,7 +62,9 @@ abstract final class ApiEndpoints {
 
   // ── Search ────────────────────────────────────────────────────
   static const search        = '$_base/search';
+  static const searchTrending = '$_base/search/trending';
 
   // ── Home ──────────────────────────────────────────────────────
   static const home          = '$_base/home';
+  static const iraqLocations = '$_base/locations/iraq';
 }

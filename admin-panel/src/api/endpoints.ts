@@ -2,6 +2,7 @@ export const EP = {
   // Auth
   SEND_OTP:    '/auth/send-otp',
   VERIFY_OTP:  '/auth/verify-otp',
+  LOCATIONS: '/locations/iraq',
 
   // Admin — overview
   OVERVIEW:    (period: string) => `/admin/overview?period=${period}`,

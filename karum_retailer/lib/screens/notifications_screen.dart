@@ -5,44 +5,6 @@ import '../providers/api_providers.dart';
 import '../theme.dart';
 import '../widgets/pressable.dart';
 
-// Static fallback shown while loading or if API returns empty
-const _staticNotifs = [
-  _Notif(
-    title: 'طلبك في الطريق إليك!',
-    body: 'الطلب KR-10481 من سبر الرشيد خرج من المستودع.',
-    time: 'منذ ٣٠ دقيقة',
-    icon: Icons.local_shipping_outlined,
-    iconBg: Color(0xFFDCEDE2),
-    iconColor: Color(0xFF177348),
-    unread: true,
-  ),
-  _Notif(
-    title: 'عرض فلاش! خصم ١٢٪ على الأرز',
-    body: 'العرض ينتهي خلال ٤ ساعات — لا تفوّته.',
-    time: 'منذ ساعتين',
-    icon: Icons.local_offer_outlined,
-    iconBg: Color(0xFFF3E0D2),
-    iconColor: Color(0xFFB85A2C),
-    unread: true,
-  ),
-  _Notif(
-    title: 'تم تأكيد طلبك',
-    body: 'الطلب KR-10479 من مخازن النجف قيد التجهيز.',
-    time: 'منذ ٥ ساعات',
-    icon: Icons.check_circle_outline,
-    iconBg: Color(0xFFDDE7FA),
-    iconColor: Color(0xFF1F5FCF),
-  ),
-  _Notif(
-    title: 'تذكير: موعد الدفع',
-    body: 'مستحق ٢٤٠٫٠٠٠ د.ع خلال ٧ أيام.',
-    time: 'أمس',
-    icon: Icons.payments_outlined,
-    iconBg: Color(0xFFF4E4C8),
-    iconColor: Color(0xFFA6691A),
-  ),
-];
-
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
@@ -51,7 +13,7 @@ class NotificationsScreen extends ConsumerWidget {
     final notifsAsync = ref.watch(notificationsProvider);
     final apiNotifs = notifsAsync.valueOrNull ?? [];
 
-    // Convert API notifications to display model; fall back to static if empty
+    // Convert API notifications to display model.
     final notifs = apiNotifs.isNotEmpty
         ? apiNotifs.map((n) => _Notif(
             title: n['title']?.toString() ?? '',
@@ -62,7 +24,7 @@ class NotificationsScreen extends ConsumerWidget {
             iconColor: _fgForType(n['type']?.toString()),
             unread: n['isRead'] == false || n['read'] == false,
           )).toList()
-        : _staticNotifs;
+        : const <_Notif>[];
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -89,12 +51,19 @@ class NotificationsScreen extends ConsumerWidget {
               const Expanded(child: Center(child: CircularProgressIndicator(color: AppTheme.brand)))
             else
               Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: notifs.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => _NotifCard(notif: notifs[i]),
-                ),
+                child: notifs.isEmpty
+                    ? Center(
+                        child: Text(
+                          'لا توجد إشعارات',
+                          style: AppTheme.cairo(fontSize: 13, color: AppTheme.ink3),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: notifs.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (_, i) => _NotifCard(notif: notifs[i]),
+                      ),
               ),
           ],
         ),

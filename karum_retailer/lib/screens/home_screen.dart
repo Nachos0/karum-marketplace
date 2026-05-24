@@ -550,8 +550,8 @@ class _HeroCarouselState extends State<_HeroCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final apibanners = widget.banners;
-    final bannerCount = apibanners != null ? apibanners.length : BANNERS.length;
+    final useApiBanners = widget.banners != null && widget.banners!.isNotEmpty;
+    final bannerCount = useApiBanners ? widget.banners!.length : BANNERS.length;
     return Column(
       children: [
         SizedBox(
@@ -563,8 +563,8 @@ class _HeroCarouselState extends State<_HeroCarousel> {
               final idx = page % bannerCount;
               final String eyebrow, title, sub, cta, icon;
               final List<Color> gradColors;
-              if (apibanners != null) {
-                final b = apibanners[idx];
+              if (useApiBanners) {
+                final b = widget.banners![idx];
                 eyebrow = b.eyebrow; title = b.title; sub = b.sub; cta = b.cta; icon = b.icon;
                 final c = _hexColor(b.bg);
                 gradColors = [c, Color.fromARGB(255, (c.red * 0.6).round(), (c.green * 0.6).round(), (c.blue * 0.6).round())];

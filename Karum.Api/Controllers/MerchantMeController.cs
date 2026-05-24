@@ -807,6 +807,7 @@ namespace Karum.Api.Controllers
                         retailer = g.First().Retailer,
                         totalSpentIQD = g.Sum(o => o.FinalTotalIQD),
                         orderCount = g.Count(),
+                        firstOrderDate = g.Min(o => o.OrderDate),
                         lastOrderDate = g.Max(o => o.OrderDate)
                     })
                     .OrderByDescending(c => c.totalSpentIQD)
@@ -832,6 +833,7 @@ namespace Karum.Api.Controllers
                         reputationScore = g.retailer?.ReputationScore ?? 0,
                         totalSpentIQD = g.totalSpentIQD,
                         orderCount = g.orderCount,
+                        firstOrderDate = g.firstOrderDate,
                         lastOrderDate = g.lastOrderDate,
                         creditLimitIQD = credit?.CreditLimitIQD ?? 0m,
                         usedCreditIQD = credit?.UsedCreditIQD ?? 0m,
@@ -1069,7 +1071,19 @@ namespace Karum.Api.Controllers
                 if (!string.IsNullOrEmpty(request.BannerUrl)) merchant.BannerUrl = request.BannerUrl;
                 if (!string.IsNullOrEmpty(request.PhoneNumber)) merchant.PhoneNumber = request.PhoneNumber;
                 if (!string.IsNullOrEmpty(request.WhatsAppNumber)) merchant.WhatsAppNumber = request.WhatsAppNumber;
-                if (request.DeliveryZones != null) merchant.DeliveryZones = request.DeliveryZones;
+                if (request.DeliveryZones != null)
+                {
+                    var requested = request.DeliveryZones.Distinct().ToList();
+                    var valid = await _context.DeliveryZones
+                        .Where(z => z.IsActive && requested.Contains(z.Id))
+                        .Select(z => z.Id)
+                        .ToListAsync();
+
+                    if (valid.Count != requested.Count)
+                        return BadRequest(new { success = false, message = "بعض مناطق التوصيل غير صالحة" });
+
+                    merchant.DeliveryZones = valid;
+                }
 
                 merchant.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();

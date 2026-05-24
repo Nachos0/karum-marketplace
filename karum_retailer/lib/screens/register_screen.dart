@@ -18,16 +18,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String _shopName = '';
   String _ownerName = '';
   String _city = '';
+  int? _zoneId;
+  String _district = '';
   String _area = '';
   String _shopType = 'grocery';
   bool _agree = false;
   bool _saving = false;
   String? _error;
 
-  static const _cities = [
-    'بغداد', 'البصرة', 'الموصل', 'أربيل', 'النجف',
-    'كربلاء', 'السليمانية', 'كركوك', 'الأنبار', 'بابل',
-  ];
+  static const _fallbackLocations = {
+    'بغداد': ['الرصافة', 'الكرخ', 'الكرادة'],
+    'البصرة': ['العشار', 'الزبير', 'أبو الخصيب'],
+    'نينوى': ['الموصل', 'تلعفر'],
+    'أربيل': ['مركز أربيل', 'شقلاوة'],
+    'النجف': ['مركز النجف', 'الكوفة'],
+    'كربلاء': ['مركز كربلاء', 'الهندية'],
+    'السليمانية': ['مركز السليمانية', 'جمجمال'],
+    'كركوك': ['مركز كركوك', 'الحويجة'],
+    'الأنبار': ['الرمادي', 'الفلوجة'],
+    'بابل': ['الحلة', 'المسيب'],
+  };
 
   static const _types = [
     {'id': 'grocery', 'label': 'بقالة', 'icon': Icons.store_outlined},
@@ -40,6 +50,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _shopName.trim().length >= 2 &&
       _ownerName.trim().length >= 2 &&
       _city.isNotEmpty &&
+      _district.isNotEmpty &&
       _area.trim().length >= 5 &&
       _agree &&
       !_saving;
@@ -52,6 +63,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         'shopName': _shopName.trim(),
         'fullName': _ownerName.trim(),
         'city': _city,
+        if (_zoneId != null) 'neighborhoodZoneId': _zoneId,
         'address': _area.trim(),
         'shopType': _shopType,
       });
@@ -64,6 +76,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final iraqLocations = ref.watch(iraqLocationsProvider).valueOrNull ?? const <IraqCityLocations>[];
+    final cityNames = iraqLocations.isNotEmpty
+        ? iraqLocations.map((c) => c.city).toList()
+        : _fallbackLocations.keys.toList();
+    final selectedCity = iraqLocations.firstWhere(
+      (c) => c.city == _city,
+      orElse: () => const IraqCityLocations(city: '', districts: []),
+    );
+    final districts = iraqLocations.isNotEmpty
+        ? selectedCity.districts.map((d) => ({'id': d.id, 'name': d.district})).toList()
+        : (_fallbackLocations[_city] ?? const <String>[])
+            .asMap()
+            .entries
+            .map((e) => ({'id': 0, 'name': e.value}))
+            .toList();
+
     return Scaffold(
       backgroundColor: AppTheme.bg,
       body: Column(
@@ -229,13 +257,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 2),
-                        itemCount: _cities.length,
+                        itemCount: cityNames.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 6),
                         itemBuilder: (context, i) {
-                          final c = _cities[i];
+                          final c = cityNames[i];
                           final selected = _city == c;
                           return GestureDetector(
-                            onTap: () => setState(() => _city = c),
+                            onTap: () => setState(() {
+                              _city = c;
+                              _district = '';
+                              _zoneId = null;
+                            }),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14),
                               decoration: BoxDecoration(
@@ -248,6 +280,51 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               child: Center(
                                 child: Text(
                                   c,
+                                  style: AppTheme.cairo(
+                                    fontSize: 12.5, fontWeight: FontWeight.w700,
+                                    color: selected ? Colors.white : AppTheme.ink2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _FormField(
+                    label: 'القضاء / المنطقة',
+                    required: true,
+                    child: SizedBox(
+                      height: 42,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        itemCount: districts.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (context, i) {
+                          final d = districts[i];
+                          final name = d['name'] as String;
+                          final selected = _district == name;
+                          return GestureDetector(
+                            onTap: () => setState(() {
+                              _district = name;
+                              final zid = d['id'] as int;
+                              _zoneId = zid > 0 ? zid : null;
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: selected ? AppTheme.ink : AppTheme.surface,
+                                border: Border.all(
+                                  color: selected ? AppTheme.ink : AppTheme.line,
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  name,
                                   style: AppTheme.cairo(
                                     fontSize: 12.5, fontWeight: FontWeight.w700,
                                     color: selected ? Colors.white : AppTheme.ink2,

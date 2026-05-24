@@ -11,6 +11,8 @@ using System.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
@@ -20,13 +22,19 @@ namespace Karum.Api.Controllers
     {
         private readonly KarumDbContext _context;
         private const decimal CommissionRate = 0.02m;
-        private const string JwtSecret = "karum-super-secret-jwt-key-2025-iraq-wholesale";
+        private readonly string _jwtSecret;
 
-        public MerchantsController(KarumDbContext context) { _context = context; }
+        public MerchantsController(KarumDbContext context, IConfiguration config)
+        {
+            _context = context;
+            _jwtSecret = config["Jwt:Secret"] ?? Environment.GetEnvironmentVariable("JWT_SECRET") ?? "";
+        }
 
         private string GenerateJwt(Merchant merchant)
         {
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtSecret));
+            if (string.IsNullOrWhiteSpace(_jwtSecret))
+                throw new InvalidOperationException("JWT secret is missing.");
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSecret));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
             var claims = new[]
             {
@@ -47,13 +55,18 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetMerchants()
         {
             var sw = Stopwatch.StartNew();
             try
             {
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return Ok(new { success = true, data = Array.Empty<object>(), needsLocationSetup = true });
+
                 var merchants = await _context.Merchants
-                    .Where(m => m.IsActive)
+                    .Where(m => m.IsActive && m.DeliveryZones.Contains(retailerZoneId.Value))
                     .Select(m => new {
                         m.Id, m.StoreName, m.Email,
                         m.MinimumOrderValueIQD, m.PhotoUrl,
@@ -74,13 +87,18 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("{id:guid}")]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetMerchant(Guid id)
         {
             var sw = Stopwatch.StartNew();
             try
             {
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return BadRequest(new { success = false, message = "يرجى تحديد منطقتك أولاً" });
+
                 var merchant = await _context.Merchants
-                    .Where(m => m.Id == id && m.IsActive)
+                    .Where(m => m.Id == id && m.IsActive && m.DeliveryZones.Contains(retailerZoneId.Value))
                     .Select(m => new {
                         m.Id, m.StoreName, m.LogoUrl, m.BannerUrl,
                         m.PhoneNumber, m.WhatsAppNumber, m.City,
@@ -118,15 +136,22 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("{merchantId}/products")]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetMerchantProducts(Guid merchantId)
         {
             var sw = Stopwatch.StartNew();
             try
             {
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return BadRequest(new { success = false, message = "يرجى تحديد منطقتك أولاً" });
+
                 var merchant = await _context.Merchants
-                    .Where(m => m.Id == merchantId)
+                    .Where(m => m.Id == merchantId && m.IsActive && m.DeliveryZones.Contains(retailerZoneId.Value))
                     .Select(m => new { m.StoreName })
                     .FirstOrDefaultAsync();
+                if (merchant == null)
+                    return NotFound(new { success = false, message = "الموزع غير متاح في منطقتك" });
 
                 var products = await _context.Products
                     .Include(p => p.PriceTiers)
@@ -153,6 +178,17 @@ namespace Karum.Api.Controllers
                 await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
             }
+        }
+
+        private async Task<int?> GetRetailerZoneIdAsync()
+        {
+            var sub = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(sub, out var retailerId))
+                return null;
+            return await _context.Retailers
+                .Where(r => r.Id == retailerId)
+                .Select(r => r.NeighborhoodZoneId)
+                .FirstOrDefaultAsync();
         }
 
         [HttpGet("{merchantId}/stats")]

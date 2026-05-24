@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useMerchants, useVerifyMerchant, useDeactivateMerchant, useCreateMerchant } from '../hooks/useMerchants'
 import { AR } from '../constants/arabic'
 import { can } from '../hooks/usePermissions'
@@ -13,6 +14,15 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { formatArabicDate } from '../utils/dates'
 import type { AdminMerchant } from '../types'
 import toast from 'react-hot-toast'
+import client from '../api/client'
+import { EP } from '../api/endpoints'
+
+type LocationCity = { city: string; districts: { id: number; district: string }[] }
+const FALLBACK_LOCATIONS: LocationCity[] = [
+  { city: 'بغداد', districts: [{ id: 1, district: 'الرصافة' }, { id: 2, district: 'الكرخ' }] },
+  { city: 'البصرة', districts: [{ id: 11, district: 'العشار' }, { id: 12, district: 'الزبير' }] },
+  { city: 'نينوى', districts: [{ id: 21, district: 'الموصل' }] },
+]
 
 const TABS = [
   { key: '',           label: AR.allMerchants },
@@ -47,6 +57,12 @@ export default function Merchants() {
   const [newStoreName, setNewStoreName] = useState('')
   const [newPhone, setNewPhone]         = useState('')
   const [newCity, setNewCity]           = useState('')
+  const locationsQ = useQuery({
+    queryKey: ['admin-iraq-locations'],
+    queryFn: () => client.get(EP.LOCATIONS).then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
+    staleTime: 300_000,
+  })
+  const locations: LocationCity[] = locationsQ.data?.length ? locationsQ.data : FALLBACK_LOCATIONS
 
   const { data: merchants, isLoading } = useMerchants({
     verificationStatus: tab || undefined,
@@ -308,8 +324,19 @@ export default function Merchants() {
           ].map(f => (
             <div key={f.label}>
               <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', display: 'block', marginBottom: 6 }}>{f.label}</label>
-              <input value={f.value} onChange={e => f.set(e.target.value)} placeholder={f.ph}
-                style={{ width: '100%', height: 36, border: '1px solid var(--line)', borderRadius: 8, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--ink)', outline: 'none', boxSizing: 'border-box' }} />
+              {f.label === AR.location ? (
+                <select
+                  value={newCity}
+                  onChange={(e) => setNewCity(e.target.value)}
+                  style={{ width: '100%', height: 36, border: '1px solid var(--line)', borderRadius: 8, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--ink)', outline: 'none', boxSizing: 'border-box' }}
+                >
+                  <option value="">اختر المدينة…</option>
+                  {locations.map((l) => <option key={l.city} value={l.city}>{l.city}</option>)}
+                </select>
+              ) : (
+                <input value={f.value} onChange={e => f.set(e.target.value)} placeholder={f.ph}
+                  style={{ width: '100%', height: 36, border: '1px solid var(--line)', borderRadius: 8, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--ink)', outline: 'none', boxSizing: 'border-box' }} />
+              )}
             </div>
           ))}
         </div>

@@ -226,6 +226,7 @@ CREATE TABLE IF NOT EXISTS ""SupportActionLogs"" (
 );
 CREATE INDEX IF NOT EXISTS ""IX_SupportActionLogs_Timestamp_Action"" ON ""SupportActionLogs"" (""Timestamp"", ""Action"");
 ");
+        IraqLocationCatalog.SeedMissingAsync(db).GetAwaiter().GetResult();
     }
     catch (Exception ex)
     {

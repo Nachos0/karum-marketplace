@@ -28,7 +28,17 @@ interface ProductPanelProps {
 function useCategories() {
   return useQuery({
     queryKey: ['categories'],
-    queryFn: () => client.get<{ success: boolean; data: string[] }>(EP.CATEGORIES).then((r) => r.data.data),
+    queryFn: () =>
+      client.get<{ success: boolean; data: unknown[] }>(EP.CATEGORIES).then((r) => {
+        const raw = Array.isArray(r.data?.data) ? r.data.data : []
+        return raw
+          .map((x) => {
+            if (typeof x === 'string') return x
+            if (x && typeof x === 'object') return String((x as any).nameAr ?? (x as any).name ?? '')
+            return ''
+          })
+          .filter((x) => x.trim().length > 0)
+      }),
     staleTime: 60_000,
   })
 }

@@ -5,6 +5,7 @@ export const EP = {
 
   // Public
   CATEGORIES: '/products/categories',
+  LOCATIONS: '/locations/iraq',
 
   // Merchant Me
   OVERVIEW: '/merchants/me/overview',

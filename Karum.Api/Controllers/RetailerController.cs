@@ -109,6 +109,24 @@ namespace Karum.Api.Controllers
                 if (!string.IsNullOrWhiteSpace(request.PhoneNumber))
                     retailer.PhoneNumber = request.PhoneNumber.Trim();
 
+                if (request.NeighborhoodZoneId.HasValue)
+                {
+                    var zoneId = request.NeighborhoodZoneId.Value;
+                    var exists = await _context.DeliveryZones.AnyAsync(z => z.Id == zoneId && z.IsActive);
+                    if (!exists)
+                        return BadRequest(new { success = false, message = "المنطقة المختارة غير صالحة" });
+                    retailer.NeighborhoodZoneId = zoneId;
+                }
+                else if (!retailer.NeighborhoodZoneId.HasValue && !string.IsNullOrWhiteSpace(request.City))
+                {
+                    var autoZoneId = await _context.DeliveryZones
+                        .Where(z => z.IsActive && z.CityName == request.City.Trim())
+                        .OrderBy(z => z.Id)
+                        .Select(z => (int?)z.Id)
+                        .FirstOrDefaultAsync();
+                    retailer.NeighborhoodZoneId = autoZoneId;
+                }
+
                 retailer.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
 
@@ -123,6 +141,7 @@ namespace Karum.Api.Controllers
                         retailer.PhoneNumber,
                         retailer.PhotoUrl,
                         retailer.Address,
+                        neighborhoodZoneId = retailer.NeighborhoodZoneId,
                         retailer.City,
                     },
                     message = "تم تحديث البيانات"
@@ -1252,6 +1271,7 @@ namespace Karum.Api.Controllers
         public string? City { get; set; }
         public string? Address { get; set; }
         public string? PhoneNumber { get; set; }
+        public int? NeighborhoodZoneId { get; set; }
     }
 
     public class UpsertRetailerAddressDto

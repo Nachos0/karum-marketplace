@@ -7,6 +7,7 @@ using System;
 using System.Security.Claims;
 using Karum.Api.Data;
 using Karum.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
@@ -22,6 +23,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetProducts(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20,
@@ -35,11 +37,14 @@ namespace Karum.Api.Controllers
             try
             {
                 var exchangeRate = await GetExchangeRateAsync();
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return Ok(new { success = true, data = Array.Empty<object>(), pagination = new { page, pageSize, total = 0 }, needsLocationSetup = true });
 
                 var query = _context.Products
                     .Include(p => p.Merchant)
                     .Include(p => p.PriceTiers)
-                    .Where(p => p.IsActive);
+                    .Where(p => p.IsActive && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value));
 
                 if (!string.IsNullOrEmpty(category))
                     query = query.Where(p => p.Category == category);
@@ -197,17 +202,21 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("{id}")]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetProduct(Guid id)
         {
             var sw = Stopwatch.StartNew();
             try
             {
                 var exchangeRate = await GetExchangeRateAsync();
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return BadRequest(new { success = false, message = "يرجى تحديد منطقتك أولاً" });
 
                 var product = await _context.Products
                     .Include(p => p.Merchant)
                     .Include(p => p.PriceTiers)
-                    .FirstOrDefaultAsync(p => p.Id == id);
+                    .FirstOrDefaultAsync(p => p.Id == id && p.IsActive && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value));
 
                 if (product == null)
                     return NotFound(new { success = false, message = "المنتج غير موجود" });
@@ -309,18 +318,33 @@ namespace Karum.Api.Controllers
             }
         }
 
+        private async Task<int?> GetRetailerZoneIdAsync()
+        {
+            var sub = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(sub, out var retailerId))
+                return null;
+            return await _context.Retailers
+                .Where(r => r.Id == retailerId)
+                .Select(r => r.NeighborhoodZoneId)
+                .FirstOrDefaultAsync();
+        }
+
         [HttpGet("new")]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetNewProducts([FromQuery] int pageSize = 20)
         {
             var sw = Stopwatch.StartNew();
             try
             {
                 var exchangeRate = await GetExchangeRateAsync();
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return Ok(new { success = true, data = Array.Empty<object>(), needsLocationSetup = true });
                 var cutoff = DateTime.UtcNow.AddDays(-30);
                 var products = await _context.Products
                     .Include(p => p.Merchant)
                     .Include(p => p.PriceTiers)
-                    .Where(p => p.IsActive && p.CreatedAt >= cutoff)
+                    .Where(p => p.IsActive && p.CreatedAt >= cutoff && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value))
                     .OrderByDescending(p => p.CreatedAt)
                     .Take(pageSize)
                     .ToListAsync();
@@ -331,7 +355,7 @@ namespace Karum.Api.Controllers
                     products = await _context.Products
                         .Include(p => p.Merchant)
                         .Include(p => p.PriceTiers)
-                        .Where(p => p.IsActive)
+                        .Where(p => p.IsActive && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value))
                         .OrderByDescending(p => p.CreatedAt)
                         .Take(pageSize)
                         .ToListAsync();
@@ -350,12 +374,16 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("specials")]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetSpecialProducts([FromQuery] int pageSize = 20)
         {
             var sw = Stopwatch.StartNew();
             try
             {
                 var exchangeRate = await GetExchangeRateAsync();
+                var retailerZoneId = await GetRetailerZoneIdAsync();
+                if (!retailerZoneId.HasValue)
+                    return Ok(new { success = true, data = Array.Empty<object>(), needsLocationSetup = true });
                 var weekAgo = DateTime.UtcNow.AddDays(-7);
 
                 // Best sellers: most ordered in last 7 days
@@ -374,7 +402,7 @@ namespace Karum.Api.Controllers
                     products = await _context.Products
                         .Include(p => p.Merchant)
                         .Include(p => p.PriceTiers)
-                        .Where(p => p.IsActive && topProductIds.Contains(p.Id))
+                        .Where(p => p.IsActive && topProductIds.Contains(p.Id) && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value))
                         .ToListAsync();
                     products = products.OrderBy(p => topProductIds.IndexOf(p.Id)).ToList();
                 }
@@ -384,7 +412,7 @@ namespace Karum.Api.Controllers
                     products = await _context.Products
                         .Include(p => p.Merchant)
                         .Include(p => p.PriceTiers)
-                        .Where(p => p.IsActive && p.IsFeatured)
+                        .Where(p => p.IsActive && p.IsFeatured && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value))
                         .OrderByDescending(p => p.CreatedAt)
                         .Take(pageSize)
                         .ToListAsync();
@@ -394,7 +422,7 @@ namespace Karum.Api.Controllers
                         products = await _context.Products
                             .Include(p => p.Merchant)
                             .Include(p => p.PriceTiers)
-                            .Where(p => p.IsActive)
+                            .Where(p => p.IsActive && p.Merchant != null && p.Merchant.IsActive && p.Merchant.DeliveryZones.Contains(retailerZoneId.Value))
                             .OrderByDescending(p => p.IsFeatured)
                             .ThenByDescending(p => p.CreatedAt)
                             .Take(pageSize)

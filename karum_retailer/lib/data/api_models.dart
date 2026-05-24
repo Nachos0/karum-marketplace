@@ -12,6 +12,8 @@ class ApiUser {
   final String? photoUrl;
   final String? city;
   final String? address;
+  final int? neighborhoodZoneId;
+  final String? neighborhoodZoneName;
 
   const ApiUser({
     required this.id,
@@ -22,6 +24,8 @@ class ApiUser {
     this.photoUrl,
     this.city,
     this.address,
+    this.neighborhoodZoneId,
+    this.neighborhoodZoneName,
   });
 
   factory ApiUser.fromJson(Map<String, dynamic> j) => ApiUser(
@@ -33,6 +37,8 @@ class ApiUser {
     photoUrl: j['photoUrl'],
     city: j['city'],
     address: j['address'],
+    neighborhoodZoneId: (j['neighborhoodZoneId'] as num?)?.toInt(),
+    neighborhoodZoneName: j['neighborhoodZoneName']?.toString(),
   );
 }
 
@@ -125,7 +131,8 @@ class ApiProduct {
   factory ApiProduct.fromJson(Map<String, dynamic> j) {
     final merchantObj = j['merchant'] as Map<String, dynamic>?;
     final deal = (j['dealPriceIQD'] as num?)?.toDouble();
-    final base = (j['basePriceIQD'] ?? j['priceIQD'] ?? j['BasePriceIQD'] ?? 0).toDouble();
+    final base = (j['basePriceIQD'] ?? j['priceIQD'] ?? j['BasePriceIQD'] ?? 0)
+        .toDouble();
     final discountType = (j['discountType'] ?? '').toString().toLowerCase();
     final discountValue = (j['discountValue'] as num?)?.toDouble();
     final tiers = (j['priceTiers'] ?? j['PriceTiers'] ?? []) as List<dynamic>;
@@ -139,28 +146,46 @@ class ApiProduct {
       priceIQD: (deal != null && deal > 0)
           ? deal
           : (base > 0 ? base : (j['originalPriceIQD'] ?? 0).toDouble()),
-      originalPriceIQD: (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD']) == null
+      originalPriceIQD:
+          (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD']) ==
+              null
           ? null
-          : (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD']).toDouble(),
+          : (j['originalPriceIQD'] ?? j['basePriceIQD'] ?? j['BasePriceIQD'])
+                .toDouble(),
       unit: j['unit'] ?? j['Unit'] ?? '',
       imageUrl: j['imageUrl'] ?? j['ImageUrl'],
-      merchantId: (j['merchantId'] ?? j['MerchantId'] ?? merchantObj?['id'] ?? '').toString(),
-      merchantName: j['merchantName'] ?? j['MerchantName'] ?? merchantObj?['storeName'] ?? '',
-      merchantLogoUrl: j['merchantLogoUrl'] ?? j['MerchantLogoUrl'] ?? merchantObj?['logoUrl'],
-      merchantMinimumOrderIQD: (j['minimumOrderValueIQD'] ??
-              j['merchantMinimumOrderIQD'] ??
-              merchantObj?['minimumOrderValueIQD'] ??
-              50000)
-          .toDouble(),
+      merchantId:
+          (j['merchantId'] ?? j['MerchantId'] ?? merchantObj?['id'] ?? '')
+              .toString(),
+      merchantName:
+          j['merchantName'] ??
+          j['MerchantName'] ??
+          merchantObj?['storeName'] ??
+          '',
+      merchantLogoUrl:
+          j['merchantLogoUrl'] ??
+          j['MerchantLogoUrl'] ??
+          merchantObj?['logoUrl'],
+      merchantMinimumOrderIQD:
+          (j['minimumOrderValueIQD'] ??
+                  j['merchantMinimumOrderIQD'] ??
+                  merchantObj?['minimumOrderValueIQD'] ??
+                  50000)
+              .toDouble(),
       stockQuantity: j['stockQuantity'] ?? j['StockQuantity'] ?? 0,
       minOrderQuantity: j['minOrderQuantity'] ?? j['MinOrderQuantity'] ?? 1,
       isFeatured: j['isFeatured'] ?? j['IsFeatured'] ?? false,
       isNew: j['isNew'] ?? j['IsNew'] ?? false,
-      discount: (j['discount'] ?? j['Discount']) ??
-          ((discountType == 'percentage' && discountValue != null) ? discountValue.round() : 0),
+      discount:
+          (j['discount'] ?? j['Discount']) ??
+          ((discountType == 'percentage' && discountValue != null)
+              ? discountValue.round()
+              : 0),
       stockStatus: j['stockStatus'] ?? j['StockStatus'] ?? 'متوفر',
       secondsRemaining: (j['secondsRemaining'] as num?)?.toInt(),
-      priceTiers: tiers.map((t) => ApiPriceTier.fromJson(t as Map<String, dynamic>)).toList(),
+      priceTiers: tiers
+          .map((t) => ApiPriceTier.fromJson(t as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -183,11 +208,15 @@ class ApiProduct {
     rating: 4.5,
     desc: description ?? nameAr,
     sku: id,
-    tiers: priceTiers.map((t) => PriceTier(
-      qty: '≥${t.minQuantity} ${unit}',
-      price: t.priceIQD.round(),
-      best: t == priceTiers.last && priceTiers.length > 1,
-    )).toList(),
+    tiers: priceTiers
+        .map(
+          (t) => PriceTier(
+            qty: '≥${t.minQuantity} ${unit}',
+            price: t.priceIQD.round(),
+            best: t == priceTiers.last && priceTiers.length > 1,
+          ),
+        )
+        .toList(),
   );
 
   static String _categoryEmoji(String cat) {
@@ -270,21 +299,30 @@ class ApiMerchant {
       minimumOrderValueIQD: (j['minimumOrderValueIQD'] ?? 0).toDouble(),
       verificationStatus: vs,
       isPremier: vs == 'Premium' || j['isPremier'] == true,
-      isVerified: j['isVerified'] == true || vs == 'Verified' || vs == 'Premium',
+      isVerified:
+          j['isVerified'] == true || vs == 'Verified' || vs == 'Premium',
       rating: (j['rating'] ?? j['averageRating'] ?? 0).toDouble(),
       reviewCount: j['reviewCount'] ?? j['totalReviews'] ?? 0,
       deliveryTime: j['deliveryTime'] ?? j['deliveryTimeEstimate'],
       deliveryFeeIQD: (j['deliveryFeeIQD'] ?? j['deliveryFee'] ?? 0).toDouble(),
-      freeDeliveryThresholdIQD: (j['freeDeliveryThresholdIQD'] ?? j['freeDeliveryAt'] ?? 0).toDouble(),
+      freeDeliveryThresholdIQD:
+          (j['freeDeliveryThresholdIQD'] ?? j['freeDeliveryAt'] ?? 0)
+              .toDouble(),
     );
   }
 
   Color get _brandColor {
     const palette = [
-      Color(0xFFB85A2C), Color(0xFF177348), Color(0xFF1F5FCF),
-      Color(0xFFA6691A), Color(0xFF7A3818), Color(0xFF2E7D6B),
+      Color(0xFFB85A2C),
+      Color(0xFF177348),
+      Color(0xFF1F5FCF),
+      Color(0xFFA6691A),
+      Color(0xFF7A3818),
+      Color(0xFF2E7D6B),
     ];
-    final idx = id.isEmpty ? 0 : id.codeUnits.fold(0, (s, c) => s + c) % palette.length;
+    final idx = id.isEmpty
+        ? 0
+        : id.codeUnits.fold(0, (s, c) => s + c) % palette.length;
     return palette[idx];
   }
 
@@ -302,7 +340,9 @@ class ApiMerchant {
     verified: isVerified,
     premier: isPremier,
     deliveryFee: deliveryFeeIQD.round(),
-    freeDeliveryAt: freeDeliveryThresholdIQD > 0 ? freeDeliveryThresholdIQD.round() : 200000,
+    freeDeliveryAt: freeDeliveryThresholdIQD > 0
+        ? freeDeliveryThresholdIQD.round()
+        : 200000,
     color: _brandColor,
   );
 }
@@ -327,9 +367,13 @@ class ApiCategory {
   factory ApiCategory.fromJson(Map<String, dynamic> j) {
     Color parseHex(String? hex, Color fallback) {
       if (hex == null) return fallback;
-      try { return Color(int.parse('FF${hex.replaceAll('#', '')}', radix: 16)); }
-      catch (_) { return fallback; }
+      try {
+        return Color(int.parse('FF${hex.replaceAll('#', '')}', radix: 16));
+      } catch (_) {
+        return fallback;
+      }
     }
+
     return ApiCategory(
       id: j['id']?.toString() ?? '',
       nameAr: j['nameAr'] ?? '',
@@ -391,29 +435,42 @@ class ApiOrder {
       merchantName: j['merchantName'] ?? '',
       merchantLogoUrl: j['merchantLogoUrl'],
       itemCount: j['itemCount'] ?? itemsRaw.length,
-      items: itemsRaw.map((i) => ApiOrderItem.fromJson(i as Map<String, dynamic>)).toList(),
+      items: itemsRaw
+          .map((i) => ApiOrderItem.fromJson(i as Map<String, dynamic>))
+          .toList(),
     );
   }
 
   OrderStatus get orderStatus {
     switch (status.toLowerCase()) {
-      case 'delivered': return OrderStatus.delivered;
+      case 'delivered':
+        return OrderStatus.delivered;
       case 'preparing':
-      case 'accepted': return OrderStatus.preparing;
-      case 'outfordelivery': return OrderStatus.ontheway;
-      case 'cancelled': return OrderStatus.cancelled;
-      default: return OrderStatus.pending;
+      case 'accepted':
+        return OrderStatus.preparing;
+      case 'outfordelivery':
+        return OrderStatus.ontheway;
+      case 'cancelled':
+        return OrderStatus.cancelled;
+      default:
+        return OrderStatus.pending;
     }
   }
 
   String get statusLabel {
     switch (status.toLowerCase()) {
-      case 'delivered': return 'تم التسليم';
-      case 'preparing': return 'قيد التجهيز';
-      case 'accepted': return 'تم القبول';
-      case 'outfordelivery': return 'في الطريق';
-      case 'cancelled': return 'ملغي';
-      default: return 'بانتظار التأكيد';
+      case 'delivered':
+        return 'تم التسليم';
+      case 'preparing':
+        return 'قيد التجهيز';
+      case 'accepted':
+        return 'تم القبول';
+      case 'outfordelivery':
+        return 'في الطريق';
+      case 'cancelled':
+        return 'ملغي';
+      default:
+        return 'بانتظار التأكيد';
     }
   }
 
@@ -425,11 +482,15 @@ class ApiOrder {
     status: orderStatus,
     statusLabel: statusLabel,
     date: orderDate.length >= 10 ? orderDate.substring(0, 10) : orderDate,
-    products: items.map((i) => OrderProduct(
-      productId: i.productId,
-      qty: i.quantity,
-      lineTotal: i.subtotalIQD.round(),
-    )).toList(),
+    products: items
+        .map(
+          (i) => OrderProduct(
+            productId: i.productId,
+            qty: i.quantity,
+            lineTotal: i.subtotalIQD.round(),
+          ),
+        )
+        .toList(),
   );
 }
 
@@ -487,6 +548,7 @@ class ApiHomeFeed {
       if (raw is! List) return [];
       return raw.whereType<Map<String, dynamic>>().map(fn).toList();
     }
+
     return ApiHomeFeed(
       bannerSlides: parseList('bannerSlides', ApiBanner.fromJson),
       featuredMerchants: parseList('featuredMerchants', ApiMerchant.fromJson),
@@ -553,10 +615,14 @@ class ApiActiveOrder {
 
   String get statusLabel {
     switch (status.toLowerCase()) {
-      case 'accepted': return 'تم القبول';
-      case 'preparing': return 'قيد التجهيز';
-      case 'outfordelivery': return 'في الطريق إليك';
-      default: return 'بانتظار التأكيد';
+      case 'accepted':
+        return 'تم القبول';
+      case 'preparing':
+        return 'قيد التجهيز';
+      case 'outfordelivery':
+        return 'في الطريق إليك';
+      default:
+        return 'بانتظار التأكيد';
     }
   }
 }
@@ -587,7 +653,8 @@ class ApiAddress {
     isDefault: j['isDefault'] == true,
   );
 
-  String get fullAddress => [city, addressLine].where((x) => x.trim().isNotEmpty).join(' - ');
+  String get fullAddress =>
+      [city, addressLine].where((x) => x.trim().isNotEmpty).join(' - ');
 }
 
 class ApiSupportTicket {
@@ -637,9 +704,10 @@ class ApiSupportMessage {
     required this.isFromSupportAgent,
   });
 
-  factory ApiSupportMessage.fromJson(Map<String, dynamic> j) => ApiSupportMessage(
-    id: j['id']?.toString() ?? '',
-    message: j['message'] ?? '',
-    isFromSupportAgent: j['isFromSupportAgent'] == true,
-  );
+  factory ApiSupportMessage.fromJson(Map<String, dynamic> j) =>
+      ApiSupportMessage(
+        id: j['id']?.toString() ?? '',
+        message: j['message'] ?? '',
+        isFromSupportAgent: j['isFromSupportAgent'] == true,
+      );
 }

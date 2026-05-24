@@ -18,7 +18,7 @@ export function Products() {
   const [panelOpen, setPanelOpen] = useState(false)
   const [editProduct, setEditProduct] = useState<Product | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
-  const { data, isLoading } = useProducts(1, 100)
+  const { data, isLoading, isError } = useProducts(1, 100)
   const { mutate: patchProduct } = usePatchProduct()
 
   const openAdd = () => { setEditProduct(null); setPanelOpen(true) }
@@ -109,6 +109,8 @@ export function Products() {
         <CardBody tight>
           {isLoading ? (
             <TableSkeleton rows={8} />
+          ) : isError ? (
+            <EmptyState message="تعذر تحميل المنتجات حالياً. أعد المحاولة بعد قليل." />
           ) : filtered.length === 0 ? (
             <EmptyState message={AR.noProducts} />
           ) : (

@@ -84,20 +84,60 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     _Stepper(),
                     const SizedBox(height: 14),
 
-                    _SectionTitle('عنوان التوصيل', action: 'تغيير', onActionTap: addresses.isEmpty ? null : () {
+                    _SectionTitle('عنوان التوصيل', action: 'تغيير', onActionTap: () {
                       showModalBottomSheet(
                         context: context,
-                        builder: (_) => ListView(
-                          shrinkWrap: true,
-                          children: addresses.map((a) => ListTile(
-                            title: Text(a.label, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                            subtitle: Text(a.fullAddress, style: AppTheme.cairo(fontSize: 11)),
-                            trailing: a.id == (selected?.id ?? '') ? const Icon(Icons.check, color: AppTheme.brand) : null,
-                            onTap: () {
-                              setState(() => _selectedAddressId = a.id);
-                              Navigator.of(context).pop();
-                            },
-                          )).toList(),
+                        builder: (_) => SafeArea(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(height: 8),
+                              Container(width: 38, height: 4, decoration: BoxDecoration(color: AppTheme.line, borderRadius: BorderRadius.circular(99))),
+                              const SizedBox(height: 8),
+                              Text('اختر عنوان التوصيل', style: AppTheme.cairo(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 8),
+                              if (addresses.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Pressable(
+                                    onTap: () {
+                                      Navigator.of(context).pop();
+                                      context.push('/addresses');
+                                    },
+                                    child: Container(
+                                      height: 42,
+                                      decoration: BoxDecoration(color: AppTheme.brand, borderRadius: BorderRadius.circular(12)),
+                                      child: Center(child: Text('إضافة عنوان جديد', style: AppTheme.cairo(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w800))),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Flexible(
+                                  child: ListView(
+                                    shrinkWrap: true,
+                                    children: addresses.map((a) => ListTile(
+                                      title: Row(
+                                        children: [
+                                          Expanded(child: Text(a.label, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                                          if (a.isDefault)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                              decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(99)),
+                                              child: Text('افتراضي', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.brand, fontWeight: FontWeight.w700)),
+                                            ),
+                                        ],
+                                      ),
+                                      subtitle: Text(a.fullAddress, style: AppTheme.cairo(fontSize: 11)),
+                                      trailing: a.id == (selected?.id ?? '') ? const Icon(Icons.check, color: AppTheme.brand) : null,
+                                      onTap: () {
+                                        setState(() => _selectedAddressId = a.id);
+                                        Navigator.of(context).pop();
+                                      },
+                                    )).toList(),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       );
                     }),
@@ -118,7 +158,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(selected?.label ?? retailer?.shopName ?? USER.shopName, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                Row(
+                                  children: [
+                                    Expanded(child: Text(selected?.label ?? retailer?.shopName ?? USER.shopName, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w800))),
+                                    if (selected?.isDefault == true)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(99)),
+                                        child: Text('افتراضي', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.brand, fontWeight: FontWeight.w700)),
+                                      ),
+                                  ],
+                                ),
                                 const SizedBox(height: 3),
                                 Text(selected?.fullAddress ?? retailer?.address ?? retailer?.city ?? USER.address, style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3, height: 1.5)),
                                 const SizedBox(height: 1),
@@ -261,6 +311,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   const SizedBox(height: 8),
                   Pressable(
                     onTap: () {
+                      if (selected == null && addresses.isNotEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('يرجى اختيار عنوان توصيل أولاً', style: AppTheme.cairo(fontSize: 12, color: Colors.white))),
+                        );
+                        return;
+                      }
                       final address = selected?.fullAddress ?? retailer?.address ?? retailer?.city ?? '';
                       final encoded = Uri.encodeComponent(address);
                       context.push('/confirm-order/${widget.merchantId}?deliveryAddress=$encoded');

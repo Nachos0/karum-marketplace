@@ -16,7 +16,6 @@ class MerchantsScreen extends ConsumerStatefulWidget {
 
 class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
   String _filter = 'all';
-  static const _cities = ['all', 'بغداد', 'البصرة', 'أربيل', 'النجف', 'الموصل', 'كربلاء'];
 
   @override
   Widget build(BuildContext context) {
@@ -24,9 +23,16 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
     final List<Merchant>? apiMerchants =
         merchantsAsync.valueOrNull?.map((m) => m.toMerchant()).toList();
     final allMerchants = apiMerchants ?? <Merchant>[];
-    final list = _filter == 'all'
+    final cities = <String>{
+      'all',
+      ...allMerchants
+          .map((m) => m.city.split('،').last.trim())
+          .where((c) => c.isNotEmpty),
+    }.toList();
+    final activeFilter = cities.contains(_filter) ? _filter : 'all';
+    final list = activeFilter == 'all'
         ? allMerchants
-        : allMerchants.where((m) => m.city.contains(_filter)).toList();
+        : allMerchants.where((m) => m.city.contains(activeFilter)).toList();
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -71,11 +77,11 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                itemCount: _cities.length,
+                itemCount: cities.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 6),
                 itemBuilder: (context, i) {
-                  final c = _cities[i];
-                  final isActive = _filter == c;
+                  final c = cities[i];
+                  final isActive = activeFilter == c;
                   return GestureDetector(
                     onTap: () => setState(() => _filter = c),
                     child: Container(
