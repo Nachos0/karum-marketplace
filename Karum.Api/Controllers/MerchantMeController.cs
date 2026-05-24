@@ -1067,10 +1067,13 @@ namespace Karum.Api.Controllers
                 if (merchant == null) return NotFound();
 
                 if (!string.IsNullOrEmpty(request.StoreName)) merchant.StoreName = request.StoreName;
+                if (!string.IsNullOrWhiteSpace(request.City)) merchant.City = request.City.Trim();
                 if (!string.IsNullOrEmpty(request.LogoUrl)) merchant.LogoUrl = request.LogoUrl;
                 if (!string.IsNullOrEmpty(request.BannerUrl)) merchant.BannerUrl = request.BannerUrl;
                 if (!string.IsNullOrEmpty(request.PhoneNumber)) merchant.PhoneNumber = request.PhoneNumber;
                 if (!string.IsNullOrEmpty(request.WhatsAppNumber)) merchant.WhatsAppNumber = request.WhatsAppNumber;
+                if (request.MinimumOrderValueIQD.HasValue && request.MinimumOrderValueIQD.Value >= 0)
+                    merchant.MinimumOrderValueIQD = request.MinimumOrderValueIQD.Value;
                 if (request.DeliveryZones != null)
                 {
                     var requested = request.DeliveryZones.Distinct().ToList();
@@ -1699,10 +1702,12 @@ namespace Karum.Api.Controllers
     public class MerchantProfileUpdateDto
     {
         public string? StoreName { get; set; }
+        public string? City { get; set; }
         public string? LogoUrl { get; set; }
         public string? BannerUrl { get; set; }
         public string? PhoneNumber { get; set; }
         public string? WhatsAppNumber { get; set; }
+        public decimal? MinimumOrderValueIQD { get; set; }
         public List<int>? DeliveryZones { get; set; }
     }
 

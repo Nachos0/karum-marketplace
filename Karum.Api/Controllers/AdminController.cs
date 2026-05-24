@@ -329,7 +329,7 @@ namespace Karum.Api.Controllers
                         items = order.OrderItems.Select(i => new
                         {
                             i.Id,
-                            productName = i.Product?.NameAr ?? "—",
+                            productName = !string.IsNullOrWhiteSpace(i.ProductName) ? i.ProductName : (i.Product != null ? i.Product.NameAr : "—"),
                             i.Quantity,
                             i.UnitPriceIQD,
                             i.SubtotalIQD

@@ -18,11 +18,6 @@ import client from '../api/client'
 import { EP } from '../api/endpoints'
 
 type LocationCity = { city: string; districts: { id: number; district: string }[] }
-const FALLBACK_LOCATIONS: LocationCity[] = [
-  { city: 'بغداد', districts: [{ id: 1, district: 'الرصافة' }, { id: 2, district: 'الكرخ' }] },
-  { city: 'البصرة', districts: [{ id: 11, district: 'العشار' }, { id: 12, district: 'الزبير' }] },
-  { city: 'نينوى', districts: [{ id: 21, district: 'الموصل' }] },
-]
 
 const TABS = [
   { key: '',           label: AR.allMerchants },
@@ -62,7 +57,7 @@ export default function Merchants() {
     queryFn: () => client.get(EP.LOCATIONS).then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
     staleTime: 300_000,
   })
-  const locations: LocationCity[] = locationsQ.data?.length ? locationsQ.data : FALLBACK_LOCATIONS
+  const locations: LocationCity[] = Array.isArray(locationsQ.data) ? locationsQ.data : []
 
   const { data: merchants, isLoading } = useMerchants({
     verificationStatus: tab || undefined,
@@ -328,6 +323,7 @@ export default function Merchants() {
                 <select
                   value={newCity}
                   onChange={(e) => setNewCity(e.target.value)}
+                  disabled={locations.length === 0}
                   style={{ width: '100%', height: 36, border: '1px solid var(--line)', borderRadius: 8, padding: '0 12px', fontSize: 13, fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--ink)', outline: 'none', boxSizing: 'border-box' }}
                 >
                   <option value="">اختر المدينة…</option>
@@ -339,6 +335,11 @@ export default function Merchants() {
               )}
             </div>
           ))}
+          {locations.length === 0 && (
+            <div style={{ fontSize: 11.5, color: 'var(--red)' }}>
+              تعذر تحميل مدن العراق من الخادم. لا يتم استخدام بيانات افتراضية.
+            </div>
+          )}
         </div>
       </Modal>
 

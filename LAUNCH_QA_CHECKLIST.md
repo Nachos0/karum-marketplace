@@ -1,79 +1,51 @@
-# Launch QA Checklist (Basra Closed Beta)
+# LAUNCH_QA_CHECKLIST
 
-Date: 2026-05-23
-Tester: __________________
-Environment: __________________
-Build version: __________________
+Date: 2026-05-24
+Target: Basra closed beta
 
-## 1. Retailer Signup/Login
-- [ ] OTP send works with Iraqi phone formats (`07...`, `+964...`, `964...`).
-- [ ] OTP verify creates/login retailer account correctly.
-- [ ] Retailer cannot login as merchant/admin UI accidentally.
+## A. Cross-Role Data Consistency
+- [ ] Edit product in merchant dashboard; verify changed fields appear in retailer catalog after refresh.
+- [ ] Edit merchant profile city/minimum order; verify admin merchant list + retailer merchant detail reflect updates.
+- [ ] Admin verifies/suspends merchant; verify retailer-side visibility and ordering eligibility update accordingly.
+- [ ] Admin changes order status; verify both retailer and merchant order views update.
 
-## 2. Retailer Approval / Verification
-- [ ] New retailer appears in admin retailer list.
-- [ ] Admin can mark retailer active/suspended/verified according to policy.
-- [ ] Non-approved test users are prevented from real ordering (if policy enabled).
+## B. Persistence / Reload Integrity
+- [ ] Update merchant minimum order value, reload settings page, confirm value persists.
+- [ ] Update merchant city + delivery zones, reload settings page, confirm values persist.
+- [ ] Save retailer profile fields, reopen account/profile screens, confirm no fallback/demo identity appears.
+- [ ] Update product price/stock, reload products page, confirm values persist.
 
-## 3. Product Browsing
-- [ ] Retailer can browse categories.
-- [ ] Search by Arabic name works.
-- [ ] Product card shows: name, supplier, unit, MOQ, stock status, price.
+## C. Checkout / Pricing / Snapshot
+- [ ] Create order, then change product price; old order detail must keep original line-item snapshot price.
+- [ ] Quantity below MOQ returns clear API validation error.
+- [ ] Quantity above stock returns clear API validation error.
+- [ ] Checkout with same idempotency key does not create duplicate order.
+- [ ] Double-click checkout submit does not create duplicate order.
 
-## 4. MOQ Validation
-- [ ] Quantity below MOQ is rejected by API with clear error.
-- [ ] Quantity <= 0 is rejected by API.
+## D. Order Workflow
+- [ ] Pending -> Accepted -> Preparing -> OutForDelivery -> Delivered transitions follow backend rules.
+- [ ] Accepted orders are visible in merchant workflow tab.
+- [ ] Cancelled orders include reason and stock restoration behavior is correct.
+- [ ] Payment method and payment status render consistently in admin/merchant/retailer screens.
 
-## 5. Cart
-- [ ] Cart enforces single-supplier rule for a checkout.
-- [ ] Out-of-stock quantity attempts are rejected.
-- [ ] Price shown per item matches API calculation.
+## E. Cache / Realtime
+- [ ] After each mutation (product update, profile update, status update), corresponding lists refetch/invalidate.
+- [ ] SignalR event `order.updated` triggers visible state update in admin and merchant UIs.
+- [ ] Support ticket status/message updates propagate without stale UI state.
 
-## 6. Checkout
-- [ ] Checkout succeeds with valid data.
-- [ ] `X-Idempotency-Key` prevents duplicate order on retry/double-submit.
-- [ ] Network error during submit returns clear message and no duplicate order.
+## F. Security / Permissions
+- [ ] Merchant cannot update another merchant’s products.
+- [ ] Retailer token cannot access merchant/admin-only endpoints.
+- [ ] Merchant token cannot access admin-only endpoints.
+- [ ] Admin-only endpoints reject non-admin roles.
 
-## 7. Order Confirmation
-- [ ] Retailer sees order number and final total.
-- [ ] Line items keep snapshot price even if product price later changes.
+## G. Environment / Configuration
+- [ ] Verify production API base URL on all clients (admin, merchant, retailer) before rollout.
+- [ ] Verify realtime hub URL does not rely on hardcoded private LAN fallback.
+- [ ] Verify location API (`/locations/iraq`) availability; forms must not silently switch to static fake locations.
 
-## 8. Supplier Accept/Reject / Status
-- [ ] Merchant can only see own orders in `/merchants/me/orders`.
-- [ ] Merchant status transitions follow allowed sequence.
-- [ ] Retailer receives status update notification.
-
-## 9. Admin Edit Order / Recovery
-- [ ] Admin can find order by search/filter.
-- [ ] Admin can change order status.
-- [ ] Admin can handle cancellation reason and follow-up manually.
-
-## 10. Partial Fulfillment
-- [ ] Fulfilled quantities can be adjusted where feature is enabled.
-- [ ] Final bill updates without negative values/corruption.
-
-## 11. Delivery Status
-- [ ] Status progression visible to retailer and merchant.
-- [ ] Delivered status sets delivery timestamp.
-
-## 12. Payment Status
-- [ ] Payment method persists on order.
-- [ ] Payment status updates are visible in admin and merchant flows.
-
-## 13. Cancelled Order
-- [ ] Cancel flow works with reason.
-- [ ] Stock restoration behavior is verified in current workflow.
-
-## 14. Mobile Testing
-- [ ] Retailer flow usable on small screen width.
-- [ ] Checkout totals and errors are visible without horizontal scroll.
-
-## 15. Arabic / RTL
-- [ ] Arabic text renders correctly.
-- [ ] RTL alignment is correct in key screens (catalog, cart, checkout, order detail).
-
-## 16. Permission Testing
-- [ ] Retailer token cannot access admin endpoints.
-- [ ] Retailer token cannot access merchant-only endpoints.
-- [ ] Merchant token cannot access admin endpoints.
-- [ ] User cannot access another user wallet/notifications/referrals by changing URL userId.
+## H. Regression Smoke
+- [ ] `admin-panel` build passes.
+- [ ] `merchant-dashboard` build passes.
+- [ ] `Karum.Api` build passes.
+- [ ] Retailer app static-fallback hotspots reviewed manually (`repository.dart` dependencies).

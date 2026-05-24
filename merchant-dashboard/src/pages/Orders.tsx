@@ -15,10 +15,11 @@ import { OrderDetailModal } from '../components/ui/OrderDetailModal'
 import { EP } from '../api/endpoints'
 import type { Order } from '../types'
 
-type Tab = 'Pending' | 'Preparing' | 'OutForDelivery' | 'Delivered'
+type Tab = 'Pending' | 'Accepted' | 'Preparing' | 'OutForDelivery' | 'Delivered'
 
 const tabs: { value: Tab | ''; label: (counts: Record<string, number>) => string }[] = [
   { value: 'Pending', label: (c) => AR.newTab(c.Pending ?? 0) },
+  { value: 'Accepted', label: (c) => `مقبولة · ${(c.Accepted ?? 0).toLocaleString('ar-IQ')}` },
   { value: 'Preparing', label: (c) => AR.prepTab(c.Preparing ?? 0) },
   { value: 'OutForDelivery', label: (c) => AR.deliveryTab(c.OutForDelivery ?? 0) },
   { value: 'Delivered', label: (c) => AR.completedTab(c.Delivered ?? 0) },

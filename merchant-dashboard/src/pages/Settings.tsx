@@ -8,12 +8,6 @@ import client from '../api/client'
 import { EP } from '../api/endpoints'
 
 type LocationCity = { city: string; districts: { id: number; district: string }[] }
-const FALLBACK_LOCATIONS: LocationCity[] = [
-  { city: 'بغداد', districts: [{ id: 1, district: 'الرصافة' }, { id: 2, district: 'الكرخ' }, { id: 3, district: 'الكرادة' }] },
-  { city: 'البصرة', districts: [{ id: 11, district: 'العشار' }, { id: 12, district: 'الزبير' }, { id: 13, district: 'أبو الخصيب' }] },
-  { city: 'نينوى', districts: [{ id: 21, district: 'الموصل' }, { id: 22, district: 'تلعفر' }] },
-  { city: 'أربيل', districts: [{ id: 31, district: 'مركز أربيل' }, { id: 32, district: 'شقلاوة' }] },
-]
 
 export function Settings() {
   const [storeName, setStoreName] = useState('')
@@ -37,7 +31,11 @@ export function Settings() {
     queryFn: () => client.get(EP.LOCATIONS).then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
     staleTime: 300_000,
   })
-  const locations: LocationCity[] = locationsQ.data?.length ? locationsQ.data : FALLBACK_LOCATIONS
+  const locations = useMemo<LocationCity[]>(
+    () => (Array.isArray(locationsQ.data) ? locationsQ.data : []),
+    [locationsQ.data]
+  )
+  const hasLocations = locations.length > 0
   const cityOptions = useMemo(() => locations.map((l) => l.city), [locations])
   const districtOptions = useMemo(() => locations.find((l) => l.city === city)?.districts ?? [], [locations, city])
 
@@ -60,6 +58,7 @@ export function Settings() {
         minimumOrderValueIQD: Number(minOrder || 0) || undefined,
         deliveryZones,
       })
+      await profileQ.refetch()
       toast.success('تم حفظ الإعدادات')
     } catch {
       toast.error('تعذر حفظ الإعدادات')
@@ -222,10 +221,15 @@ export function Settings() {
             </div>
             <div style={{ marginTop: 16 }}>
               <label style={labelStyle}>مدينة المتجر</label>
-              <select value={city} onChange={(e) => { setCity(e.target.value); setDeliveryZones([]) }} style={fieldStyle}>
+              <select value={city} onChange={(e) => { setCity(e.target.value); setDeliveryZones([]) }} style={fieldStyle} disabled={!hasLocations}>
                 <option value="">اختر المدينة…</option>
                 {cityOptions.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
+              {!hasLocations && (
+                <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--red)' }}>
+                  تعذر تحميل مناطق العراق من الخادم. لا يتم استخدام بيانات تجريبية.
+                </div>
+              )}
             </div>
             <div style={{ marginTop: 12 }}>
               <label style={labelStyle}>مناطق التوصيل</label>
@@ -238,10 +242,11 @@ export function Settings() {
                     key={d.id}
                     type="button"
                     onClick={() => toggleZone(d.id)}
+                    disabled={!hasLocations}
                     style={{
                       height: 34, padding: '0 12px', borderRadius: 10, border: '1px solid var(--line)',
                       background: deliveryZones.includes(d.id) ? 'var(--ink)' : 'var(--surface)',
-                      color: deliveryZones.includes(d.id) ? '#fff' : 'var(--ink-2)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700,
+                      color: deliveryZones.includes(d.id) ? '#fff' : 'var(--ink-2)', cursor: hasLocations ? 'pointer' : 'not-allowed', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, opacity: hasLocations ? 1 : 0.65,
                     }}
                   >
                     {d.district}
