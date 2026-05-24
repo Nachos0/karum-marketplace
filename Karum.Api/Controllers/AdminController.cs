@@ -931,19 +931,38 @@ namespace Karum.Api.Controllers
             var sw = Stopwatch.StartNew();
             try
             {
-                var query = _context.ErrorLogs.AsQueryable();
-                if (!string.IsNullOrEmpty(action))
-                    query = query.Where(l => l.Endpoint.Contains(action));
-
-                var total = await query.CountAsync();
-                var logs = await query
-                    .OrderByDescending(l => l.Timestamp)
-                    .Skip((page - 1) * pageSize).Take(pageSize)
+                var errorsQuery = _context.ErrorLogs
                     .Select(l => new
                     {
-                        l.Id, l.Timestamp, l.Method, l.Endpoint,
-                        l.ExceptionMessage, l.UserId, l.DurationMs
-                    })
+                        Id = l.Id,
+                        l.Timestamp,
+                        l.Method,
+                        l.Endpoint,
+                        ExceptionMessage = l.ExceptionMessage,
+                        UserId = l.UserId,
+                        l.DurationMs
+                    });
+
+                var supportQuery = _context.SupportActionLogs
+                    .Select(l => new
+                    {
+                        Id = 100000000 + l.Id,
+                        l.Timestamp,
+                        Method = "SUPPORT",
+                        Endpoint = $"support/{l.EntityType}/{l.Action}",
+                        ExceptionMessage = l.Metadata ?? l.Action,
+                        UserId = l.ActorUserId,
+                        DurationMs = 0L
+                    });
+
+                var allQuery = errorsQuery.Concat(supportQuery);
+                if (!string.IsNullOrEmpty(action))
+                    allQuery = allQuery.Where(l => l.Endpoint.Contains(action) || l.ExceptionMessage.Contains(action));
+
+                var total = await allQuery.CountAsync();
+                var logs = await allQuery
+                    .OrderByDescending(l => l.Timestamp)
+                    .Skip((page - 1) * pageSize).Take(pageSize)
                     .ToListAsync();
 
                 return Ok(new { success = true, data = logs, pagination = new { total, page, pageSize } });
@@ -1278,6 +1297,69 @@ namespace Karum.Api.Controllers
             }
         }
 
+        [HttpGet("support/metrics")]
+        public async Task<IActionResult> GetSupportMetrics()
+        {
+            var ticketBase = _context.SupportTickets.Select(t => new
+            {
+                t.Id,
+                t.CreatedAt,
+                t.UpdatedAt,
+                t.Status,
+                FirstSupportReplyAt = t.Messages
+                    .Where(m => m.IsFromSupportAgent && !m.IsInternalNote)
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => (DateTime?)m.CreatedAt)
+                    .FirstOrDefault()
+            });
+
+            var tickets = await ticketBase.ToListAsync();
+            var firstReplyMinutes = tickets
+                .Where(t => t.FirstSupportReplyAt.HasValue)
+                .Select(t => (t.FirstSupportReplyAt!.Value - t.CreatedAt).TotalMinutes)
+                .Where(v => v >= 0)
+                .ToList();
+
+            var resolved = tickets
+                .Where(t => t.Status == SupportTicketStatus.Resolved || t.Status == SupportTicketStatus.Closed)
+                .ToList();
+            var resolutionHours = resolved
+                .Select(t => (t.UpdatedAt - t.CreatedAt).TotalHours)
+                .Where(v => v >= 0)
+                .ToList();
+
+            var reopenTicketIds = await _context.SupportActionLogs
+                .Where(l => l.Action == "status-change"
+                    && l.Metadata != null
+                    && l.Metadata.Contains("to=InProgress")
+                    && (l.Metadata.Contains("from=Resolved") || l.Metadata.Contains("from=Closed")))
+                .Select(l => l.EntityId)
+                .Distinct()
+                .ToListAsync();
+
+            var resolvedIds = resolved.Select(t => t.Id.ToString()).ToHashSet();
+            var reopenedResolvedCount = reopenTicketIds.Count(id => resolvedIds.Contains(id));
+            var reopenRate = resolved.Count == 0 ? 0 : Math.Round((double)reopenedResolvedCount / resolved.Count * 100, 2);
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    firstResponseAvgMinutes = firstReplyMinutes.Count == 0 ? 0 : Math.Round(firstReplyMinutes.Average(), 2),
+                    firstResponseSamples = firstReplyMinutes.Count,
+                    resolutionAvgHours = resolutionHours.Count == 0 ? 0 : Math.Round(resolutionHours.Average(), 2),
+                    resolutionSamples = resolutionHours.Count,
+                    reopenRatePercent = reopenRate,
+                    reopenedResolvedCount = reopenedResolvedCount,
+                    activeTickets = tickets.Count(t =>
+                        t.Status == SupportTicketStatus.Open
+                        || t.Status == SupportTicketStatus.InProgress
+                        || t.Status == SupportTicketStatus.WaitingCustomer)
+                }
+            });
+        }
+
         // ── GET /api/admin/support/tickets/{id} ─────────────────────────────────
         [HttpGet("support/tickets/{id:guid}")]
         public async Task<IActionResult> GetSupportTicket(Guid id)
@@ -1349,6 +1431,7 @@ namespace Karum.Api.Controllers
                 ticket.Status = ticket.Status == SupportTicketStatus.Open ? SupportTicketStatus.InProgress : ticket.Status;
                 ticket.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+                await LogSupportAction("claim", "ticket", id.ToString(), $"status={ticket.Status};assignedTo={adminId}");
                 await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString(), assignedToAdminId = adminId });
                 _metrics.EventPublished("ticket.updated");
                 await _hub.Clients.Group($"user:{ticket.RetailerId}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
@@ -1376,9 +1459,11 @@ namespace Karum.Api.Controllers
 
                 var ticket = await _context.SupportTickets.FirstOrDefaultAsync(t => t.Id == id);
                 if (ticket == null) return NotFound(new { success = false, message = "التذكرة غير موجودة" });
+                var oldStatus = ticket.Status;
                 ticket.Status = status;
                 ticket.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+                await LogSupportAction("status-change", "ticket", id.ToString(), $"from={oldStatus};to={ticket.Status}");
                 await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
                 _metrics.EventPublished("ticket.updated");
                 await _hub.Clients.Group($"user:{ticket.RetailerId}").SendAsync("ticket.updated", new { ticketId = id, status = ticket.Status.ToString() });
@@ -1431,6 +1516,11 @@ namespace Karum.Api.Controllers
                 });
 
                 await _context.SaveChangesAsync();
+                await LogSupportAction(
+                    request.IsInternalNote ? "internal-note" : "reply",
+                    "ticket",
+                    id.ToString(),
+                    request.IsInternalNote ? "internal=true" : $"status={ticket.Status}");
                 await _hub.Clients.Group($"ticket:{id}").SendAsync("ticket.message.created", new { ticketId = id, from = request.IsInternalNote ? "support-internal" : "support" });
                 _metrics.EventPublished("ticket.message.created");
                 if (!request.IsInternalNote)
@@ -1477,6 +1567,7 @@ namespace Karum.Api.Controllers
             };
             _context.SupportMacros.Add(macro);
             await _context.SaveChangesAsync();
+            await LogSupportAction("macro-create", "macro", macro.Id.ToString(), $"title={macro.Title};active={macro.IsActive}");
             return Ok(new { success = true, data = new { macro.Id }, message = "تم إنشاء الماكرو" });
         }
 
@@ -1492,6 +1583,7 @@ namespace Karum.Api.Controllers
             if (request.SortOrder.HasValue) macro.SortOrder = request.SortOrder.Value;
             macro.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            await LogSupportAction("macro-update", "macro", macro.Id.ToString(), $"title={macro.Title};active={macro.IsActive};sort={macro.SortOrder}");
             return Ok(new { success = true, message = "تم تحديث الماكرو" });
         }
 
@@ -1503,6 +1595,23 @@ namespace Karum.Api.Controllers
         {
             var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
+        }
+
+        private async Task LogSupportAction(string action, string entityType, string entityId, string? metadata = null)
+        {
+            var actorId = GetCurrentUserId();
+            var actorIdText = actorId == Guid.Empty ? null : actorId.ToString();
+            var actorName = User.FindFirstValue("name") ?? User.FindFirstValue(ClaimTypes.Name);
+            _context.SupportActionLogs.Add(new SupportActionLog
+            {
+                Action = action,
+                EntityType = entityType,
+                EntityId = entityId,
+                Metadata = metadata,
+                ActorUserId = actorIdText,
+                ActorName = actorName
+            });
+            await _context.SaveChangesAsync();
         }
 
         private static (DateTime start, DateTime prevStart) PeriodBounds(DateTime now, string period)

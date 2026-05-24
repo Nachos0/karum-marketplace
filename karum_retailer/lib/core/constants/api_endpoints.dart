@@ -1,7 +1,7 @@
 abstract final class ApiEndpoints {
   static const _base = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'http://192.168.10.176:5091/api',
+    defaultValue: 'http://localhost:5092/api',
   );
 
   // ── Auth ──────────────────────────────────────────────────────

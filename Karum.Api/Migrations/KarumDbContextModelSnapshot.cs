@@ -864,6 +864,82 @@ namespace Karum.Api.Migrations
                     b.ToTable("SavedListItems");
                 });
 
+            modelBuilder.Entity("Karum.Api.Models.SupportActionLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ActorName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ActorUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Metadata")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Timestamp", "Action");
+
+                    b.ToTable("SupportActionLogs");
+                });
+
+            modelBuilder.Entity("Karum.Api.Models.SupportMacro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("SupportMacros");
+                });
+
             modelBuilder.Entity("Karum.Api.Models.SupportTicket", b =>
                 {
                     b.Property<Guid>("Id")
@@ -929,6 +1005,9 @@ namespace Karum.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsFromSupportAgent")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsInternalNote")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Message")

@@ -18,7 +18,7 @@ namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("api/merchants/me")]
-    [Authorize]
+    [Authorize(Roles = "Merchant")]
     public class MerchantMeController : ControllerBase
     {
         private readonly KarumDbContext _context;

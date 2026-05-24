@@ -32,6 +32,7 @@ export const EP = {
   SUPPORT_TICKET_CLAIM: (id: string) => `/admin/support/tickets/${id}/claim`,
   SUPPORT_TICKET_STATUS: (id: string) => `/admin/support/tickets/${id}/status`,
   SUPPORT_TICKET_MESSAGES: (id: string) => `/admin/support/tickets/${id}/messages`,
+  SUPPORT_METRICS: '/admin/support/metrics',
   SUPPORT_MACROS: '/admin/support/macros',
   SUPPORT_MACRO: (id: string) => `/admin/support/macros/${id}`,
 

@@ -28,6 +28,8 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<String?> sendOtp(String phone) async {
     state = state.copyWith(loading: true, error: null);
     try {
+      // Ensure account switching starts from a clean auth state.
+      await deleteToken();
       final res = await apiPost(ApiEndpoints.sendOtp, body: {'phoneNumber': phone});
       state = state.copyWith(loading: false);
       return res['devCode']?.toString();
@@ -41,19 +43,37 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> verifyOtp(String phone, String code, {String? fullName, String? storeName}) async {
     state = state.copyWith(loading: true, error: null);
     try {
+      await deleteToken();
       final res = await apiPost(ApiEndpoints.verifyOtp, body: {
         'phoneNumber': phone,
         'code': code,
         if (fullName != null) 'fullName': fullName,
         if (storeName != null) 'storeName': storeName,
       });
-      final token = res['token']?.toString();
+      final payload = (res['data'] is Map<String, dynamic>)
+          ? (res['data'] as Map<String, dynamic>)
+          : res;
+      final role = payload['role']?.toString();
+      if (role != null && role != 'Retailer') {
+        state = state.copyWith(loading: false, error: 'هذا التطبيق مخصص لحسابات البقالين فقط');
+        await deleteToken();
+        return false;
+      }
+
+      final token = payload['token']?.toString() ?? res['token']?.toString();
       if (token == null || token.isEmpty) {
         state = state.copyWith(loading: false, error: 'استجابة غير صالحة من الخادم');
         return false;
       }
       await saveToken(token);
-      final userJson = res['user'] as Map<String, dynamic>?;
+
+      Map<String, dynamic>? userJson = res['user'] as Map<String, dynamic>?;
+      userJson ??= payload['user'] as Map<String, dynamic>?;
+      if (userJson == null) {
+        final me = await apiGet(ApiEndpoints.retailerMe);
+        userJson = (me['data'] as Map<String, dynamic>?) ?? me;
+      }
+
       if (userJson != null) {
         state = state.copyWith(loading: false, user: ApiUser.fromJson(userJson));
       } else {

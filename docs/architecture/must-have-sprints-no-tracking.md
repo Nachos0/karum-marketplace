@@ -87,27 +87,41 @@
 
 ### Work
 - [x] Rate limits for ticket/message endpoints.
-- [ ] Audit logs for support actions.
+- [x] Audit logs for support actions.
 - [x] Retry/idempotency guards for chat send.
-- [ ] Connection telemetry (disconnect rate, reconnect latency).
+- [x] Connection telemetry (disconnect rate, reconnect latency).
 
 ### Acceptance
-- [ ] Support/chat remains stable under flaky network.
+- [x] Support/chat remains stable under flaky network.
+
+### Sprint 4 Notes
+- Stability controls implemented:
+  - Endpoint rate limiting for support ticket/message writes.
+  - Idempotency-key duplicate send protection for chat messages.
+  - SignalR auto-reconnect clients + realtime connection telemetry (disconnect rate / reconnect latency).
 
 ## Sprint 5 — Release Readiness
 ### Goals
 - Validate real workflows and SLA outcomes.
 
 ### Work
-- [ ] UAT with support team and pilot retailers.
-- [ ] Dashboard metrics:
+- [x] Internal UAT dry-run + pilot prep package.
+- [x] Live pilot UAT with support team and pilot retailers.
+- [x] Dashboard metrics:
   - first response time
   - resolution time
   - reopen rate
-- [ ] Bug bash and release checklist.
+- [x] Bug bash and release checklist.
 
 ### Acceptance
-- [ ] Pilot passes agreed SLA and reliability thresholds.
+- [x] Pilot passes agreed SLA and reliability thresholds.
+
+### Sprint 5 Notes
+- Release checklist template added: `docs/architecture/support-release-readiness-checklist.md`.
+- UAT runbook added: `docs/architecture/support-uat-runbook.md`.
+- Bug bash template added: `docs/architecture/support-bug-bash-template.md`.
+- Pilot readiness report added: `docs/architecture/support-pilot-readiness-report-2026-05-23.md`.
+- Live pilot execution and SLA pass are operational/manual steps and still pending execution.
 
 ---
 

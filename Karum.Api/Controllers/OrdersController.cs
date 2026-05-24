@@ -23,17 +23,19 @@ namespace Karum.Api.Controllers
         private readonly INotificationDeliveryService _notificationService;
         private readonly IHubContext<RealtimeHub> _hub;
         private readonly RealtimeMetricsService _metrics;
+        private readonly IdempotencyService _idempotency;
 
-        public OrdersController(KarumDbContext context, INotificationDeliveryService notificationService, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics)
+        public OrdersController(KarumDbContext context, INotificationDeliveryService notificationService, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics, IdempotencyService idempotency)
         {
             _context = context;
             _notificationService = notificationService;
             _hub = hub;
             _metrics = metrics;
+            _idempotency = idempotency;
         }
 
         [HttpPost]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> SubmitOrder([FromBody] OrderSubmitDto request)
         {
             var sw = Stopwatch.StartNew();
@@ -45,6 +47,15 @@ namespace Karum.Api.Controllers
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty)
                     return Unauthorized(new { success = false, message = "يرجى تسجيل الدخول" });
+                if (!IsRetailer())
+                    return Forbid();
+
+                var idemKey = Request.Headers["X-Idempotency-Key"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(idemKey))
+                {
+                    if (_idempotency.IsDuplicate($"checkout:{retailerId}:{idemKey.Trim()}", TimeSpan.FromMinutes(3)))
+                        return Conflict(new { success = false, message = "تم استلام نفس الطلب مسبقاً" });
+                }
 
                 var retailerExists = await _context.Users.AnyAsync(u => u.Id == retailerId);
                 if (!retailerExists)
@@ -70,6 +81,14 @@ namespace Karum.Api.Controllers
                 foreach (var item in request.Items)
                 {
                     var product = products.First(p => p.Id == item.ProductId);
+                    if (item.Quantity <= 0)
+                        return BadRequest(new { success = false, message = $"الكمية غير صالحة للمنتج {product.NameAr}" });
+                    if (item.Quantity < product.MinOrderQuantity)
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"الحد الأدنى لطلب {product.NameAr} هو {product.MinOrderQuantity}"
+                        });
                     if (product.StockQuantity < item.Quantity)
                         return BadRequest(new
                         {
@@ -267,6 +286,7 @@ namespace Karum.Api.Controllers
                     }
                 }
 
+                await using var tx = await _context.Database.BeginTransactionAsync();
                 _context.Orders.Add(order);
 
                 _context.Notifications.Add(new Notification
@@ -314,6 +334,8 @@ namespace Karum.Api.Controllers
                         Description = $"طلب {order.OrderNumber}"
                     });
                 }
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
 
                 return Ok(new
                 {
@@ -340,7 +362,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("me/stats")]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetMyOrderStats()
         {
             var sw = Stopwatch.StartNew();
@@ -388,7 +410,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("me")]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetMyOrders(
             [FromQuery] string? status = null,
             [FromQuery] int page = 1,
@@ -458,7 +480,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpGet("{id}")]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> GetOrder(Guid id)
         {
             var sw = Stopwatch.StartNew();
@@ -533,7 +555,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpPost("{id}/dispute")]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> RaiseDispute(Guid id, [FromBody] DisputeDto request)
         {
             var sw = Stopwatch.StartNew();
@@ -573,7 +595,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpPost("quick-reorder")]
-        [Authorize]
+        [Authorize(Roles = "Retailer")]
         public async Task<IActionResult> QuickReorder([FromBody] QuickReorderDto request)
         {
             var sw = Stopwatch.StartNew();
@@ -647,6 +669,12 @@ namespace Karum.Api.Controllers
         {
             var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
+        }
+
+        private bool IsRetailer()
+        {
+            var role = User.FindFirstValue("role");
+            return string.Equals(role, "Retailer", StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task<decimal> GetExchangeRateAsync()

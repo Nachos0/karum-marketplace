@@ -41,6 +41,7 @@ namespace Karum.Api.Data
         public DbSet<SupportTicket> SupportTickets { get; set; }
         public DbSet<SupportTicketMessage> SupportTicketMessages { get; set; }
         public DbSet<SupportMacro> SupportMacros { get; set; }
+        public DbSet<SupportActionLog> SupportActionLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -310,6 +311,9 @@ namespace Karum.Api.Data
 
             modelBuilder.Entity<SupportMacro>()
                 .HasIndex(m => new { m.IsActive, m.SortOrder });
+
+            modelBuilder.Entity<SupportActionLog>()
+                .HasIndex(l => new { l.Timestamp, l.Action });
         }
     }
 }

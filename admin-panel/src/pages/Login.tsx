@@ -24,16 +24,26 @@ export default function Login() {
   const sendOtp = useSendOtp()
   const verifyOtp = useVerifyOtp()
 
+  function normalizeIraqiPhone(input: string): string {
+    const digits = input.replace(/\D/g, '')
+    let local = digits
+    if (local.startsWith('00964')) local = local.slice(5)
+    else if (local.startsWith('964')) local = local.slice(3)
+    else if (local.startsWith('0')) local = local.slice(1)
+    if (local.length === 10 && local.startsWith('7')) return `0${local}`
+    return input.trim()
+  }
+
   async function handleSend(e: React.FormEvent) {
     e.preventDefault()
     setError('')
     try {
-      const res = await sendOtp.mutateAsync(phone)
+      const res = await sendOtp.mutateAsync(normalizeIraqiPhone(phone))
       if (res?.devCode) setDevCode(res.devCode)
       setStep('otp')
       setTimeout(() => inputRef.current?.focus(), 100)
-    } catch {
-      setError(AR.errorGeneric)
+    } catch (err: any) {
+      setError(err?.response?.data?.message ?? AR.errorGeneric)
     }
   }
 
@@ -41,7 +51,7 @@ export default function Login() {
     e.preventDefault()
     setError('')
     try {
-      const res = await verifyOtp.mutateAsync({ phone, code })
+      const res = await verifyOtp.mutateAsync({ phone: normalizeIraqiPhone(phone), code })
       if (res.data?.role !== 'SuperAdmin') {
         setError('هذا الحساب ليس حساب مسؤول')
         return
@@ -50,8 +60,8 @@ export default function Login() {
       setAuth(token, fullName)
       if (displayRole) localStorage.setItem('karum_admin_display_role', displayRole)
       navigate(ROUTES.OVERVIEW, { replace: true })
-    } catch {
-      setError(AR.errorInvalidOtp)
+    } catch (err: any) {
+      setError(err?.response?.data?.message ?? AR.errorInvalidOtp)
     }
   }
 

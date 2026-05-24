@@ -334,6 +334,9 @@ function RealtimeCapacityPanel({ data }: { data?: import('../types').RealtimeMet
   const active = data?.activeConnections ?? 0
   const total = Math.max(data?.totalConnections ?? 0, 1)
   const ratio = Math.min(1, active / total)
+  const disconnectRate = data?.disconnectRatePerMinute ?? 0
+  const reconnectMs = data?.reconnectLatencyAvgMs ?? 0
+  const reconnectSamples = data?.reconnectSamples ?? 0
   const eventEntries = Object.entries(data?.eventsByType ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4)
 
   return (
@@ -366,10 +369,12 @@ function RealtimeCapacityPanel({ data }: { data?: import('../types').RealtimeMet
         />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 10, marginTop: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: 10, marginTop: 12 }}>
         <MetricMini label="إجمالي الاتصالات" value={(data?.totalConnections ?? 0).toLocaleString('ar-IQ')} />
         <MetricMini label="إجمالي الفصل" value={(data?.totalDisconnections ?? 0).toLocaleString('ar-IQ')} />
         <MetricMini label="الأحداث المنشورة" value={(data?.totalEventsPublished ?? 0).toLocaleString('ar-IQ')} />
+        <MetricMini label="معدل الفصل/دقيقة" value={disconnectRate.toLocaleString('ar-IQ', { maximumFractionDigits: 2 })} />
+        <MetricMini label="متوسط إعادة الاتصال" value={reconnectSamples > 0 ? `${Math.round(reconnectMs).toLocaleString('ar-IQ')}ms` : '—'} />
       </div>
 
       {eventEntries.length > 0 && (

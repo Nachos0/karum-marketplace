@@ -50,6 +50,9 @@ export interface RealtimeMetrics {
   totalDisconnections: number
   totalEventsPublished: number
   eventsByType: Record<string, number>
+  disconnectRatePerMinute?: number
+  reconnectLatencyAvgMs?: number
+  reconnectSamples?: number
 }
 
 export interface SupportTicket {
@@ -88,6 +91,16 @@ export interface SupportMacro {
   isActive: boolean
   sortOrder: number
   updatedAt: string
+}
+
+export interface SupportOpsMetrics {
+  firstResponseAvgMinutes: number
+  firstResponseSamples: number
+  resolutionAvgHours: number
+  resolutionSamples: number
+  reopenRatePercent: number
+  reopenedResolvedCount: number
+  activeTickets: number
 }
 
 export interface TopMerchant {

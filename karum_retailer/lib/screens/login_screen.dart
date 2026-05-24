@@ -34,15 +34,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  bool get _validPhone => _phone.replaceAll(RegExp(r'\D'), '').length >= 9;
+  bool get _validPhone => _normalizedPhone(_phone) != null;
   bool get _otpComplete => _otp.every((d) => d.length == 1);
+
+  String? _normalizedPhone(String input) {
+    var digits = input.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('00964')) {
+      digits = digits.substring(5);
+    } else if (digits.startsWith('964')) {
+      digits = digits.substring(3);
+    } else if (digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
+
+    if (digits.length != 10 || !digits.startsWith('7')) return null;
+    return '0$digits';
+  }
 
   Future<void> _sendOtp() async {
     if (!_validPhone || _apiLoading) return;
     setState(() => _apiLoading = true);
-    final fullPhone = '07${_phone.replaceAll(RegExp(r'\D'), '')}';
+    final fullPhone = _normalizedPhone(_phone);
+    if (fullPhone == null) {
+      if (mounted) {
+        setState(() => _apiLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('رقم الهاتف غير صحيح', style: AppTheme.cairo(fontSize: 13, color: Colors.white))),
+        );
+      }
+      return;
+    }
     final code = await ref.read(authProvider.notifier).sendOtp(fullPhone);
     if (!mounted) return;
+    if (code == null) {
+      setState(() => _apiLoading = false);
+      final err = ref.read(authProvider).error ?? 'فشل إرسال الرمز';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err, style: AppTheme.cairo(fontSize: 13, color: Colors.white))),
+      );
+      return;
+    }
     setState(() {
       _apiLoading = false;
       _step = 'otp';
@@ -67,7 +98,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!_otpComplete || _apiLoading) return;
     setState(() => _apiLoading = true);
     final code = _otp.join();
-    final fullPhone = '07${_phone.replaceAll(RegExp(r'\D'), '')}';
+    final fullPhone = _normalizedPhone(_phone);
+    if (fullPhone == null) {
+      if (mounted) {
+        setState(() => _apiLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('رقم الهاتف غير صحيح', style: AppTheme.cairo(fontSize: 13, color: Colors.white))),
+        );
+      }
+      return;
+    }
     final ok = await ref.read(authProvider.notifier).verifyOtp(fullPhone, code);
     if (!mounted) return;
     setState(() => _apiLoading = false);

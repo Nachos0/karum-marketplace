@@ -4,13 +4,16 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System;
+using System.Security.Claims;
 using Karum.Api.Data;
 using Karum.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize]
     public class UserController : ControllerBase
     {
         private readonly KarumDbContext _context;
@@ -28,6 +31,7 @@ namespace Karum.Api.Controllers
             {
                 var wallet = await _context.Wallets
                     .FirstOrDefaultAsync(w => w.UserId == userId);
+                if (!CanAccessUser(userId)) return Forbid();
 
                 if (wallet == null) return NotFound("Wallet not initialized.");
 
@@ -88,6 +92,7 @@ namespace Karum.Api.Controllers
             try
             {
                 var notification = await _context.Notifications.FirstOrDefaultAsync(n => n.Id == notificationId && n.UserId == userId);
+                if (!CanAccessUser(userId)) return Forbid();
                 if (notification != null)
                 {
                     notification.IsRead = true;
@@ -111,6 +116,7 @@ namespace Karum.Api.Controllers
             try
             {
                 var user = await _context.Users.FindAsync(userId);
+                if (!CanAccessUser(userId)) return Forbid();
                 if (user == null) return NotFound();
 
                 var rewards = await _context.ReferralRewards
@@ -139,6 +145,15 @@ namespace Karum.Api.Controllers
                 await _errorLog.SaveErrorAsync(HttpContext, ex, sw.ElapsedMilliseconds);
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
             }
+        }
+
+        private bool CanAccessUser(Guid userId)
+        {
+            var subject = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var role = User.FindFirstValue("role");
+            if (string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return Guid.TryParse(subject, out var currentUserId) && currentUserId == userId;
         }
     }
 }

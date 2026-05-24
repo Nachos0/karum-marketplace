@@ -17,7 +17,7 @@ namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("api/retailers")]
-    [Authorize]
+    [Authorize(Roles = "Retailer")]
     public class RetailerController : ControllerBase
     {
         private readonly KarumDbContext _context;
@@ -35,6 +35,7 @@ namespace Karum.Api.Controllers
             {
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty) return Unauthorized();
+                if (!IsRetailer()) return Forbid();
 
                 var retailer = await _context.Retailers
                     .Include(r => r.NeighborhoodZone)
@@ -88,6 +89,7 @@ namespace Karum.Api.Controllers
             {
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty) return Unauthorized();
+                if (!IsRetailer()) return Forbid();
 
                 var retailer = await _context.Retailers.FirstOrDefaultAsync(r => r.Id == retailerId);
                 if (retailer == null) return NotFound(new { success = false, message = "البقال غير موجود" });
@@ -143,6 +145,7 @@ namespace Karum.Api.Controllers
             {
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty) return Unauthorized();
+                if (!IsRetailer()) return Forbid();
 
                 var now = DateTime.UtcNow;
                 var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -224,6 +227,7 @@ namespace Karum.Api.Controllers
             {
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty) return Unauthorized();
+                if (!IsRetailer()) return Forbid();
 
                 var credit = await _context.RetailerCredits
                     .FirstOrDefaultAsync(c => c.RetailerId == retailerId);
@@ -282,6 +286,7 @@ namespace Karum.Api.Controllers
             {
                 var retailerId = GetCurrentUserId();
                 if (retailerId == Guid.Empty) return Unauthorized();
+                if (!IsRetailer()) return Forbid();
 
                 var schedule = await _context.RepaymentSchedules
                     .FirstOrDefaultAsync(r => r.Id == request.RepaymentScheduleId && r.RetailerId == retailerId);
@@ -1199,6 +1204,12 @@ namespace Karum.Api.Controllers
         {
             var val = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(val, out var id) ? id : Guid.Empty;
+        }
+
+        private bool IsRetailer()
+        {
+            var role = User.FindFirstValue("role");
+            return string.Equals(role, "Retailer", StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task<decimal> GetExchangeRateAsync()

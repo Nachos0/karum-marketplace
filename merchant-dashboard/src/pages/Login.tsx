@@ -17,6 +17,16 @@ export function Login() {
   const { mutate: sendOtp, isPending: sendingOtp } = useSendOtp()
   const { mutate: verifyOtp, isPending: verifyingOtp } = useVerifyOtp()
 
+  function normalizeIraqiPhone(input: string): string {
+    const digits = input.replace(/\D/g, '')
+    let local = digits
+    if (local.startsWith('00964')) local = local.slice(5)
+    else if (local.startsWith('964')) local = local.slice(3)
+    else if (local.startsWith('0')) local = local.slice(1)
+    if (local.length === 10 && local.startsWith('7')) return `0${local}`
+    return input.trim()
+  }
+
   useEffect(() => {
     if (isAuthenticated) navigate(ROUTES.OVERVIEW, { replace: true })
   }, [isAuthenticated, navigate])
@@ -24,19 +34,19 @@ export function Login() {
   function handleSendOtp(e: React.FormEvent) {
     e.preventDefault()
     if (!phone.trim()) return
-    sendOtp(phone.trim(), {
+    sendOtp(normalizeIraqiPhone(phone), {
       onSuccess: (res: any) => {
         if (res?.devCode) setDevCode(res.devCode)
         setStep('otp')
       },
-      onError: () => toast.error('تعذّر إرسال رمز التحقق'),
+      onError: (err: any) => toast.error(err?.response?.data?.message ?? 'تعذّر إرسال رمز التحقق'),
     })
   }
 
   function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault()
     if (!otp.trim()) return
-    verifyOtp({ phone: phone.trim(), code: otp.trim() }, {
+    verifyOtp({ phone: normalizeIraqiPhone(phone), code: otp.trim() }, {
       onSuccess: (data) => {
         if (data.data?.role !== 'Merchant') {
           toast.error('هذا الحساب ليس حساب تاجر')
@@ -44,7 +54,7 @@ export function Login() {
         }
         navigate(ROUTES.OVERVIEW, { replace: true })
       },
-      onError: () => toast.error('رمز التحقق غير صحيح'),
+      onError: (err: any) => toast.error(err?.response?.data?.message ?? 'رمز التحقق غير صحيح'),
     })
   }
 

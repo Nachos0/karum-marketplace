@@ -12,6 +12,7 @@ import { can } from '../hooks/usePermissions'
 import { useClaimSupportTicket, useSupportReply, useSupportStatus, useSupportTicket, useSupportTickets } from '../hooks/useSupportTickets'
 import { useRealtimeMetrics } from '../hooks/useRealtimeMetrics'
 import { useCreateSupportMacro, useSupportMacros, useUpdateSupportMacro } from '../hooks/useSupportMacros'
+import { useSupportMetrics } from '../hooks/useSupportMetrics'
 import type { SupportTicket } from '../types'
 
 const STATUS_TABS = ['', 'Open', 'InProgress', 'WaitingCustomer', 'Resolved', 'Closed']
@@ -83,6 +84,7 @@ export default function Support() {
   const macrosQ = useSupportMacros(false)
   const createMacro = useCreateSupportMacro()
   const updateMacro = useUpdateSupportMacro()
+  const opsMetrics = useSupportMetrics().data
   const realtime = useRealtimeMetrics().data
 
   const tickets = listQ.data ?? []
@@ -128,11 +130,13 @@ export default function Support() {
             padding: 12,
           }}
         >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: 10 }}>
             <LiveStat label="الاتصالات الحية" value={activeConn.toLocaleString('ar-IQ')} />
             <LiveStat label="إجمالي الاتصالات" value={(realtime?.totalConnections ?? 0).toLocaleString('ar-IQ')} />
             <LiveStat label="إجمالي الفصل" value={(realtime?.totalDisconnections ?? 0).toLocaleString('ar-IQ')} />
             <LiveStat label="أحداث realtime" value={(realtime?.totalEventsPublished ?? 0).toLocaleString('ar-IQ')} />
+            <LiveStat label="معدل الفصل/دقيقة" value={(realtime?.disconnectRatePerMinute ?? 0).toLocaleString('ar-IQ', { maximumFractionDigits: 2 })} />
+            <LiveStat label="متوسط إعادة الاتصال" value={(realtime?.reconnectSamples ?? 0) > 0 ? `${Math.round(realtime?.reconnectLatencyAvgMs ?? 0).toLocaleString('ar-IQ')}ms` : '—'} />
           </div>
           <div style={{ height: 6, borderRadius: 999, background: 'color-mix(in srgb, var(--line) 80%, white)', overflow: 'hidden', marginTop: 10 }}>
             <div style={{
@@ -144,10 +148,13 @@ export default function Support() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 14 }}>
           <MiniKpi label="تذاكر مفتوحة" value={openCount.toLocaleString('ar-IQ')} />
           <MiniKpi label="غير مُسندة" value={unassigned.toLocaleString('ar-IQ')} />
           <MiniKpi label="متوسط العمر (ساعة)" value={avgAge.toLocaleString('ar-IQ')} />
+          <MiniKpi label="متوسط أول رد (دقيقة)" value={(opsMetrics?.firstResponseAvgMinutes ?? 0).toLocaleString('ar-IQ', { maximumFractionDigits: 1 })} />
+          <MiniKpi label="متوسط الحل (ساعة)" value={(opsMetrics?.resolutionAvgHours ?? 0).toLocaleString('ar-IQ', { maximumFractionDigits: 1 })} />
+          <MiniKpi label="معدل إعادة الفتح" value={`${(opsMetrics?.reopenRatePercent ?? 0).toLocaleString('ar-IQ', { maximumFractionDigits: 1 })}%`} />
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/repository.dart';
+import '../data/models.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
 import '../widgets/merchant_card.dart';
@@ -20,8 +21,9 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
   @override
   Widget build(BuildContext context) {
     final merchantsAsync = ref.watch(merchantsProvider);
-    final apiMerchants = merchantsAsync.valueOrNull?.map((m) => m.toMerchant()).toList();
-    final allMerchants = apiMerchants ?? MERCHANTS;
+    final List<Merchant>? apiMerchants =
+        merchantsAsync.valueOrNull?.map((m) => m.toMerchant()).toList();
+    final allMerchants = apiMerchants ?? <Merchant>[];
     final list = _filter == 'all'
         ? allMerchants
         : allMerchants.where((m) => m.city.contains(_filter)).toList();
@@ -55,7 +57,7 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('الموزّعون', style: AppTheme.cairo(fontSize: 15.5, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
-                        Text('${arnFormat(MERCHANTS.length)} موزّعون موثّقون', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
+                        Text('${arnFormat(allMerchants.length)} موزّعون موثّقون', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
                       ],
                     ),
                   ),
@@ -84,7 +86,7 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Text(
-                        c == 'all' ? 'الكل · ${arnFormat(MERCHANTS.length)}' : c,
+                        c == 'all' ? 'الكل · ${arnFormat(allMerchants.length)}' : c,
                         style: AppTheme.cairo(
                           fontSize: 12.5, fontWeight: FontWeight.w600,
                           color: isActive ? Colors.white : AppTheme.ink2,

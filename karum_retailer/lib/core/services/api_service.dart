@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   // Android emulator uses 10.0.2.2 to reach host. Linux/desktop uses localhost.
-  static const String _baseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:5091/api');
+  static const String _baseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:5092/api');
   static String? _token;
 
   static Future<void> init() async {

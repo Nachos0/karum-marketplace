@@ -19,11 +19,14 @@ namespace Karum.Api.Controllers
     public class AuthController : ControllerBase
     {
         private readonly KarumDbContext _context;
-        private const string JwtSecret = "karum-super-secret-jwt-key-2025-iraq-wholesale";
+        private readonly IConfiguration _configuration;
+        private readonly IWebHostEnvironment _environment;
 
-        public AuthController(KarumDbContext context)
+        public AuthController(KarumDbContext context, IConfiguration configuration, IWebHostEnvironment environment)
         {
             _context = context;
+            _configuration = configuration;
+            _environment = environment;
         }
 
         [HttpPost("send-otp")]
@@ -36,6 +39,8 @@ namespace Karum.Api.Controllers
                     return BadRequest(new { error = "phone_required", message = "رقم الهاتف مطلوب" });
 
                 var phone = NormalisePhone(request.PhoneNumber);
+                if (!IsSupportedIraqiPhone(phone))
+                    return BadRequest(new { error = "invalid_phone", message = "رقم الهاتف غير صحيح" });
 
                 var old = await _context.OtpCodes
                     .Where(o => o.PhoneNumber == phone && !o.IsUsed)
@@ -54,12 +59,11 @@ namespace Karum.Api.Controllers
 
                 Console.WriteLine($"[OTP] Phone: {phone}  Code: {code}");
 
-                return Ok(new
+                if (_environment.IsDevelopment())
                 {
-                    message = "تم إرسال رمز التحقق",
-                    phone,
-                    devCode = code
-                });
+                    return Ok(new { message = "تم إرسال رمز التحقق", phone, devCode = code });
+                }
+                return Ok(new { message = "تم إرسال رمز التحقق", phone });
             }
             catch (Exception ex)
             {
@@ -80,6 +84,8 @@ namespace Karum.Api.Controllers
                     return BadRequest(new { error = "fields_required" });
 
                 var phone = NormalisePhone(request.PhoneNumber);
+                if (!IsSupportedIraqiPhone(phone))
+                    return BadRequest(new { error = "invalid_phone", message = "رقم الهاتف غير صحيح" });
 
                 var otp = await _context.OtpCodes
                     .Where(o => o.PhoneNumber == phone && o.Code == request.Code && !o.IsUsed)
@@ -289,16 +295,40 @@ namespace Karum.Api.Controllers
 
         private static string NormalisePhone(string phone)
         {
-            phone = phone.Trim().Replace(" ", "").Replace("-", "");
-            if (phone.StartsWith("07")) phone = "+964" + phone[1..];
-            if (phone.StartsWith("964") && !phone.StartsWith("+")) phone = "+" + phone;
-            if (!phone.StartsWith("+")) phone = "+964" + phone;
-            return phone;
+            if (string.IsNullOrWhiteSpace(phone))
+                return string.Empty;
+
+            static char MapArabicDigit(char c) => c switch
+            {
+                '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+                '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+                _ => c
+            };
+
+            var normalized = new string(phone.Trim().Select(MapArabicDigit).ToArray());
+            var digits = new string(normalized.Where(char.IsDigit).ToArray());
+
+            // Accept common Iraqi forms: 07XXXXXXXXX, 7XXXXXXXXX, 9647XXXXXXXXX, 009647XXXXXXXXX
+            if (digits.StartsWith("00964"))
+                digits = digits[5..];
+            else if (digits.StartsWith("964"))
+                digits = digits[3..];
+            else if (digits.StartsWith("0"))
+                digits = digits[1..];
+
+            if (digits.StartsWith("7") && digits.Length == 10)
+                return $"+964{digits}";
+
+            return $"+{digits}";
         }
 
         private string GenerateJwt(User user)
         {
-            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtSecret));
+            var jwtSecret = _configuration["Jwt:Secret"] ?? Environment.GetEnvironmentVariable("JWT_SECRET");
+            if (string.IsNullOrWhiteSpace(jwtSecret))
+                throw new InvalidOperationException("JWT secret is missing.");
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
             var claims = new[]
             {
@@ -315,6 +345,11 @@ namespace Karum.Api.Controllers
                 signingCredentials: creds
             );
             return new JwtSecurityTokenHandler().WriteToken(jwt);
+        }
+
+        private static bool IsSupportedIraqiPhone(string phone)
+        {
+            return phone.StartsWith("+9647", StringComparison.Ordinal) && phone.Length == 14;
         }
 
         private static object UserDto(User u) => new

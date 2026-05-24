@@ -6,11 +6,13 @@ using Karum.Api.Services;
 using System;
 using System.Diagnostics;
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize(Roles = "SuperAdmin")]
     public class MerchantController : ControllerBase
     {
         private readonly KarumDbContext _context;

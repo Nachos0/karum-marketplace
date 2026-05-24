@@ -28,7 +28,23 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
     final apiMerchant = detailData != null && detailData['merchant'] != null
         ? ApiMerchant.fromJson(detailData['merchant'] as Map<String, dynamic>)
         : null;
-    final m = apiMerchant?.toMerchant() ?? merchantById(widget.merchantId) ?? MERCHANTS[0];
+    final m = apiMerchant?.toMerchant() ?? Merchant(
+      id: widget.merchantId,
+      name: 'موزّع غير متاح',
+      short: 'غير متاح',
+      initial: '؟',
+      city: '',
+      rating: 0,
+      reviews: 0,
+      delivery: '',
+      minOrder: 0,
+      tags: const [],
+      verified: false,
+      premier: false,
+      deliveryFee: 0,
+      freeDeliveryAt: 0,
+      color: const Color(0xFF14120F),
+    );
 
     // Also fetch products directly from merchant products endpoint as fallback
     final merchantProductsAsync = ref.watch(merchantProductsProvider(widget.merchantId));

@@ -29,6 +29,11 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
   late final int _total;
   String _payMethod = 'COD';
 
+  bool _isGuid(String value) {
+    final re = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+    return re.hasMatch(value);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +56,21 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
 
   Future<void> _finalize() async {
     if (_finalized || _submitting) return;
+    if (!_isGuid(widget.merchantId) || _lines.any((l) => !_isGuid(l.productId))) {
+      final badIds = <String>[
+        if (!_isGuid(widget.merchantId)) 'merchant:${widget.merchantId}',
+        ..._lines.where((l) => !_isGuid(l.productId)).map((l) => 'product:${l.productId}'),
+      ].join(', ');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تعذّر إتمام الطلب: بيانات غير صالحة للخادم ($badIds). تأكد أن التطبيق متصل بالـ API الصحيح وأعد فتح السلة.',
+            style: AppTheme.cairo(fontSize: 12, color: Colors.white),
+          ),
+        ),
+      );
+      return;
+    }
     final group = ref.read(cartProvider).groupForMerchant(widget.merchantId);
     final minOrder = group?.minOrder ?? 0;
     final subtotal = group?.subtotal ?? _subtotal;

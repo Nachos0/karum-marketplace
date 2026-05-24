@@ -14,8 +14,8 @@ namespace Karum.Api.Hubs
 
         public override async Task OnConnectedAsync()
         {
-            _metrics.Connected();
             var userId = Context.User?.FindFirstValue("sub") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            _metrics.Connected(Context.ConnectionId, userId);
             if (!string.IsNullOrWhiteSpace(userId))
                 await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId}");
             var role = Context.User?.FindFirstValue("role");
@@ -27,7 +27,8 @@ namespace Karum.Api.Hubs
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            _metrics.Disconnected();
+            var userId = Context.User?.FindFirstValue("sub") ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            _metrics.Disconnected(Context.ConnectionId, userId);
             await base.OnDisconnectedAsync(exception);
         }
 

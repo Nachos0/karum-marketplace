@@ -2,25 +2,30 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="$PATH:$HOME/.dotnet/tools"
+API_ORIGIN="${KARUM_API_ORIGIN:-http://localhost:5092}"
+API_BASE="${API_ORIGIN%/}/api"
 
 echo "========================================="
 echo "   Kārum Wholesale - MVP Platform Start"
 echo "========================================="
 echo ""
 
+cleanup() {
+    [ -n "${BACKEND_PID:-}" ] && kill "$BACKEND_PID" 2>/dev/null
+    [ -n "${MERCHANT_PID:-}" ] && kill "$MERCHANT_PID" 2>/dev/null
+    [ -n "${ADMIN_PID:-}" ] && kill "$ADMIN_PID" 2>/dev/null
+}
+
+trap cleanup EXIT INT TERM
+
 # ── Backend ────────────────────────────────────────────────────────────────────
-echo "[1] Starting Backend API (port 5091)..."
+echo "[1] Starting Backend API ($API_ORIGIN)..."
 cd "$SCRIPT_DIR/Karum.Api"
 
-# DB preflight (PostgreSQL)
 if command -v pg_isready >/dev/null 2>&1; then
     if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
-        echo "    ERROR: PostgreSQL is not ready on localhost:5432"
-        echo "    Start PostgreSQL first, then run this script again."
-        exit 1
+        echo "    WARN: PostgreSQL may not be ready on localhost:5432"
     fi
-else
-    echo "    WARN: pg_isready not found; skipping DB readiness check."
 fi
 
 dotnet run &
@@ -28,9 +33,8 @@ BACKEND_PID=$!
 echo "    PID: $BACKEND_PID"
 
 echo "[*] Waiting for API to be ready..."
-for i in $(seq 1 30); do
-    if curl -sf http://localhost:5091/health >/dev/null 2>&1 || \
-       curl -sf http://localhost:5091/api/settings/exchange-rate >/dev/null 2>&1; then
+for i in $(seq 1 40); do
+    if curl -sf "$API_BASE/settings/exchange-rate" >/dev/null 2>&1; then
         echo "    API ready after ${i}s"
         break
     fi
@@ -44,7 +48,7 @@ if [ ! -d node_modules ]; then
     echo "    Installing dependencies..."
     npm install --silent
 fi
-npm run dev &
+KARUM_API_ORIGIN="$API_ORIGIN" npm run dev &
 MERCHANT_PID=$!
 echo "    PID: $MERCHANT_PID"
 
@@ -55,37 +59,31 @@ if [ ! -d node_modules ]; then
     echo "    Installing dependencies..."
     npm install --silent
 fi
-npm run dev &
+KARUM_API_ORIGIN="$API_ORIGIN" npm run dev &
 ADMIN_PID=$!
 echo "    PID: $ADMIN_PID"
 
-# Wait for Vite servers to start
 sleep 3
 
-# Open browsers
-
+echo ""
+echo "========================================="
+echo "  Merchant: http://localhost:5173"
+echo "  Admin:    http://localhost:5174"
+echo "  API:      $API_ORIGIN"
+echo "========================================="
 
 # ── Flutter ────────────────────────────────────────────────────────────────────
 echo "[4] Starting Flutter Retailer App..."
 cd "$SCRIPT_DIR/karum_retailer"
-
-# Detect target: prefer Android emulator if running, else Linux desktop
 DEVICE=$(flutter devices 2>/dev/null | grep -E "emulator|android" | head -1 | awk -F'•' '{print $2}' | xargs)
 
 if [ -n "$DEVICE" ]; then
     echo "    Target: Android emulator ($DEVICE)"
-    flutter run -d "$DEVICE" \
-        --dart-define=API_URL=http://10.0.2.2:5091/api
+    flutter run -d "$DEVICE" --dart-define=API_URL=http://10.0.2.2:5092/api
 else
     echo "    Target: Linux desktop"
-    flutter run -d linux  \
-        --dart-define=API_URL=http://localhost:5091/api
+    flutter run -d linux --dart-define=API_URL="$API_BASE"
 fi
 
-# ── Cleanup ────────────────────────────────────────────────────────────────────
 echo ""
-echo "[*] Flutter app closed. Stopping all services..."
-kill $BACKEND_PID 2>/dev/null
-kill $MERCHANT_PID 2>/dev/null
-kill $ADMIN_PID 2>/dev/null
-echo "[*] Done."
+echo "[*] Flutter app closed. Stopping backend and dashboards..."
