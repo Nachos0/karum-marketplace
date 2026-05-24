@@ -10,15 +10,17 @@ class AuthState {
   final ApiUser? user;
   final bool loading;
   final String? error;
+  final bool requiresOnboarding;
 
-  const AuthState({this.user, this.loading = false, this.error});
-  AuthState copyWith({ApiUser? user, bool? loading, String? error}) =>
+  const AuthState({this.user, this.loading = false, this.error, this.requiresOnboarding = false});
+  AuthState copyWith({ApiUser? user, bool? loading, String? error, bool? requiresOnboarding}) =>
       AuthState(
         user: user ?? this.user,
         loading: loading ?? this.loading,
         error: error,
+        requiresOnboarding: requiresOnboarding ?? this.requiresOnboarding,
       );
-  AuthState cleared() => AuthState(loading: false, error: null);
+  AuthState cleared() => const AuthState(loading: false, error: null, requiresOnboarding: false);
 }
 
 class AuthNotifier extends Notifier<AuthState> {
@@ -61,6 +63,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       final token = payload['token']?.toString() ?? res['token']?.toString();
+      final isNewUser = res['isNewUser'] == true || payload['isNewUser'] == true;
       if (token == null || token.isEmpty) {
         state = state.copyWith(loading: false, error: 'استجابة غير صالحة من الخادم');
         return false;
@@ -75,9 +78,13 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       if (userJson != null) {
-        state = state.copyWith(loading: false, user: ApiUser.fromJson(userJson));
+        state = state.copyWith(
+          loading: false,
+          user: ApiUser.fromJson(userJson),
+          requiresOnboarding: isNewUser,
+        );
       } else {
-        state = state.copyWith(loading: false);
+        state = state.copyWith(loading: false, requiresOnboarding: isNewUser);
       }
       return true;
     } on DioException catch (e) {

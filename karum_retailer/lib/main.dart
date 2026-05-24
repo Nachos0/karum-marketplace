@@ -57,9 +57,12 @@ final _router = GoRouter(
   redirect: (context, state) async {
     final token = await readToken();
     final isAuth = token != null && token.isNotEmpty;
-    final onPublic = state.matchedLocation == '/login' || state.matchedLocation == '/register';
-    if (!isAuth && !onPublic) return '/login';
-    if (isAuth && onPublic) return '/home';
+    final onLogin = state.matchedLocation == '/login';
+    final onRegister = state.matchedLocation == '/register';
+    if (!isAuth && !(onLogin || onRegister)) return '/login';
+    if (isAuth && onLogin) return '/home';
+    // Allow authenticated users to stay on /register for onboarding completion.
+    if (isAuth && onRegister) return null;
     return null;
   },
   routes: [

@@ -30,7 +30,8 @@ class _ConfirmOrderScreenState extends ConsumerState<ConfirmOrderScreen> {
   String _payMethod = 'COD';
 
   bool _isGuid(String value) {
-    final re = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+    // Accept canonical UUID shape used in DB seeds (version bits are not enforced here).
+    final re = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
     return re.hasMatch(value);
   }
 

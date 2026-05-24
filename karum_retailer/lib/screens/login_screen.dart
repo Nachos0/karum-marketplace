@@ -112,7 +112,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
     setState(() => _apiLoading = false);
     if (ok) {
-      context.go('/home');
+      final auth = ref.read(authProvider);
+      if (auth.requiresOnboarding) {
+        context.go('/register?phone=$fullPhone');
+        return;
+      }
+      final user = auth.user;
+      final missingProfile =
+          (user == null) ||
+          user.fullName.trim().isEmpty ||
+          user.shopName.trim().isEmpty ||
+          user.shopName.trim() == 'متجر جديد';
+      if (missingProfile) {
+        context.go('/register?phone=$fullPhone');
+      } else {
+        context.go('/home');
+      }
     } else {
       final err = ref.read(authProvider).error ?? 'رمز التحقق غير صحيح';
       ScaffoldMessenger.of(context).showSnackBar(
