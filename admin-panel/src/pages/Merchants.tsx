@@ -30,6 +30,7 @@ const TABS = [
 const VERIF_VARIANT: Record<string, 'default' | 'green' | 'amber' | 'red' | 'blue'> = {
   Pending:   'amber',
   Verified:  'green',
+  Premium:   'blue',
   Rejected:  'red',
   Suspended: 'default',
 }
@@ -37,6 +38,7 @@ const VERIF_VARIANT: Record<string, 'default' | 'green' | 'amber' | 'red' | 'blu
 const VERIF_LABEL: Record<string, string> = {
   Pending:   AR.pendingTab,
   Verified:  AR.verified,
+  Premium:   'مميّز',
   Rejected:  AR.inactiveTab,
   Suspended: AR.suspendedTab,
 }
@@ -77,6 +79,18 @@ export default function Merchants() {
       toast.success(status === 'Verified' ? 'تم توثيق التاجر' : 'تم رفض طلب التوثيق')
       setSelected(null)
       setVerifyNote('')
+    } catch {
+      toast.error(AR.errorGeneric)
+    }
+  }
+
+  async function handleSetSpecial(merchant: AdminMerchant, makeSpecial: boolean) {
+    try {
+      await verifyMut.mutateAsync({
+        id: merchant.id,
+        status: makeSpecial ? 'Premium' : 'Verified',
+      })
+      toast.success(makeSpecial ? 'تم تمييز التاجر' : 'تم إلغاء التمييز')
     } catch {
       toast.error(AR.errorGeneric)
     }
@@ -209,7 +223,16 @@ export default function Merchants() {
                               {AR.verifyMerchant}
                             </Button>
                           )}
-                          {m.verificationStatus === 'Verified' && can('merchant.suspend') && (
+                          {(m.verificationStatus === 'Verified' || m.verificationStatus === 'Premium') && can('merchant.verify') && (
+                            <Button
+                              size="sm"
+                              variant={m.verificationStatus === 'Premium' ? 'ghost' : 'primary'}
+                              onClick={() => handleSetSpecial(m, m.verificationStatus !== 'Premium')}
+                            >
+                              {m.verificationStatus === 'Premium' ? 'إلغاء مميّز' : 'جعله مميّز'}
+                            </Button>
+                          )}
+                          {(m.verificationStatus === 'Verified' || m.verificationStatus === 'Premium') && can('merchant.suspend') && (
                             <Button size="sm" variant="danger" onClick={() => setConfirmDeactivate(m)}>
                               {AR.suspendMerchant}
                             </Button>

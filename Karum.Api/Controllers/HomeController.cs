@@ -106,8 +106,8 @@ namespace Karum.Api.Controllers
 
                 // ── featured / premier merchants ─────────────────────────────
                 var featuredMerchants = await _context.Merchants
-                    .Where(m => m.IsActive && m.DeliveryZones.Contains(retailerZoneId.Value) && (m.VerificationStatus == VerificationStatus.Premium || m.VerificationStatus == VerificationStatus.Verified))
-                    .OrderByDescending(m => m.VerificationStatus)
+                    .Where(m => m.IsActive && m.DeliveryZones.Contains(retailerZoneId.Value) && m.VerificationStatus == VerificationStatus.Premium)
+                    .OrderByDescending(m => m.VerifiedAt)
                     .Take(6)
                     .Select(m => new
                     {

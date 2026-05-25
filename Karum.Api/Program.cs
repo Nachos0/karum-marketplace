@@ -82,13 +82,32 @@ else
     builder.Services.AddSignalR();
 }
 
+var defaultConnection = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("CONNECTIONSTRINGS__DEFAULTCONNECTION");
+if (string.IsNullOrWhiteSpace(defaultConnection))
+{
+    throw new InvalidOperationException("DefaultConnection is missing. Set ConnectionStrings:DefaultConnection.");
+}
+if (builder.Environment.IsProduction())
+{
+    var lowered = defaultConnection.ToLowerInvariant();
+    if (lowered.Contains("localhost") || lowered.Contains("127.0.0.1"))
+    {
+        throw new InvalidOperationException(
+            "Invalid production database configuration: localhost/127.0.0.1 is not allowed for ConnectionStrings:DefaultConnection.");
+    }
+}
 builder.Services.AddDbContext<KarumDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(defaultConnection));
 
 var jwtSecret = builder.Configuration["Jwt:Secret"] ?? Environment.GetEnvironmentVariable("JWT_SECRET");
 if (string.IsNullOrWhiteSpace(jwtSecret))
 {
     throw new InvalidOperationException("JWT secret is missing. Set Jwt:Secret or JWT_SECRET.");
+}
+if (builder.Environment.IsProduction() && jwtSecret == "karum-local-dev-jwt-secret-2026-basra-wholesale-32bytes-min")
+{
+    throw new InvalidOperationException("Invalid production JWT secret. Configure a real secret via Jwt:Secret or JWT_SECRET.");
 }
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -201,7 +220,10 @@ CREATE TABLE IF NOT EXISTS ""SupportTicketMessages"" (
   ""Message"" text NOT NULL DEFAULT '',
   ""CreatedAt"" timestamp with time zone NOT NULL DEFAULT now()
 );
-ALTER TABLE ""SupportTicketMessages"" ADD COLUMN IF NOT EXISTS ""IsInternalNote"" boolean NOT NULL DEFAULT false;");
+ALTER TABLE ""SupportTicketMessages"" ADD COLUMN IF NOT EXISTS ""IsInternalNote"" boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS ""UX_Orders_OrderNumber_NotEmpty""
+ON ""Orders"" (""OrderNumber"")
+WHERE ""OrderNumber"" IS NOT NULL AND ""OrderNumber"" <> '';");
         db.Database.ExecuteSqlRaw(@"
 CREATE TABLE IF NOT EXISTS ""SupportMacros"" (
   ""Id"" uuid PRIMARY KEY,
@@ -225,6 +247,12 @@ CREATE TABLE IF NOT EXISTS ""SupportActionLogs"" (
   ""ActorName"" text NULL
 );
 CREATE INDEX IF NOT EXISTS ""IX_SupportActionLogs_Timestamp_Action"" ON ""SupportActionLogs"" (""Timestamp"", ""Action"");
+");
+        db.Database.ExecuteSqlRaw(@"
+UPDATE ""Users""
+SET ""VerificationStatus"" = 2,
+    ""IsVerified"" = TRUE
+WHERE ""Role"" = 2;
 ");
         IraqLocationCatalog.SeedMissingAsync(db).GetAwaiter().GetResult();
     }

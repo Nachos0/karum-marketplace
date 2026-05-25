@@ -63,6 +63,8 @@ namespace Karum.Api.Controllers
                         neighborhoodZoneId = retailer.NeighborhoodZoneId,
                         neighborhoodZoneName = retailer.NeighborhoodZone != null ? retailer.NeighborhoodZone.NeighborhoodName : "",
                         retailer.City,
+                        verificationStatus = retailer.VerificationStatus.ToString(),
+                        retailer.IsVerified,
                         retailer.ReputationScore,
                         retailer.TotalOrdersCompleted,
                         retailer.Email,

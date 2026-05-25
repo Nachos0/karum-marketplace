@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../data/repository.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
 import '../widgets/pressable.dart';
@@ -12,17 +11,25 @@ class AccountScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final retailer = ref.watch(retailerMeProvider).valueOrNull;
-    final stats = ref.watch(retailerStatsProvider).valueOrNull;
-    final shopName = retailer?.shopName ?? USER.shopName;
-    final ownerName = retailer?.fullName ?? USER.ownerName;
-    final city = retailer?.city ?? USER.city;
+    final retailerAsync = ref.watch(retailerMeProvider);
+    final statsAsync = ref.watch(retailerStatsProvider);
+    final retailer = retailerAsync.valueOrNull;
+    final stats = statsAsync.valueOrNull;
+    final shopName = retailer?.shopName.trim().isNotEmpty == true
+        ? retailer!.shopName
+        : 'حساب غير مكتمل';
+    final ownerName = retailer?.fullName.trim().isNotEmpty == true
+        ? retailer!.fullName
+        : 'يرجى تحديث الاسم';
+    final city = retailer?.city?.trim().isNotEmpty == true
+        ? retailer!.city!.trim()
+        : 'المدينة غير محددة';
     final district = retailer?.neighborhoodZoneName?.trim() ?? '';
     final cityAndDistrict = district.isNotEmpty ? '$city - $district' : city;
-    final tier = stats?.loyaltyTier ?? USER.tier;
-    final totalOrders = stats?.thisMonthOrders ?? USER.totalOrders;
-    final totalSaved = stats?.totalSavingsIQD ?? USER.totalSaved.toDouble();
-    final loyaltyPoints = stats?.totalPointsBalance ?? USER.loyaltyPoints;
+    final tier = stats?.loyaltyTier ?? '—';
+    final totalOrders = stats?.thisMonthOrders ?? 0;
+    final totalSaved = stats?.totalSavingsIQD ?? 0;
+    final loyaltyPoints = stats?.totalPointsBalance ?? 0;
 
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -31,6 +38,30 @@ class AccountScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (retailerAsync.isLoading)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Text(
+                    'جاري تحميل بيانات الحساب...',
+                    style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3),
+                  ),
+                ),
+              if (retailerAsync.hasError)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Text(
+                    'تعذر تحميل بيانات الحساب. أعد المحاولة من شاشة الحساب.',
+                    style: AppTheme.cairo(fontSize: 11, color: AppTheme.red),
+                  ),
+                ),
+              if (statsAsync.hasError)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Text(
+                    'تعذر تحميل إحصاءات الحساب حالياً.',
+                    style: AppTheme.cairo(fontSize: 11, color: AppTheme.red),
+                  ),
+                ),
               // User card
               Container(
                 margin: const EdgeInsets.all(16),

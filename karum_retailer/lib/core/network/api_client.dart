@@ -12,11 +12,16 @@ final _secureStorage = FlutterSecureStorage(
 final apiClient = _buildClient();
 
 Dio _buildClient() {
-  final dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 20),
-    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-  ));
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 20),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+    ),
+  );
 
   dio.interceptors.add(_AuthInterceptor());
 
@@ -27,11 +32,9 @@ Dio _buildClient() {
 Future<void> saveToken(String token) =>
     _secureStorage.write(key: _kTokenKey, value: token);
 
-Future<String?> readToken() =>
-    _secureStorage.read(key: _kTokenKey);
+Future<String?> readToken() => _secureStorage.read(key: _kTokenKey);
 
-Future<void> deleteToken() =>
-    _secureStorage.delete(key: _kTokenKey);
+Future<void> deleteToken() => _secureStorage.delete(key: _kTokenKey);
 
 // ── Auth interceptor — injects Bearer token on every request ─────
 class _AuthInterceptor extends Interceptor {
@@ -60,10 +63,12 @@ class _AuthInterceptor extends Interceptor {
 Future<Map<String, dynamic>> apiGet(
   String url, {
   Map<String, dynamic>? params,
+  Map<String, dynamic>? headers,
 }) async {
   final res = await apiClient.get<Map<String, dynamic>>(
     url,
     queryParameters: params,
+    options: headers == null ? null : Options(headers: headers),
   );
   return res.data ?? {};
 }
@@ -72,8 +77,13 @@ Future<Map<String, dynamic>> apiGet(
 Future<Map<String, dynamic>> apiPost(
   String url, {
   dynamic body,
+  Map<String, dynamic>? headers,
 }) async {
-  final res = await apiClient.post<Map<String, dynamic>>(url, data: body);
+  final res = await apiClient.post<Map<String, dynamic>>(
+    url,
+    data: body,
+    options: headers == null ? null : Options(headers: headers),
+  );
   return res.data ?? {};
 }
 
@@ -81,13 +91,24 @@ Future<Map<String, dynamic>> apiPost(
 Future<Map<String, dynamic>> apiPatch(
   String url, {
   dynamic body,
+  Map<String, dynamic>? headers,
 }) async {
-  final res = await apiClient.patch<Map<String, dynamic>>(url, data: body);
+  final res = await apiClient.patch<Map<String, dynamic>>(
+    url,
+    data: body,
+    options: headers == null ? null : Options(headers: headers),
+  );
   return res.data ?? {};
 }
 
 /// DELETE and return raw decoded JSON map.
-Future<Map<String, dynamic>> apiDelete(String url) async {
-  final res = await apiClient.delete<Map<String, dynamic>>(url);
+Future<Map<String, dynamic>> apiDelete(
+  String url, {
+  Map<String, dynamic>? headers,
+}) async {
+  final res = await apiClient.delete<Map<String, dynamic>>(
+    url,
+    options: headers == null ? null : Options(headers: headers),
+  );
   return res.data ?? {};
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../data/repository.dart';
 import '../data/models.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
@@ -20,8 +19,9 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
   @override
   Widget build(BuildContext context) {
     final merchantsAsync = ref.watch(merchantsProvider);
-    final List<Merchant>? apiMerchants =
-        merchantsAsync.valueOrNull?.map((m) => m.toMerchant()).toList();
+    final List<Merchant>? apiMerchants = merchantsAsync.valueOrNull
+        ?.map((m) => m.toMerchant())
+        .toList();
     final allMerchants = apiMerchants ?? <Merchant>[];
     final cities = <String>{
       'all',
@@ -48,13 +48,18 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                   GestureDetector(
                     onTap: () => context.pop(),
                     child: Container(
-                      width: 36, height: 36,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: AppTheme.surface,
                         border: Border.all(color: AppTheme.line),
                         borderRadius: BorderRadius.circular(36 / 2.7),
                       ),
-                      child: const Icon(Icons.arrow_forward, size: 16, color: AppTheme.ink),
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        size: 16,
+                        color: AppTheme.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -62,8 +67,21 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('الموزّعون', style: AppTheme.cairo(fontSize: 15.5, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
-                        Text('${arnFormat(allMerchants.length)} موزّعون موثّقون', style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
+                        Text(
+                          'الموزّعون',
+                          style: AppTheme.cairo(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        Text(
+                          '${arnFormat(allMerchants.length)} موزّعون موثّقون',
+                          style: AppTheme.cairo(
+                            fontSize: 10.5,
+                            color: AppTheme.ink3,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -85,16 +103,24 @@ class _MerchantsScreenState extends ConsumerState<MerchantsScreen> {
                   return GestureDetector(
                     onTap: () => setState(() => _filter = c),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: isActive ? AppTheme.ink : AppTheme.surface,
-                        border: Border.all(color: isActive ? AppTheme.ink : AppTheme.line),
+                        border: Border.all(
+                          color: isActive ? AppTheme.ink : AppTheme.line,
+                        ),
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Text(
-                        c == 'all' ? 'الكل · ${arnFormat(allMerchants.length)}' : c,
+                        c == 'all'
+                            ? 'الكل · ${arnFormat(allMerchants.length)}'
+                            : c,
                         style: AppTheme.cairo(
-                          fontSize: 12.5, fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           color: isActive ? Colors.white : AppTheme.ink2,
                         ),
                       ),

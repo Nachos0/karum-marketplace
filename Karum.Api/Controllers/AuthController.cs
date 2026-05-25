@@ -158,6 +158,7 @@ namespace Karum.Api.Controllers
                         Email = $"{phone.Replace("+", "")}@karum.phone",
                         FullName = request.FullName ?? "",
                         StoreName = request.StoreName ?? "متجر جديد",
+                        VerificationStatus = VerificationStatus.Verified,
                         IsVerified = true,
                         Role = UserRole.Retailer,
                         ReferredByUserId = referredById,
@@ -172,6 +173,10 @@ namespace Karum.Api.Controllers
                 {
                     retailer!.FullName = request.FullName;
                 }
+
+                // Closed beta policy: all retailers are auto-verified.
+                retailer!.VerificationStatus = VerificationStatus.Verified;
+                retailer.IsVerified = true;
 
                 await _context.SaveChangesAsync();
 

@@ -167,3 +167,4 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Microsoft.NET.StringTools.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Pipelines.Sockets.Unofficial.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/StackExchange.Redis.dll
+/home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/appsettings.example.json

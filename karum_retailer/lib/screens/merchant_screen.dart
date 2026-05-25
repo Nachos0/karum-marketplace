@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../data/repository.dart';
 import '../data/models.dart';
 import '../data/api_models.dart';
 import '../providers/api_providers.dart';
@@ -28,26 +27,30 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
     final apiMerchant = detailData != null && detailData['merchant'] != null
         ? ApiMerchant.fromJson(detailData['merchant'] as Map<String, dynamic>)
         : null;
-    final m = apiMerchant?.toMerchant() ?? Merchant(
-      id: widget.merchantId,
-      name: 'موزّع غير متاح',
-      short: 'غير متاح',
-      initial: '؟',
-      city: '',
-      rating: 0,
-      reviews: 0,
-      delivery: '',
-      minOrder: 0,
-      tags: const [],
-      verified: false,
-      premier: false,
-      deliveryFee: 0,
-      freeDeliveryAt: 0,
-      color: const Color(0xFF14120F),
-    );
+    final m =
+        apiMerchant?.toMerchant() ??
+        Merchant(
+          id: widget.merchantId,
+          name: 'موزّع غير متاح',
+          short: 'غير متاح',
+          initial: '؟',
+          city: '',
+          rating: 0,
+          reviews: 0,
+          delivery: '',
+          minOrder: 0,
+          tags: const [],
+          verified: false,
+          premier: false,
+          deliveryFee: 0,
+          freeDeliveryAt: 0,
+          color: const Color(0xFF14120F),
+        );
 
     // Also fetch products directly from merchant products endpoint as fallback
-    final merchantProductsAsync = ref.watch(merchantProductsProvider(widget.merchantId));
+    final merchantProductsAsync = ref.watch(
+      merchantProductsProvider(widget.merchantId),
+    );
     final List<Product> items;
     if (detailData != null && detailData['products'] != null) {
       items = (detailData['products'] as List<dynamic>)
@@ -55,7 +58,9 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
           .map((j) => ApiProduct.fromJson(j).toProduct())
           .toList();
     } else if (merchantProductsAsync.valueOrNull != null) {
-      items = merchantProductsAsync.valueOrNull!.map((p) => p.toProduct()).toList();
+      items = merchantProductsAsync.valueOrNull!
+          .map((p) => p.toProduct())
+          .toList();
     } else {
       items = [];
     }
@@ -74,37 +79,59 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
                   GestureDetector(
                     onTap: () => context.pop(),
                     child: Container(
-                      width: 36, height: 36,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: AppTheme.surface,
                         border: Border.all(color: AppTheme.line),
                         borderRadius: BorderRadius.circular(36 / 2.7),
                       ),
-                      child: const Icon(Icons.arrow_forward, size: 16, color: AppTheme.ink),
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        size: 16,
+                        color: AppTheme.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(m.short, style: AppTheme.cairo(fontSize: 15.5, fontWeight: FontWeight.w700, letterSpacing: -0.2)),
+                    child: Text(
+                      m.short,
+                      style: AppTheme.cairo(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
                   ),
                   Container(
-                    width: 36, height: 36,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: AppTheme.surface,
                       border: Border.all(color: AppTheme.line),
                       borderRadius: BorderRadius.circular(36 / 2.7),
                     ),
-                    child: const Icon(Icons.favorite_border, size: 15, color: AppTheme.ink),
+                    child: const Icon(
+                      Icons.favorite_border,
+                      size: 15,
+                      color: AppTheme.ink,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    width: 36, height: 36,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: AppTheme.surface,
                       border: Border.all(color: AppTheme.line),
                       borderRadius: BorderRadius.circular(36 / 2.7),
                     ),
-                    child: const Icon(Icons.more_horiz, size: 15, color: AppTheme.ink),
+                    child: const Icon(
+                      Icons.more_horiz,
+                      size: 15,
+                      color: AppTheme.ink,
+                    ),
                   ),
                 ],
               ),
@@ -156,17 +183,15 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
                         childAspectRatio: 0.72,
-                        children: items.map((p) => ItemCard(product: p, merchant: m)).toList(),
+                        children: items
+                            .map((p) => ItemCard(product: p, merchant: m))
+                            .toList(),
                       ),
                     ],
 
-                    if (_tab == 'about') ...[
-                      _AboutMerchant(m: m),
-                    ],
+                    if (_tab == 'about') ...[_AboutMerchant(m: m)],
 
-                    if (_tab == 'reviews') ...[
-                      _MerchantReviews(m: m),
-                    ],
+                    if (_tab == 'reviews') ...[_MerchantReviews(m: m)],
                   ],
                 ),
               ),
@@ -183,7 +208,11 @@ class _TabBtn extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
 
-  const _TabBtn({required this.label, required this.active, required this.onTap});
+  const _TabBtn({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +249,11 @@ class _AboutMerchant extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _InfoRow(icon: Icons.location_on_outlined, label: 'العنوان', value: m.city),
+        _InfoRow(
+          icon: Icons.location_on_outlined,
+          label: 'العنوان',
+          value: m.city,
+        ),
         const SizedBox(height: 10),
         _InfoRow(icon: Icons.schedule, label: 'مدة التوصيل', value: m.delivery),
         const SizedBox(height: 10),
@@ -230,11 +263,24 @@ class _AboutMerchant extends StatelessWidget {
           value: m.deliveryFee == 0 ? 'مجاني' : '${fmtIQD(m.deliveryFee)} د.ع',
         ),
         const SizedBox(height: 10),
-        _InfoRow(icon: Icons.tag, label: 'الحد الأدنى للطلب', value: '${fmtIQD(m.minOrder)} د.ع'),
+        _InfoRow(
+          icon: Icons.tag,
+          label: 'الحد الأدنى للطلب',
+          value: '${fmtIQD(m.minOrder)} د.ع',
+        ),
         const SizedBox(height: 10),
-        _InfoRow(icon: Icons.card_giftcard, label: 'توصيل مجاني عند', value: '${fmtIQD(m.freeDeliveryAt)} د.ع'),
+        _InfoRow(
+          icon: Icons.card_giftcard,
+          label: 'توصيل مجاني عند',
+          value: '${fmtIQD(m.freeDeliveryAt)} د.ع',
+        ),
         const SizedBox(height: 10),
-        _InfoRow(icon: Icons.verified_outlined, label: 'الحالة', value: 'موزّع موثّق ✓', valueColor: AppTheme.green),
+        _InfoRow(
+          icon: Icons.verified_outlined,
+          label: 'الحالة',
+          value: 'موزّع موثّق ✓',
+          valueColor: AppTheme.green,
+        ),
       ],
     );
   }
@@ -246,7 +292,12 @@ class _InfoRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
 
-  const _InfoRow({required this.icon, required this.label, required this.value, this.valueColor});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -260,8 +311,12 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(9)),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppTheme.brandTint,
+              borderRadius: BorderRadius.circular(9),
+            ),
             child: Icon(icon, size: 14, color: AppTheme.brand),
           ),
           const SizedBox(width: 10),
@@ -269,9 +324,23 @@ class _InfoRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3, fontWeight: FontWeight.w600)),
+                Text(
+                  label,
+                  style: AppTheme.cairo(
+                    fontSize: 10.5,
+                    color: AppTheme.ink3,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 1),
-                Text(value, style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700, color: valueColor ?? AppTheme.ink)),
+                Text(
+                  value,
+                  style: AppTheme.cairo(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: valueColor ?? AppTheme.ink,
+                  ),
+                ),
               ],
             ),
           ),
@@ -288,9 +357,24 @@ class _MerchantReviews extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reviews = [
-      {'name': 'بقالة الفرات', 'text': 'موزّع ممتاز، التوصيل دقيق والأسعار مناسبة.', 'rating': 5, 'date': 'منذ يومين'},
-      {'name': 'سوبرماركت النور', 'text': 'جودة المنتجات ثابتة وخدمة العملاء سريعة.', 'rating': 5, 'date': 'منذ أسبوع'},
-      {'name': 'بقالة الجوادين', 'text': 'توصيل سريع جداً وفريق محترم.', 'rating': 4, 'date': 'منذ أسبوعين'},
+      {
+        'name': 'بقالة الفرات',
+        'text': 'موزّع ممتاز، التوصيل دقيق والأسعار مناسبة.',
+        'rating': 5,
+        'date': 'منذ يومين',
+      },
+      {
+        'name': 'سوبرماركت النور',
+        'text': 'جودة المنتجات ثابتة وخدمة العملاء سريعة.',
+        'rating': 5,
+        'date': 'منذ أسبوع',
+      },
+      {
+        'name': 'بقالة الجوادين',
+        'text': 'توصيل سريع جداً وفريق محترم.',
+        'rating': 4,
+        'date': 'منذ أسبوعين',
+      },
     ];
 
     return Column(
@@ -308,11 +392,20 @@ class _MerchantReviews extends StatelessWidget {
                 children: [
                   Text(
                     arnFormat(m.rating),
-                    style: AppTheme.mono(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -1),
+                    style: AppTheme.mono(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
                   ),
                   Row(
-                    children: List.generate(5, (i) =>
-                      const Icon(Icons.star_rounded, size: 11, color: AppTheme.gold),
+                    children: List.generate(
+                      5,
+                      (i) => const Icon(
+                        Icons.star_rounded,
+                        size: 11,
+                        color: AppTheme.gold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -326,12 +419,26 @@ class _MerchantReviews extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [5, 4, 3, 2, 1].map((s) {
-                    final pct = s == 5 ? 78 : s == 4 ? 16 : s == 3 ? 4 : s == 2 ? 1 : 1;
+                    final pct = s == 5
+                        ? 78
+                        : s == 4
+                        ? 16
+                        : s == 3
+                        ? 4
+                        : s == 2
+                        ? 1
+                        : 1;
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
-                          Text(arnFormat(s), style: AppTheme.mono(fontSize: 10, color: AppTheme.ink3)),
+                          Text(
+                            arnFormat(s),
+                            style: AppTheme.mono(
+                              fontSize: 10,
+                              color: AppTheme.ink3,
+                            ),
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: ClipRRect(
@@ -339,7 +446,9 @@ class _MerchantReviews extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: pct / 100,
                                 backgroundColor: AppTheme.surface3,
-                                valueColor: const AlwaysStoppedAnimation(AppTheme.gold),
+                                valueColor: const AlwaysStoppedAnimation(
+                                  AppTheme.gold,
+                                ),
                                 minHeight: 5,
                               ),
                             ),
@@ -350,7 +459,10 @@ class _MerchantReviews extends StatelessWidget {
                             child: Text(
                               '${arnFormat(pct)}٪',
                               textAlign: TextAlign.end,
-                              style: AppTheme.mono(fontSize: 9.5, color: AppTheme.ink3),
+                              style: AppTheme.mono(
+                                fontSize: 9.5,
+                                color: AppTheme.ink3,
+                              ),
                             ),
                           ),
                         ],
@@ -363,37 +475,62 @@ class _MerchantReviews extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        ...reviews.map((r) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              border: Border.all(color: AppTheme.line),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(r['name'] as String, style: AppTheme.cairo(fontSize: 12, fontWeight: FontWeight.w700)),
-                    Row(
-                      children: List.generate(5, (i) =>
-                        Icon(Icons.star_rounded, size: 11, color: i < (r['rating'] as int) ? AppTheme.gold : AppTheme.ink4),
+        ...reviews.map(
+          (r) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                border: Border.all(color: AppTheme.line),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        r['name'] as String,
+                        style: AppTheme.cairo(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                      Row(
+                        children: List.generate(
+                          5,
+                          (i) => Icon(
+                            Icons.star_rounded,
+                            size: 11,
+                            color: i < (r['rating'] as int)
+                                ? AppTheme.gold
+                                : AppTheme.ink4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    r['text'] as String,
+                    style: AppTheme.cairo(
+                      fontSize: 11.5,
+                      color: AppTheme.ink2,
+                      height: 1.5,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(r['text'] as String, style: AppTheme.cairo(fontSize: 11.5, color: AppTheme.ink2, height: 1.5)),
-                const SizedBox(height: 6),
-                Text(r['date'] as String, style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3)),
-              ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    r['date'] as String,
+                    style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3),
+                  ),
+                ],
+              ),
             ),
           ),
-        )),
+        ),
       ],
     );
   }

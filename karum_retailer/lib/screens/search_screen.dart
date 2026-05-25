@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/config/runtime_config.dart';
 import '../data/repository.dart';
 import '../providers/api_providers.dart';
 import '../theme.dart';
@@ -50,7 +51,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final matches = _query.trim().isEmpty
         ? <dynamic>[]
         : (apiResults?.map((p) => p.toProduct()).toList() ??
-            PRODUCTS.where((p) => p.name.contains(_query.trim()) || p.brand.contains(_query.trim())).take(12).toList());
+              (RuntimeConfig.isDemoMode
+                  ? PRODUCTS
+                        .where(
+                          (p) =>
+                              p.name.contains(_query.trim()) ||
+                              p.brand.contains(_query.trim()),
+                        )
+                        .take(12)
+                        .toList()
+                  : <dynamic>[]));
     return Scaffold(
       backgroundColor: AppTheme.bg,
       body: SafeArea(
@@ -63,15 +73,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               child: Row(
                 children: [
                   GestureDetector(
-                    onTap: () => context.pop(),
+                    onTap: () {
+                      if (Navigator.of(context).canPop()) {
+                        context.pop();
+                        return;
+                      }
+                      context.go('/home');
+                    },
                     child: Container(
-                      width: 36, height: 36,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: AppTheme.surface,
                         border: Border.all(color: AppTheme.line),
                         borderRadius: BorderRadius.circular(36 / 2.7),
                       ),
-                      child: const Icon(Icons.arrow_forward, size: 16, color: AppTheme.ink),
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        size: 16,
+                        color: AppTheme.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -86,23 +107,37 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: Row(
                         children: [
                           const SizedBox(width: 12),
-                          const Icon(Icons.search, size: 16, color: AppTheme.ink3),
+                          const Icon(
+                            Icons.search,
+                            size: 16,
+                            color: AppTheme.ink3,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: TextField(
                               controller: _controller,
                               focusNode: _focus,
-                              style: AppTheme.cairo(fontSize: 13, color: AppTheme.ink),
+                              style: AppTheme.cairo(
+                                fontSize: 13,
+                                color: AppTheme.ink,
+                              ),
                               decoration: InputDecoration(
                                 border: InputBorder.none,
                                 hintText: 'ابحث عن منتج، علامة، موزّع…',
-                                hintStyle: AppTheme.cairo(fontSize: 13, color: AppTheme.ink3),
+                                hintStyle: AppTheme.cairo(
+                                  fontSize: 13,
+                                  color: AppTheme.ink3,
+                                ),
                                 contentPadding: EdgeInsets.zero,
                               ),
                               onChanged: _onSearch,
                             ),
                           ),
-                          const Icon(Icons.mic_outlined, size: 15, color: AppTheme.ink3),
+                          const Icon(
+                            Icons.mic_outlined,
+                            size: 15,
+                            color: AppTheme.ink3,
+                          ),
                           const SizedBox(width: 12),
                         ],
                       ),
@@ -116,7 +151,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                child: _query.isEmpty ? _buildEmpty(context) : _buildResults(matches),
+                child: _query.isEmpty
+                    ? _buildEmpty(context)
+                    : _buildResults(matches),
               ),
             ),
           ],
@@ -130,13 +167,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final merchantsAsync = ref.watch(merchantsProvider);
     final trendingAsync = ref.watch(searchTrendingProvider);
 
-    final cats = catsAsync.valueOrNull?.take(8).map((c) => c.toCategory()).toList()
-        ?? CATS.take(8).toList();
-    final merchants = merchantsAsync.valueOrNull?.take(3).map((m) => m.toMerchant()).toList()
-        ?? MERCHANTS.take(3).toList();
-    final trending = (trendingAsync.valueOrNull?.where((t) => t.trim().isNotEmpty).toList() ?? TRENDING)
-        .take(8)
-        .toList();
+    final cats =
+        catsAsync.valueOrNull?.take(8).map((c) => c.toCategory()).toList() ??
+        (RuntimeConfig.isDemoMode ? CATS.take(8).toList() : <dynamic>[]);
+    final merchants =
+        merchantsAsync.valueOrNull
+            ?.take(3)
+            .map((m) => m.toMerchant())
+            .toList() ??
+        (RuntimeConfig.isDemoMode ? MERCHANTS.take(3).toList() : <dynamic>[]);
+    final trending =
+        (trendingAsync.valueOrNull
+                    ?.where((t) => t.trim().isNotEmpty)
+                    .toList() ??
+                (RuntimeConfig.isDemoMode ? TRENDING : <String>[]))
+            .take(8)
+            .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,17 +190,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         Row(
           children: [
             Container(
-              width: 22, height: 22,
-              decoration: BoxDecoration(color: AppTheme.brandTint, borderRadius: BorderRadius.circular(6)),
-              child: const Icon(Icons.local_fire_department, size: 12, color: AppTheme.brand),
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: AppTheme.brandTint,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Icon(
+                Icons.local_fire_department,
+                size: 12,
+                color: AppTheme.brand,
+              ),
             ),
             const SizedBox(width: 6),
-            Text('الأكثر بحثاً اليوم', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
+            Text(
+              'الأكثر بحثاً اليوم',
+              style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
           ],
         ),
         const SizedBox(height: 10),
         Wrap(
-          spacing: 6, runSpacing: 6,
+          spacing: 6,
+          runSpacing: 6,
           children: trending.asMap().entries.map((entry) {
             return GestureDetector(
               onTap: () {
@@ -163,7 +221,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 setState(() => _query = entry.value);
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.surface,
                   border: Border.all(color: AppTheme.line),
@@ -173,17 +234,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 16, height: 16,
-                      decoration: const BoxDecoration(color: AppTheme.brandTint, shape: BoxShape.circle),
+                      width: 16,
+                      height: 16,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.brandTint,
+                        shape: BoxShape.circle,
+                      ),
                       child: Center(
                         child: Text(
                           arnFormat(entry.key + 1),
-                          style: AppTheme.mono(fontSize: 9, fontWeight: FontWeight.w800, color: AppTheme.brand),
+                          style: AppTheme.mono(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.brand,
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 5),
-                    Text(entry.value, style: AppTheme.cairo(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.ink2)),
+                    Text(
+                      entry.value,
+                      style: AppTheme.cairo(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.ink2,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -193,7 +269,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         const SizedBox(height: 16),
 
         // Category grid from API
-        Text('تصفح حسب الفئة', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
+        Text(
+          'تصفح حسب الفئة',
+          style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800),
+        ),
         const SizedBox(height: 10),
         GridView.count(
           shrinkWrap: true,
@@ -207,12 +286,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         const SizedBox(height: 16),
 
         // Top merchants from API
-        Text('الموزّعون', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800)),
+        Text(
+          'الموزّعون',
+          style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w800),
+        ),
         const SizedBox(height: 10),
-        ...merchants.map((m) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: MerchantCard(merchant: m, compact: true),
-        )),
+        ...merchants.map(
+          (m) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: MerchantCard(merchant: m, compact: true),
+          ),
+        ),
       ],
     );
   }
@@ -230,7 +314,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 children: [
                   TextSpan(text: arnFormat(matches.length)),
                   const TextSpan(text: ' نتيجة لـ "'),
-                  TextSpan(text: _query, style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink, fontWeight: FontWeight.bold)),
+                  TextSpan(
+                    text: _query,
+                    style: AppTheme.cairo(
+                      fontSize: 11,
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const TextSpan(text: '"'),
                 ],
               ),
@@ -239,17 +330,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               children: [
                 const Icon(Icons.filter_list, size: 12, color: AppTheme.ink2),
                 const SizedBox(width: 4),
-                Text('تصفية', style: AppTheme.cairo(fontSize: 11, fontWeight: FontWeight.w700, color: AppTheme.ink2)),
+                Text(
+                  'تصفية',
+                  style: AppTheme.cairo(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.ink2,
+                  ),
+                ),
               ],
             ),
           ],
         ),
         const SizedBox(height: 12),
         if (matches.isNotEmpty)
-          ...matches.map((p) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ItemCard(product: p, variant: ItemCardVariant.list, merchantTag: true),
-          ))
+          ...matches.map(
+            (p) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ItemCard(
+                product: p,
+                variant: ItemCardVariant.list,
+                merchantTag: true,
+              ),
+            ),
+          )
         else
           Container(
             padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
@@ -262,9 +366,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               children: [
                 const Text('🔍', style: TextStyle(fontSize: 32)),
                 const SizedBox(height: 8),
-                Text('لم نجد نتائج', style: AppTheme.cairo(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.ink2)),
+                Text(
+                  'لم نجد نتائج',
+                  style: AppTheme.cairo(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.ink2,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text('جرّب كلمات بحث أخرى أو تصفّح الفئات', style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3)),
+                Text(
+                  'جرّب كلمات بحث أخرى أو تصفّح الفئات',
+                  style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3),
+                ),
               ],
             ),
           ),

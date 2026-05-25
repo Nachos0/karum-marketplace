@@ -38,7 +38,7 @@ namespace Karum.Api.Models
         public Guid RetailerId { get; set; }
         public Guid MerchantId { get; set; }
 
-        // Human-readable order number: KRM-YYYYMMDD-XXXX (auto-incremented per day in OrdersController)
+        // Human-readable order number: KRM-YYYYMMDD-XXXXXXXX (randomized token generated in OrdersController)
         public string OrderNumber { get; set; } = string.Empty;
 
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;

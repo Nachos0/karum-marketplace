@@ -87,6 +87,11 @@ namespace Karum.Api.Data
                 .HasForeignKey(o => o.MerchantId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => o.OrderNumber)
+                .IsUnique()
+                .HasFilter("\"OrderNumber\" <> ''");
+
             modelBuilder.Entity<OrderItem>()
                 .Property(oi => oi.LockedPriceUSD)
                 .HasColumnType("decimal(18,2)");

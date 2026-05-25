@@ -14,6 +14,8 @@ class ApiUser {
   final String? address;
   final int? neighborhoodZoneId;
   final String? neighborhoodZoneName;
+  final String? verificationStatus;
+  final bool? isVerified;
 
   const ApiUser({
     required this.id,
@@ -26,6 +28,8 @@ class ApiUser {
     this.address,
     this.neighborhoodZoneId,
     this.neighborhoodZoneName,
+    this.verificationStatus,
+    this.isVerified,
   });
 
   factory ApiUser.fromJson(Map<String, dynamic> j) => ApiUser(
@@ -39,6 +43,8 @@ class ApiUser {
     address: j['address'],
     neighborhoodZoneId: (j['neighborhoodZoneId'] as num?)?.toInt(),
     neighborhoodZoneName: j['neighborhoodZoneName']?.toString(),
+    verificationStatus: j['verificationStatus']?.toString(),
+    isVerified: j['isVerified'] as bool?,
   );
 }
 
@@ -532,12 +538,14 @@ class ApiOrderItem {
 class ApiHomeFeed {
   final List<ApiBanner> bannerSlides;
   final List<ApiMerchant> featuredMerchants;
+  final List<ApiProduct> activePromotions;
   final List<ApiProduct> topSellers;
   final List<ApiProduct> newArrivals;
 
   const ApiHomeFeed({
     required this.bannerSlides,
     required this.featuredMerchants,
+    required this.activePromotions,
     required this.topSellers,
     required this.newArrivals,
   });
@@ -552,6 +560,7 @@ class ApiHomeFeed {
     return ApiHomeFeed(
       bannerSlides: parseList('bannerSlides', ApiBanner.fromJson),
       featuredMerchants: parseList('featuredMerchants', ApiMerchant.fromJson),
+      activePromotions: parseList('activePromotions', ApiProduct.fromJson),
       topSellers: parseList('topSellers', ApiProduct.fromJson),
       newArrivals: parseList('newArrivals', ApiProduct.fromJson),
     );

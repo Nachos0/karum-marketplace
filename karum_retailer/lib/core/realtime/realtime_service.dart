@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:signalr_netcore/signalr_client.dart';
 
+import '../config/runtime_config.dart';
 import '../network/api_client.dart';
 
 class RealtimeEvent {
@@ -18,10 +19,7 @@ class RealtimeService {
   Stream<RealtimeEvent> get events => _events.stream;
 
   String get _hubUrl {
-    final api = const String.fromEnvironment(
-      'API_URL',
-      defaultValue: 'http://192.168.10.176:5091/api',
-    );
+    final api = RuntimeConfig.apiBaseUrl;
     final root = api.endsWith('/api') ? api.substring(0, api.length - 4) : api;
     return '$root/hubs/realtime';
   }
@@ -37,7 +35,10 @@ class RealtimeService {
     }
 
     final conn = HubConnectionBuilder()
-        .withUrl(_hubUrl, options: HttpConnectionOptions(accessTokenFactory: () async => token))
+        .withUrl(
+          _hubUrl,
+          options: HttpConnectionOptions(accessTokenFactory: () async => token),
+        )
         .withAutomaticReconnect()
         .build();
 
@@ -45,14 +46,22 @@ class RealtimeService {
       final raw = (args != null && args.isNotEmpty) ? args.first : null;
       final payload = raw is Map<String, dynamic>
           ? raw
-          : (raw is Map ? raw.map((k, v) => MapEntry(k.toString(), v)) : <String, dynamic>{});
+          : (raw is Map
+                ? raw.map((k, v) => MapEntry(k.toString(), v))
+                : <String, dynamic>{});
       _events.add(RealtimeEvent(type: type, payload: payload));
     }
 
     conn.on('ticket.created', (args) => onEvent('ticket.created', args));
     conn.on('ticket.updated', (args) => onEvent('ticket.updated', args));
-    conn.on('ticket.message.created', (args) => onEvent('ticket.message.created', args));
-    conn.on('notification.created', (args) => onEvent('notification.created', args));
+    conn.on(
+      'ticket.message.created',
+      (args) => onEvent('ticket.message.created', args),
+    );
+    conn.on(
+      'notification.created',
+      (args) => onEvent('notification.created', args),
+    );
     conn.on('order.updated', (args) => onEvent('order.updated', args));
 
     conn.onclose(({error}) {

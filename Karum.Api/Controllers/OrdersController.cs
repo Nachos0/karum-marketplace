@@ -57,18 +57,36 @@ namespace Karum.Api.Controllers
                         return Conflict(new { success = false, message = "تم استلام نفس الطلب مسبقاً" });
                 }
 
-                var retailerExists = await _context.Users.AnyAsync(u => u.Id == retailerId);
-                if (!retailerExists)
+                var retailer = await _context.Retailers.FirstOrDefaultAsync(r => r.Id == retailerId);
+                if (retailer == null)
                     return Unauthorized(new { success = false, message = "session_expired" });
+
+                if (string.IsNullOrWhiteSpace(retailer.StoreName) ||
+                    string.IsNullOrWhiteSpace(retailer.PhoneNumber) ||
+                    (string.IsNullOrWhiteSpace(retailer.City) && string.IsNullOrWhiteSpace(retailer.Address)))
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "بيانات الحساب غير مكتملة. يرجى استكمال اسم المتجر والهاتف والعنوان قبل إتمام الطلب"
+                    });
+                }
+
+                if (retailer.VerificationStatus != VerificationStatus.Verified &&
+                    retailer.VerificationStatus != VerificationStatus.Premium)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "الحساب غير موثّق بعد. لا يمكن إتمام الطلب قبل التوثيق"
+                    });
+                }
 
                 var merchant = await _context.Merchants.FindAsync(request.MerchantId);
                 if (merchant == null || !merchant.IsActive)
                     return BadRequest(new { success = false, message = "التاجر غير موجود" });
 
-                var retailerZoneId = await _context.Retailers
-                    .Where(r => r.Id == retailerId)
-                    .Select(r => r.NeighborhoodZoneId)
-                    .FirstOrDefaultAsync();
+                var retailerZoneId = retailer.NeighborhoodZoneId;
 
                 if (!retailerZoneId.HasValue)
                     return BadRequest(new { success = false, message = "يرجى تحديد منطقتك أولاً قبل إتمام الطلب" });
@@ -258,12 +276,7 @@ namespace Karum.Api.Controllers
 
                 order.FinalTotalIQD = finalBillIQD;
 
-                // Generate human-readable order number: KRM-YYYYMMDD-XXXX
-                var today = DateTime.UtcNow.Date;
-                var todayCount = await _context.Orders
-                    .CountAsync(o => o.OrderDate >= today && o.OrderDate < today.AddDays(1));
-                var seq = (todayCount + 1).ToString().PadLeft(4, '0');
-                order.OrderNumber = $"KRM-{today:yyyyMMdd}-{seq}";
+                order.OrderNumber = GenerateOrderNumber();
 
                 foreach (var item in request.Items)
                 {
@@ -698,6 +711,13 @@ namespace Karum.Api.Controllers
                 .Select(e => (decimal?)e.USDtoIQD)
                 .FirstOrDefaultAsync();
             return rate ?? 1310m;
+        }
+
+        private static string GenerateOrderNumber()
+        {
+            var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
+            var token = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+            return $"KRM-{datePart}-{token}";
         }
 
         private static object[] BuildStatusTimeline(Order order)
