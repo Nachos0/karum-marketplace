@@ -55,6 +55,9 @@ namespace Karum.Api.Models
         public string LogoUrl { get; set; } = string.Empty;
         public string BannerUrl { get; set; } = string.Empty;
         public string WhatsAppNumber { get; set; } = string.Empty;
+        public string CatalogSlug { get; set; } = string.Empty;
+        public MerchantCatalogMode CatalogMode { get; set; } = MerchantCatalogMode.Private;
+        public bool IsCatalogActive { get; set; } = true;
         
         public VerificationStatus VerificationStatus { get; set; } = VerificationStatus.Unverified;
         public DateTime? VerifiedAt { get; set; }
@@ -64,6 +67,14 @@ namespace Karum.Api.Models
         public List<int> DeliveryZones { get; set; } = new List<int>();
 
         public ICollection<Product> Products { get; set; } = new List<Product>();
+    }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum MerchantCatalogMode
+    {
+        Private,
+        Public,
+        Hybrid
     }
 
     public class Retailer : User
@@ -84,4 +95,3 @@ namespace Karum.Api.Models
         public bool IsVerified { get; set; } = false;
     }
 }
-

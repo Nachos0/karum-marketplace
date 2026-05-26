@@ -31,6 +31,12 @@ const paymentLabels: Record<string, string> = {
   Wallet: AR.paymentWallet,
 }
 
+const sourceLabels: Record<string, string> = {
+  PrivateLink: 'رابط خاص',
+  RetailerApp: 'تطبيق التاجر',
+  MarketplaceApp: 'السوق',
+}
+
 function initials(name: string) {
   return name?.trim().substring(0, 1) ?? '؟'
 }
@@ -255,7 +261,7 @@ export function Orders() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr>
-                  {[AR.orderNumber, AR.date, AR.customer, AR.productsCount, AR.status, AR.payment, AR.total, ''].map((h, i) => (
+                  {[AR.orderNumber, AR.date, AR.customer, 'المصدر', AR.productsCount, AR.status, AR.payment, AR.total, ''].map((h, i) => (
                     <th key={i} style={{ textAlign: i >= 6 ? 'end' : 'start', fontWeight: 600, color: 'var(--ink-3)', fontSize: 11.5, letterSpacing: '.4px', textTransform: 'uppercase', padding: '10px 16px', background: 'var(--surface-2)', borderBottom: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
                       {h}
                     </th>
@@ -287,6 +293,9 @@ export function Orders() {
                             {o.retailerNeighborhood && <div style={{ fontSize: 11.5, color: 'var(--ink-4)' }}>{o.retailerNeighborhood}</div>}
                           </div>
                         </div>
+                      </td>
+                      <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)', color: 'var(--ink-2)' }}>
+                        {sourceLabels[o.source ?? 'RetailerApp'] ?? (o.source ?? '—')}
                       </td>
                       <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)' }} className="num">
                         {o.itemCount.toLocaleString('ar-IQ')}

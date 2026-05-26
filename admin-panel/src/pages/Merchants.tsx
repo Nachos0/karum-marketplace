@@ -72,6 +72,34 @@ export default function Merchants() {
   const pendingCount  = merchants?.filter((m) => m.verificationStatus === 'Pending').length ?? 0
   const verifiedCount = merchants?.filter((m) => m.verificationStatus === 'Verified').length ?? 0
 
+  const apiBase = import.meta.env.VITE_API_URL ?? '/api'
+  const catalogBaseFromApi = apiBase.startsWith('http')
+    ? apiBase.replace(/\/api\/?$/, '')
+    : ''
+
+  function privateLink(m: AdminMerchant) {
+    if (catalogBaseFromApi && m.catalogSlug) {
+      return `${catalogBaseFromApi}/m/${encodeURIComponent(m.catalogSlug)}`
+    }
+    if (m.catalogUrl && m.catalogUrl.trim().length > 0) return m.catalogUrl
+    if (!m.catalogSlug) return ''
+    return `http://localhost:5092/m/${encodeURIComponent(m.catalogSlug)}`
+  }
+
+  async function copyPrivateLink(m: AdminMerchant) {
+    const link = privateLink(m)
+    if (!link) {
+      toast.error('لا يوجد slug لهذا التاجر')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      toast.success('تم نسخ رابط الكتالوج')
+    } catch {
+      toast.error(AR.errorGeneric)
+    }
+  }
+
   async function handleVerify(status: 'Verified' | 'Rejected') {
     if (!selected) return
     try {
@@ -180,7 +208,7 @@ export default function Merchants() {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
                   <tr style={{ borderBottom: '1px solid var(--line-2)' }}>
-                    {[AR.merchant, AR.sector, AR.joinDate, AR.ordersThirty, AR.volume, AR.status, ''].map((h, i) => (
+                    {[AR.merchant, AR.sector, AR.joinDate, 'جاهزية الكتالوج', AR.ordersThirty, AR.volume, AR.status, ''].map((h, i) => (
                       <th key={i} style={{ padding: '10px 14px', textAlign: 'start', fontWeight: 600, color: 'var(--ink-3)', fontSize: 11, whiteSpace: 'nowrap' }}>{h}</th>
                     ))}
                   </tr>
@@ -204,6 +232,11 @@ export default function Merchants() {
                       <td style={{ padding: '10px 14px', color: 'var(--ink-2)' }}>{m.city}</td>
                       <td style={{ padding: '10px 14px', color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>
                         {formatArabicDate(m.createdAt)}
+                      </td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <Badge variant={m.catalogSlug && m.isCatalogActive ? 'green' : 'amber'}>
+                          {m.catalogSlug && m.isCatalogActive ? 'جاهز' : 'غير جاهز'}
+                        </Badge>
                       </td>
                       <td style={{ padding: '10px 14px' }} className="num">
                         {m.orderCount.toLocaleString('ar-IQ')}
@@ -285,6 +318,19 @@ export default function Merchants() {
               } />
               <InfoRow label={AR.ordersThirty} value={<span className="num">{selected.orderCount.toLocaleString('ar-IQ')}</span>} />
               <InfoRow label={AR.volume}       value={<MoneyDisplay amount={selected.totalVolumeIQD} bold />} />
+              <InfoRow label="Slug الكتالوج"   value={<span className="num">{selected.catalogSlug || '—'}</span>} />
+              <InfoRow label="رابط الكتالوج" value={
+                selected.catalogSlug ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <a href={privateLink(selected)} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12.5, color: 'var(--brand)' }}>
+                      فتح الرابط ↗
+                    </a>
+                    <Button size="sm" variant="ghost" onClick={() => copyPrivateLink(selected)}>
+                      نسخ
+                    </Button>
+                  </div>
+                ) : '—'
+              } />
             </div>
 
             {selected.licenseDocumentUrl && (

@@ -32,6 +32,14 @@ namespace Karum.Api.Models
         Overdue
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public enum OrderSource
+    {
+        RetailerApp,
+        PrivateLink,
+        MarketplaceApp
+    }
+
     public class Order
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -51,11 +59,16 @@ namespace Karum.Api.Models
         
         public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.COD;
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
+        public OrderSource Source { get; set; } = OrderSource.RetailerApp;
         
         public int? DeliveryZoneId { get; set; }
         public DeliveryZone? DeliveryZone { get; set; }
         
         public string DeliveryAddress { get; set; } = string.Empty;
+        public string GuestRetailerName { get; set; } = string.Empty;
+        public string GuestRetailerPhone { get; set; } = string.Empty;
+        public string GuestShopName { get; set; } = string.Empty;
+        public string GuestArea { get; set; } = string.Empty;
         
         public DateTime? ScheduledDeliveryDate { get; set; }
         public DateTime? ActualDeliveryDate { get; set; }

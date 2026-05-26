@@ -13,6 +13,7 @@ using Karum.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using ClosedXML.Excel;
+using System.Text.RegularExpressions;
 
 namespace Karum.Api.Controllers
 {
@@ -26,6 +27,11 @@ namespace Karum.Api.Controllers
         private readonly IHubContext<RealtimeHub> _hub;
         private readonly RealtimeMetricsService _metrics;
         private const decimal CommissionRate = 0.02m;
+        private static readonly Regex CatalogSlugRegex = new("^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.Compiled);
+        private static readonly HashSet<string> ReservedCatalogSlugs = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "api", "admin", "catalog", "order", "orders", "m", "merchant", "merchants", "login", "register", "settings", "support"
+        };
 
         public MerchantMeController(KarumDbContext context, INotificationDeliveryService notificationService, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics)
         {
@@ -64,12 +70,17 @@ namespace Karum.Api.Controllers
                     {
                         o.Id, o.OrderNumber, o.OrderDate, o.TotalAmountIQD, o.FinalTotalIQD,
                         Status = o.Status.ToString(), o.StatusUpdatedAt,
+                        Source = o.Source.ToString(),
                         PaymentMethod = o.PaymentMethod.ToString(),
-                        RetailerName = o.Retailer != null ? o.Retailer.StoreName : "",
-                        RetailerPhone = o.Retailer != null ? o.Retailer.PhoneNumber : "",
-                        RetailerFullName = o.Retailer != null ? o.Retailer.FullName : "",
+                        RetailerName = o.GuestShopName != "" ? o.GuestShopName : (o.Retailer != null ? o.Retailer.StoreName : ""),
+                        RetailerPhone = o.GuestRetailerPhone != "" ? o.GuestRetailerPhone : (o.Retailer != null ? o.Retailer.PhoneNumber : ""),
+                        RetailerFullName = o.GuestRetailerName != "" ? o.GuestRetailerName : (o.Retailer != null ? o.Retailer.FullName : ""),
                         RetailerNeighborhood = o.Retailer != null && o.Retailer.NeighborhoodZoneId.HasValue ? o.Retailer.NeighborhoodZoneId.Value.ToString() : "",
                         RetailerReputationScore = o.Retailer != null ? o.Retailer.ReputationScore : 0,
+                        GuestArea = o.GuestArea,
+                        GuestRetailerName = o.GuestRetailerName,
+                        GuestShopName = o.GuestShopName,
+                        GuestRetailerPhone = o.GuestRetailerPhone,
                         o.DeliveryAddress, o.Notes, o.DeliveryZoneId, o.ScheduledDeliveryDate,
                         PaymentStatus = o.PaymentStatus.ToString(),
                         ItemCount = o.OrderItems.Count,
@@ -1011,6 +1022,9 @@ namespace Karum.Api.Controllers
                         merchant.PhoneNumber, merchant.WhatsAppNumber, merchant.LogoUrl,
                         merchant.BannerUrl, merchant.City, merchant.MinimumOrderValueIQD,
                         merchant.DeliveryZones,
+                        merchant.CatalogSlug,
+                        CatalogMode = merchant.CatalogMode.ToString(),
+                        merchant.IsCatalogActive,
                         VerificationStatus = merchant.VerificationStatus.ToString(),
                         merchant.VerifiedAt
                     }
@@ -1074,6 +1088,29 @@ namespace Karum.Api.Controllers
                 if (!string.IsNullOrEmpty(request.WhatsAppNumber)) merchant.WhatsAppNumber = request.WhatsAppNumber;
                 if (request.MinimumOrderValueIQD.HasValue && request.MinimumOrderValueIQD.Value >= 0)
                     merchant.MinimumOrderValueIQD = request.MinimumOrderValueIQD.Value;
+                if (!string.IsNullOrWhiteSpace(request.CatalogSlug))
+                {
+                    var normalizedSlug = request.CatalogSlug.Trim().ToLowerInvariant();
+                    if (normalizedSlug.Length < 3 || normalizedSlug.Length > 50)
+                        return BadRequest(new { success = false, message = "invalid_catalog_slug_length" });
+                    if (!CatalogSlugRegex.IsMatch(normalizedSlug))
+                        return BadRequest(new { success = false, message = "invalid_catalog_slug_format" });
+                    if (ReservedCatalogSlugs.Contains(normalizedSlug))
+                        return BadRequest(new { success = false, message = "reserved_catalog_slug" });
+                    var slugInUse = await _context.Merchants.AnyAsync(m =>
+                        m.Id != merchantId && m.CatalogSlug.ToLower() == normalizedSlug);
+                    if (slugInUse)
+                        return BadRequest(new { success = false, message = "catalog_slug_in_use" });
+                    merchant.CatalogSlug = normalizedSlug;
+                }
+                if (!string.IsNullOrWhiteSpace(request.CatalogMode))
+                {
+                    if (!Enum.TryParse<MerchantCatalogMode>(request.CatalogMode, true, out var mode))
+                        return BadRequest(new { success = false, message = "invalid_catalog_mode" });
+                    merchant.CatalogMode = mode;
+                }
+                if (request.IsCatalogActive.HasValue)
+                    merchant.IsCatalogActive = request.IsCatalogActive.Value;
                 if (request.DeliveryZones != null)
                 {
                     var requested = request.DeliveryZones.Distinct().ToList();
@@ -1707,6 +1744,9 @@ namespace Karum.Api.Controllers
         public string? BannerUrl { get; set; }
         public string? PhoneNumber { get; set; }
         public string? WhatsAppNumber { get; set; }
+        public string? CatalogSlug { get; set; }
+        public string? CatalogMode { get; set; }
+        public bool? IsCatalogActive { get; set; }
         public decimal? MinimumOrderValueIQD { get; set; }
         public List<int>? DeliveryZones { get; set; }
     }

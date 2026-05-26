@@ -151,9 +151,12 @@ export interface AdminMerchant {
   storeName: string
   email: string
   phoneNumber: string
+  catalogSlug?: string
+  catalogUrl?: string
   logoUrl: string
   city: string
   isActive: boolean
+  isCatalogActive?: boolean
   verificationStatus: string
   verifiedAt: string | null
   createdAt: string

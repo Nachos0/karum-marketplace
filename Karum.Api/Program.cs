@@ -70,8 +70,47 @@ builder.Services.AddRateLimiter(options =>
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst
             });
     });
+
+    options.AddPolicy("catalog-order-submit", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon";
+        var slug = httpContext.Request.RouteValues.TryGetValue("merchantSlug", out var value)
+            ? value?.ToString() ?? "unknown"
+            : "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"catalog-order-submit:{slug}:{ip}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 12,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            });
+    });
 });
 builder.Services.AddOpenApi();
+var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("karum", policy =>
+    {
+        if (configuredOrigins.Length > 0)
+        {
+            policy.WithOrigins(configuredOrigins).AllowAnyHeader().AllowAnyMethod();
+        }
+        else if (builder.Environment.IsDevelopment())
+        {
+            policy
+                .WithOrigins("http://localhost:5173", "http://localhost:5174", "http://localhost:5175", "http://127.0.0.1:5173", "http://127.0.0.1:5174", "http://127.0.0.1:5175")
+                .AllowAnyHeader()
+                .AllowAnyMethod();
+        }
+        else
+        {
+            throw new InvalidOperationException("CORS origins missing. Configure Cors:AllowedOrigins in production.");
+        }
+    });
+});
 var redisConn = builder.Configuration.GetConnectionString("Redis");
 if (!string.IsNullOrWhiteSpace(redisConn))
 {
@@ -147,16 +186,39 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+var disableHttpsRedirect = string.Equals(
+    Environment.GetEnvironmentVariable("DISABLE_HTTPS_REDIRECT"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+if (!disableHttpsRedirect)
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.UseCors(builder => builder.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+app.UseCors("karum");
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+
+app.MapGet("/m/{slug}", (string slug, IWebHostEnvironment env) =>
+{
+    var filePath = Path.Combine(env.WebRootPath, "catalog-react", "index.html");
+    if (!File.Exists(filePath))
+        return Results.Problem("catalog_react_not_deployed", statusCode: StatusCodes.Status503ServiceUnavailable);
+    return Results.File(filePath, "text/html; charset=utf-8");
+});
+
+app.MapGet("/order/{slug}", (string slug, IWebHostEnvironment env) =>
+{
+    var filePath = Path.Combine(env.WebRootPath, "catalog-react", "index.html");
+    if (!File.Exists(filePath))
+        return Results.Problem("catalog_react_not_deployed", statusCode: StatusCodes.Status503ServiceUnavailable);
+    return Results.File(filePath, "text/html; charset=utf-8");
+});
 
 app.MapControllers();
 app.MapHub<RealtimeHub>("/hubs/realtime");
@@ -224,6 +286,22 @@ ALTER TABLE ""SupportTicketMessages"" ADD COLUMN IF NOT EXISTS ""IsInternalNote"
 CREATE UNIQUE INDEX IF NOT EXISTS ""UX_Orders_OrderNumber_NotEmpty""
 ON ""Orders"" (""OrderNumber"")
 WHERE ""OrderNumber"" IS NOT NULL AND ""OrderNumber"" <> '';");
+        db.Database.ExecuteSqlRaw(@"
+ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""CatalogSlug"" text NOT NULL DEFAULT '';
+ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""CatalogMode"" integer NOT NULL DEFAULT 0;
+ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""IsCatalogActive"" boolean NOT NULL DEFAULT true;
+CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Users_CatalogSlug_NotEmpty""
+ON ""Users"" (""CatalogSlug"")
+WHERE ""Role"" = 1 AND ""CatalogSlug"" IS NOT NULL AND ""CatalogSlug"" <> '';
+
+ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""Source"" integer NOT NULL DEFAULT 0;
+ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""GuestRetailerName"" text NOT NULL DEFAULT '';
+ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""GuestRetailerPhone"" text NOT NULL DEFAULT '';
+ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""GuestShopName"" text NOT NULL DEFAULT '';
+ALTER TABLE ""Orders"" ADD COLUMN IF NOT EXISTS ""GuestArea"" text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS ""IX_Orders_MerchantId_Source_CreatedAt""
+ON ""Orders"" (""MerchantId"", ""Source"", ""CreatedAt"");
+");
         db.Database.ExecuteSqlRaw(@"
 CREATE TABLE IF NOT EXISTS ""SupportMacros"" (
   ""Id"" uuid PRIMARY KEY,

@@ -6,6 +6,7 @@ using Karum.Api.Services;
 using System;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.IdentityModel.Tokens.Jwt;
@@ -23,6 +24,10 @@ namespace Karum.Api.Controllers
         private readonly KarumDbContext _context;
         private const decimal CommissionRate = 0.02m;
         private readonly string _jwtSecret;
+        private static readonly HashSet<string> ReservedCatalogSlugs = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "api", "admin", "catalog", "order", "orders", "m", "merchant", "merchants", "login", "register", "settings", "support"
+        };
 
         public MerchantsController(KarumDbContext context, IConfiguration config)
         {
@@ -270,8 +275,11 @@ namespace Karum.Api.Controllers
                     StoreName = request.StoreName ?? request.OwnerName ?? "New Business",
                     MinimumOrderValueIQD = request.MinimumOrderIQD > 0 ? request.MinimumOrderIQD : 50000,
                     IsActive = true,
-                    Role = UserRole.Merchant
+                    Role = UserRole.Merchant,
+                    CatalogMode = MerchantCatalogMode.Private,
+                    IsCatalogActive = true
                 };
+                merchant.CatalogSlug = await GenerateUniqueCatalogSlugAsync(merchant.StoreName);
                 _context.Merchants.Add(merchant);
                 await _context.SaveChangesAsync();
 
@@ -338,6 +346,30 @@ namespace Karum.Api.Controllers
                 return StatusCode(500, new { success = false, message = ex.Message, type = ex.GetType().Name });
             }
         }
+
+        private static string Slugify(string input)
+        {
+            var raw = (input ?? string.Empty).Trim().ToLowerInvariant();
+            raw = Regex.Replace(raw, @"[^a-z0-9]+", "-");
+            raw = Regex.Replace(raw, @"-+", "-").Trim('-');
+            if (raw.Length < 3) raw = $"merchant-{Guid.NewGuid().ToString("N")[..6]}";
+            return raw.Length > 50 ? raw[..50].Trim('-') : raw;
+        }
+
+        private async Task<string> GenerateUniqueCatalogSlugAsync(string storeName)
+        {
+            var baseSlug = Slugify(storeName);
+            if (ReservedCatalogSlugs.Contains(baseSlug)) baseSlug = $"shop-{baseSlug}";
+            var slug = baseSlug;
+            var n = 2;
+            while (await _context.Merchants.AnyAsync(m => m.CatalogSlug.ToLower() == slug))
+            {
+                var suffix = $"-{n++}";
+                var trimmed = baseSlug.Length + suffix.Length > 50 ? baseSlug[..(50 - suffix.Length)] : baseSlug;
+                slug = $"{trimmed}{suffix}";
+            }
+            return slug;
+        }
     }
 
     public class MerchantRegisterDto
@@ -362,4 +394,5 @@ namespace Karum.Api.Controllers
         public string? BannerUrl { get; set; }
         public string? PhoneNumber { get; set; }
     }
+
 }

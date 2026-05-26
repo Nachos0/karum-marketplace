@@ -19,6 +19,9 @@ export function Settings() {
   const [allowCredit, setAllowCredit] = useState(false)
   const [city, setCity] = useState('')
   const [deliveryZones, setDeliveryZones] = useState<number[]>([])
+  const [catalogSlug, setCatalogSlug] = useState('')
+  const [catalogMode, setCatalogMode] = useState<'Private' | 'Public' | 'Hybrid'>('Private')
+  const [isCatalogActive, setIsCatalogActive] = useState(true)
   const [saving, setSaving] = useState(false)
   const { zoom: fontSize, change: changeFont, sizes: fontSizes } = useFontSize()
   const profileQ = useQuery({
@@ -46,6 +49,9 @@ export function Settings() {
     setMinOrder((s) => s || String(p.minimumOrderValueIQD ?? ''))
     setCity((s) => s || p.city || cityOptions[0] || '')
     setDeliveryZones((z) => (z.length ? z : (Array.isArray(p.deliveryZones) ? p.deliveryZones : [])))
+    setCatalogSlug((s) => s || p.catalogSlug || '')
+    setCatalogMode((p.catalogMode as 'Private' | 'Public' | 'Hybrid') || 'Private')
+    setIsCatalogActive(p.isCatalogActive ?? true)
   }, [profileQ.data, cityOptions])
 
   async function handleSave(e: React.FormEvent) {
@@ -57,11 +63,23 @@ export function Settings() {
         city: city || undefined,
         minimumOrderValueIQD: Number(minOrder || 0) || undefined,
         deliveryZones,
+        catalogSlug: catalogSlug.trim() || undefined,
+        catalogMode,
+        isCatalogActive,
       })
       await profileQ.refetch()
       toast.success('تم حفظ الإعدادات')
-    } catch {
-      toast.error('تعذر حفظ الإعدادات')
+    } catch (err: any) {
+      const code = err?.response?.data?.message as string | undefined
+      const mapped =
+        code === 'catalog_slug_in_use' ? 'هذا الرابط مستخدم من تاجر آخر' :
+        code === 'invalid_catalog_slug_length' ? 'طول slug يجب أن يكون بين 3 و 50' :
+        code === 'invalid_catalog_slug_format' ? 'صيغة slug غير صحيحة (a-z, 0-9, - فقط)' :
+        code === 'reserved_catalog_slug' ? 'هذا slug محجوز ولا يمكن استخدامه' :
+        code === 'invalid_catalog_mode' ? 'وضع الكتالوج غير صحيح' :
+        code === 'private_catalog_disabled' ? 'ميزة الكتالوج الخاص غير مفعلة حالياً' :
+        null
+      toast.error(mapped ?? 'تعذر حفظ الإعدادات')
     } finally {
       setSaving(false)
     }
@@ -69,6 +87,42 @@ export function Settings() {
 
   function toggleZone(id: number) {
     setDeliveryZones((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const apiBase = import.meta.env.VITE_API_URL ?? '/api'
+  const catalogBase = (import.meta.env.VITE_CATALOG_ORIGIN as string | undefined)
+    ? String(import.meta.env.VITE_CATALOG_ORIGIN).replace(/\/$/, '')
+    : (apiBase.startsWith('http')
+    ? apiBase.replace(/\/api\/?$/, '')
+    : '')
+  const privateLink = catalogSlug.trim()
+    ? `${catalogBase}/m/${encodeURIComponent(catalogSlug.trim().toLowerCase())}`
+    : ''
+  const normalizedSlug = catalogSlug.trim().toLowerCase()
+  const reservedSlugs = new Set(['api', 'admin', 'catalog', 'order', 'orders', 'm', 'merchant', 'merchants', 'login', 'register', 'settings', 'support'])
+  const slugFormatOk = normalizedSlug.length === 0 || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedSlug)
+  const slugLenOk = normalizedSlug.length === 0 || (normalizedSlug.length >= 3 && normalizedSlug.length <= 50)
+  const slugReserved = normalizedSlug.length > 0 && reservedSlugs.has(normalizedSlug)
+  const slugValid = slugFormatOk && slugLenOk && !slugReserved
+  const slugError = !slugLenOk
+    ? 'الطول يجب أن يكون بين 3 و 50'
+    : !slugFormatOk
+      ? 'المسموح فقط: a-z, 0-9, -'
+      : slugReserved
+        ? 'هذا slug محجوز'
+        : ''
+
+  async function copyLink() {
+    if (!privateLink) {
+      toast.error('أدخل slug أولاً')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(privateLink)
+      toast.success('تم نسخ الرابط')
+    } catch {
+      toast.error('تعذر نسخ الرابط')
+    }
   }
 
   const fieldStyle: React.CSSProperties = {
@@ -299,6 +353,93 @@ export function Settings() {
           </CardBody>
         </Card>
 
+        {/* Private catalog */}
+        <Card>
+          <CardHeader>
+            <CardTitle>رابط الكتالوج الخاص</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <div style={rowStyle}>
+              <div>
+                <label style={labelStyle}>Slug الرابط</label>
+                <input
+                  value={catalogSlug}
+                  onChange={(e) => setCatalogSlug(e.target.value)}
+                  style={{ ...fieldStyle, fontFamily: 'IBM Plex Mono, monospace' }}
+                  placeholder="alhilal-food"
+                  dir="ltr"
+                />
+                <div style={{ marginTop: 6, fontSize: 11.5, color: slugError ? 'var(--red)' : 'var(--ink-3)' }}>
+                  {slugError || 'استخدم أحرف إنجليزية صغيرة وأرقام وشرطة - فقط'}
+                </div>
+              </div>
+              <div>
+                <label style={labelStyle}>وضع الكتالوج</label>
+                <select
+                  value={catalogMode}
+                  onChange={(e) => setCatalogMode(e.target.value as 'Private' | 'Public' | 'Hybrid')}
+                  style={fieldStyle}
+                >
+                  <option value="Private">Private</option>
+                  <option value="Public">Public</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>تفعيل الكتالوج</div>
+                <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>إذا كان معطلاً فلن يعمل الرابط للعملاء</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCatalogActive((v) => !v)}
+                style={toggleStyle(isCatalogActive)}
+                aria-label={isCatalogActive ? 'تعطيل الكتالوج' : 'تفعيل الكتالوج'}
+              >
+                <div style={{
+                  position: 'absolute',
+                  top: 3,
+                  insetInlineStart: isCatalogActive ? 21 : 3,
+                  width: 16,
+                  height: 16,
+                  borderRadius: '50%',
+                  background: '#fff',
+                  transition: 'inset-inline-start .2s',
+                }} />
+              </button>
+            </div>
+
+            <label style={labelStyle}>الرابط</label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                value={privateLink}
+                readOnly
+                style={{ ...fieldStyle, fontFamily: 'IBM Plex Mono, monospace', direction: 'ltr' }}
+                placeholder="https://your-domain/m/your-slug"
+              />
+              <button
+                type="button"
+                onClick={copyLink}
+                style={{
+                  height: 40,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: '1px solid var(--line)',
+                  background: 'var(--surface)',
+                  color: 'var(--ink-2)',
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                }}
+              >
+                نسخ
+              </button>
+            </div>
+          </CardBody>
+        </Card>
+
         {/* Team */}
         <Card>
           <CardHeader>
@@ -344,7 +485,7 @@ export function Settings() {
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !slugValid}
             style={{
               height: 38,
               padding: '0 20px',
@@ -353,8 +494,8 @@ export function Settings() {
               fontWeight: 600,
               color: '#fff',
               border: 'none',
-              background: saving ? 'var(--ink-3)' : 'var(--ink)',
-              cursor: saving ? 'not-allowed' : 'pointer',
+              background: saving || !slugValid ? 'var(--ink-3)' : 'var(--ink)',
+              cursor: saving || !slugValid ? 'not-allowed' : 'pointer',
               fontFamily: 'inherit',
             }}
           >

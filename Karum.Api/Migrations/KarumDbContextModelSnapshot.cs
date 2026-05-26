@@ -306,6 +306,22 @@ namespace Karum.Api.Migrations
                     b.Property<decimal>("FinalTotalIQD")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("GuestArea")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GuestRetailerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GuestRetailerPhone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GuestShopName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("MerchantId")
                         .HasColumnType("uuid");
 
@@ -332,6 +348,9 @@ namespace Karum.Api.Migrations
                     b.Property<DateTime?>("ScheduledDeliveryDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -345,9 +364,13 @@ namespace Karum.Api.Migrations
 
                     b.HasIndex("DeliveryZoneId");
 
-                    b.HasIndex("MerchantId");
+                    b.HasIndex("OrderNumber")
+                        .IsUnique()
+                        .HasFilter("\"OrderNumber\" <> ''");
 
                     b.HasIndex("RetailerId");
+
+                    b.HasIndex("MerchantId", "Source", "CreatedAt");
 
                     b.ToTable("Orders");
                 });
@@ -1187,6 +1210,13 @@ namespace Karum.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("CatalogMode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CatalogSlug")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1194,6 +1224,9 @@ namespace Karum.Api.Migrations
                     b.PrimitiveCollection<List<int>>("DeliveryZones")
                         .IsRequired()
                         .HasColumnType("integer[]");
+
+                    b.Property<bool>("IsCatalogActive")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("LogoUrl")
                         .IsRequired()
@@ -1219,6 +1252,10 @@ namespace Karum.Api.Migrations
                     b.Property<string>("WhatsAppNumber")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.HasIndex("CatalogSlug")
+                        .IsUnique()
+                        .HasFilter("\"CatalogSlug\" <> ''");
 
                     b.ToTable("Users", t =>
                         {

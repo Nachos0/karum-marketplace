@@ -97,6 +97,7 @@ export interface Order {
   finalTotalIQD: number
   status: OrderStatus
   statusUpdatedAt: string
+  source?: 'RetailerApp' | 'PrivateLink' | 'MarketplaceApp'
   paymentMethod: PaymentMethod
   paymentStatus: PaymentStatus
   retailerName: string
@@ -104,6 +105,10 @@ export interface Order {
   retailerFullName: string
   retailerNeighborhood: string
   retailerReputationScore: number
+  guestArea?: string
+  guestRetailerName?: string
+  guestShopName?: string
+  guestRetailerPhone?: string
   deliveryAddress: string
   notes: string
   itemCount: number
@@ -238,6 +243,9 @@ export interface MerchantProfile {
   city: string
   minimumOrderValueIQD: number
   deliveryZones: number[]
+  catalogSlug?: string
+  catalogMode?: 'Private' | 'Public' | 'Hybrid'
+  isCatalogActive?: boolean
   verificationStatus: string
   verifiedAt: string | null
 }

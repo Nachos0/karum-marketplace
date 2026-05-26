@@ -7,10 +7,12 @@ namespace Karum.Api.Middleware
     public class ErrorLoggingMiddleware
     {
         private readonly RequestDelegate _next;
+        private readonly IWebHostEnvironment _environment;
 
-        public ErrorLoggingMiddleware(RequestDelegate next)
+        public ErrorLoggingMiddleware(RequestDelegate next, IWebHostEnvironment environment)
         {
             _next = next;
+            _environment = environment;
         }
 
         public async Task InvokeAsync(HttpContext context)
@@ -47,23 +49,38 @@ namespace Karum.Api.Middleware
                 context.Response.StatusCode = 500;
                 context.Response.ContentType = "application/json";
 
-                var response = new
+                if (_environment.IsDevelopment())
                 {
-                    success = false,
-                    error = new
+                    await context.Response.WriteAsync(JsonSerializer.Serialize(new
                     {
-                        type = ex.GetType().Name,
-                        message = ex.Message,
-                        inner = ex.InnerException?.Message,
-                        stackTrace = ex.StackTrace,
-                        durationMs = sw.ElapsedMilliseconds,
-                        endpoint = context.Request.Path.ToString(),
-                        method = context.Request.Method,
-                        timestamp = DateTime.UtcNow
-                    }
-                };
-
-                await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+                        success = false,
+                        error = new
+                        {
+                            type = ex.GetType().Name,
+                            message = ex.Message,
+                            inner = ex.InnerException?.Message,
+                            stackTrace = ex.StackTrace,
+                            durationMs = sw.ElapsedMilliseconds,
+                            endpoint = context.Request.Path.ToString(),
+                            method = context.Request.Method,
+                            timestamp = DateTime.UtcNow
+                        }
+                    }));
+                }
+                else
+                {
+                    await context.Response.WriteAsync(JsonSerializer.Serialize(new
+                    {
+                        success = false,
+                        error = new
+                        {
+                            message = "internal_server_error",
+                            endpoint = context.Request.Path.ToString(),
+                            method = context.Request.Method,
+                            timestamp = DateTime.UtcNow
+                        }
+                    }));
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Security.Claims;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Karum.Api.Data;
 using Karum.Api.Hubs;
 using Karum.Api.Models;
@@ -25,9 +26,21 @@ namespace Karum.Api.Controllers
         private readonly IHubContext<RealtimeHub> _hub;
         private readonly RealtimeMetricsService _metrics;
         private readonly IdempotencyService _idempotency;
+        private readonly IConfiguration _configuration;
         private const decimal CommissionRate = 0.02m;
+        private static readonly HashSet<string> ReservedCatalogSlugs = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "api", "admin", "catalog", "order", "orders", "m", "merchant", "merchants", "login", "register", "settings", "support"
+        };
 
-        public AdminController(KarumDbContext context, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics, IdempotencyService idempotency) { _context = context; _hub = hub; _metrics = metrics; _idempotency = idempotency; }
+        public AdminController(KarumDbContext context, IHubContext<RealtimeHub> hub, RealtimeMetricsService metrics, IdempotencyService idempotency, IConfiguration configuration)
+        {
+            _context = context;
+            _hub = hub;
+            _metrics = metrics;
+            _idempotency = idempotency;
+            _configuration = configuration;
+        }
 
         // ── GET /api/admin/overview?period= ──────────────────────────────────────
         [HttpGet("overview")]
@@ -416,10 +429,33 @@ namespace Karum.Api.Controllers
                 var result = merchants.Select(m =>
                 {
                     statsMap.TryGetValue(m.Id, out var stats);
+                    var publicBase =
+                        Environment.GetEnvironmentVariable("CATALOG_PUBLIC_BASE_URL")
+                        ?? _configuration["Catalog:PublicBaseUrl"]
+                        ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(publicBase))
+                        return new
+                        {
+                            m.Id, m.FullName, m.StoreName, m.Email, m.PhoneNumber,
+                            m.LogoUrl, m.City, m.IsActive, m.IsCatalogActive,
+                            m.CatalogSlug,
+                            catalogUrl = string.Empty,
+                            VerificationStatus = m.VerificationStatus.ToString(),
+                            m.VerifiedAt, m.CreatedAt,
+                            licenseDocumentUrl = m.VerificationDocUrl,
+                            orderCount = stats?.OrderCount ?? 0,
+                            totalVolumeIQD = stats?.GMV ?? 0m
+                        };
+                    publicBase = publicBase.TrimEnd('/');
+                    var catalogUrl = string.IsNullOrWhiteSpace(m.CatalogSlug)
+                        ? string.Empty
+                        : $"{publicBase}/m/{Uri.EscapeDataString(m.CatalogSlug)}";
                     return new
                     {
                         m.Id, m.FullName, m.StoreName, m.Email, m.PhoneNumber,
-                        m.LogoUrl, m.City, m.IsActive,
+                        m.LogoUrl, m.City, m.IsActive, m.IsCatalogActive,
+                        m.CatalogSlug,
+                        catalogUrl,
                         VerificationStatus = m.VerificationStatus.ToString(),
                         m.VerifiedAt, m.CreatedAt,
                         licenseDocumentUrl = m.VerificationDocUrl,
@@ -515,7 +551,10 @@ namespace Karum.Api.Controllers
                     VerificationStatus = VerificationStatus.Pending,
                     IsActive           = true,
                     CreatedAt          = DateTime.UtcNow,
+                    CatalogMode        = MerchantCatalogMode.Private,
+                    IsCatalogActive    = true
                 };
+                merchant.CatalogSlug = await GenerateUniqueCatalogSlugAsync(merchant.StoreName);
                 _context.Merchants.Add(merchant);
                 await _context.SaveChangesAsync();
                 return Ok(new { success = true, data = new { merchant.Id, merchant.StoreName, merchant.PhoneNumber } });
@@ -1619,6 +1658,30 @@ namespace Karum.Api.Controllers
             var days = period switch { "7d" => 7, "30d" => 30, "90d" => 90, "1y" => 365, _ => 30 };
             var start = now.AddDays(-days);
             return (start, start.AddDays(-days));
+        }
+
+        private static string Slugify(string input)
+        {
+            var raw = (input ?? string.Empty).Trim().ToLowerInvariant();
+            raw = Regex.Replace(raw, @"[^a-z0-9]+", "-");
+            raw = Regex.Replace(raw, @"-+", "-").Trim('-');
+            if (raw.Length < 3) raw = $"merchant-{Guid.NewGuid().ToString("N")[..6]}";
+            return raw.Length > 50 ? raw[..50].Trim('-') : raw;
+        }
+
+        private async Task<string> GenerateUniqueCatalogSlugAsync(string storeName)
+        {
+            var baseSlug = Slugify(storeName);
+            if (ReservedCatalogSlugs.Contains(baseSlug)) baseSlug = $"shop-{baseSlug}";
+            var slug = baseSlug;
+            var n = 2;
+            while (await _context.Merchants.AnyAsync(m => m.CatalogSlug.ToLower() == slug))
+            {
+                var suffix = $"-{n++}";
+                var trimmed = baseSlug.Length + suffix.Length > 50 ? baseSlug[..(50 - suffix.Length)] : baseSlug;
+                slug = $"{trimmed}{suffix}";
+            }
+            return slug;
         }
     }
 

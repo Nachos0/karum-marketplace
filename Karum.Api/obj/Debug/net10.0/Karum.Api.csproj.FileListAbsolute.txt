@@ -168,3 +168,6 @@
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/Pipelines.Sockets.Unofficial.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/StackExchange.Redis.dll
 /home/nachos/Documents/karum_the_app/Karum.Api/bin/Debug/net10.0/appsettings.example.json
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/fcz04128vd-{0}-4oh2zco259-4oh2zco259.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/k1fcukfjtn-{0}-r4dbyfjdbz-r4dbyfjdbz.gz
+/home/nachos/Documents/karum_the_app/Karum.Api/obj/Debug/net10.0/compressed/tswxqeeq51-{0}-sm3c72mg37-sm3c72mg37.gz

@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { AR } from '../../constants/arabic'
 import { ROUTES } from '../../constants/routes'
 import { useCounts } from '../../hooks/useCounts'
@@ -21,6 +22,13 @@ export function TopBar() {
   const { data: counts } = useCounts()
   const label = routeLabels[location.pathname] ?? 'kārum'
   const hasNotifs = (counts?.unreadNotifications ?? 0) > 0
+  const [mobile, setMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 960 : false)
+
+  useEffect(() => {
+    const onResize = () => setMobile(window.innerWidth < 960)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   return (
     <header
@@ -30,7 +38,7 @@ export function TopBar() {
         background: 'var(--surface)',
         display: 'flex',
         alignItems: 'center',
-        padding: '0 28px',
+        padding: mobile ? '0 12px' : '0 28px',
         gap: 14,
         flexShrink: 0,
       }}
@@ -43,7 +51,7 @@ export function TopBar() {
 
       <div style={{ flex: 1 }} />
 
-      <button
+      {!mobile && <button
         style={{
           display: 'inline-flex', alignItems: 'center', gap: 7,
           height: 34, padding: '0 12px', borderRadius: 8,
@@ -57,7 +65,7 @@ export function TopBar() {
           <path d="M7 10l5 5 5-5" /><path d="M12 15V3" />
         </svg>
         {AR.export}
-      </button>
+      </button>}
 
       <button
         title="الإشعارات"
@@ -84,7 +92,7 @@ export function TopBar() {
         )}
       </button>
 
-      <button
+      {!mobile && <button
         onClick={() => navigate(ROUTES.PRODUCTS)}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -98,7 +106,7 @@ export function TopBar() {
           <path d="M12 5v14M5 12h14" />
         </svg>
         {AR.newProduct}
-      </button>
+      </button>}
     </header>
   )
 }

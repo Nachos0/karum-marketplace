@@ -92,6 +92,14 @@ namespace Karum.Api.Data
                 .IsUnique()
                 .HasFilter("\"OrderNumber\" <> ''");
 
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => new { o.MerchantId, o.Source, o.CreatedAt });
+
+            modelBuilder.Entity<Merchant>()
+                .HasIndex(m => m.CatalogSlug)
+                .IsUnique()
+                .HasFilter("\"CatalogSlug\" <> ''");
+
             modelBuilder.Entity<OrderItem>()
                 .Property(oi => oi.LockedPriceUSD)
                 .HasColumnType("decimal(18,2)");
