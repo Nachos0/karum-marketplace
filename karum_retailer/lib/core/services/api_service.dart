@@ -1,27 +1,24 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../config/runtime_config.dart';
+import '../network/api_client.dart';
 
 class ApiService {
   static final String _baseUrl = RuntimeConfig.apiBaseUrl;
   static String? _token;
 
   static Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _token = prefs.getString('auth_token');
+    _token = await readToken();
   }
 
   static Future<void> setToken(String token) async {
     _token = token;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('auth_token', token);
+    await saveToken(token);
   }
 
   static Future<void> clearToken() async {
     _token = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('auth_token');
+    await deleteToken();
   }
 
   static bool get isLoggedIn => _token != null && _token!.isNotEmpty;

@@ -3,17 +3,13 @@ import 'package:flutter/material.dart';
 abstract final class AppShadows {
   // Soft warm card shadow
   static const card = [
-    BoxShadow(
-      color: Color(0x0A14120F),
-      blurRadius: 12,
-      offset: Offset(0, 4),
-    ),
+    BoxShadow(color: Color(0x0A1B294B), blurRadius: 12, offset: Offset(0, 4)),
   ];
 
   // Bottom nav lift
   static const navBar = [
     BoxShadow(
-      color: Color(0x1414120F),
+      color: Color(0x141B294B),
       blurRadius: 20,
       spreadRadius: -12,
       offset: Offset(0, -8),
@@ -32,17 +28,13 @@ abstract final class AppShadows {
 
   // Pressed / active icon button
   static const iconBtn = [
-    BoxShadow(
-      color: Color(0x0814120F),
-      blurRadius: 8,
-      offset: Offset(0, 2),
-    ),
+    BoxShadow(color: Color(0x081B294B), blurRadius: 8, offset: Offset(0, 2)),
   ];
 
   // Toast
   static const toast = [
     BoxShadow(
-      color: Color(0x6614120F),
+      color: Color(0x661B294B),
       blurRadius: 30,
       spreadRadius: -8,
       offset: Offset(0, 12),

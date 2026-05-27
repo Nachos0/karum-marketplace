@@ -6,11 +6,13 @@ using System.Threading.Tasks;
 using Karum.Api.Data;
 using Karum.Api.Models;
 using Karum.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "SuperAdmin")]
     public class SettingsController : ControllerBase
     {
         private readonly KarumDbContext _context;
@@ -18,6 +20,7 @@ namespace Karum.Api.Controllers
         public SettingsController(KarumDbContext context) { _context = context; }
 
         [HttpGet("exchange-rate")]
+        [AllowAnonymous]
         public async Task<IActionResult> GetExchangeRate()
         {
             var sw = Stopwatch.StartNew();

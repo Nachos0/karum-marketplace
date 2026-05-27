@@ -1,0 +1,793 @@
+Using launch settings from C:\Users\Administrator\Projects\karum_the_app-1\Karum.Api\Properties\launchSettings.json...
+Building...
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (31ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "MigrationId", "ProductVersion"
+      FROM "__EFMigrationsHistory"
+      ORDER BY "MigrationId";
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (4ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (5ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+          "MigrationId" character varying(150) NOT NULL,
+          "ProductVersion" character varying(32) NOT NULL,
+          CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
+      );
+info: Microsoft.EntityFrameworkCore.Migrations[20411]
+      Acquiring an exclusive lock for migration application. See https://aka.ms/efcore-docs-migrations-lock for more information if this takes too long.
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      LOCK TABLE "__EFMigrationsHistory" IN ACCESS EXCLUSIVE MODE
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "MigrationId", "ProductVersion"
+      FROM "__EFMigrationsHistory"
+      ORDER BY "MigrationId";
+info: Microsoft.EntityFrameworkCore.Migrations[20405]
+      No migrations were applied. The database is already up to date.
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (9ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      
+      CREATE TABLE IF NOT EXISTS "RetailerAddresses" (
+        "Id" uuid PRIMARY KEY,
+        "RetailerId" uuid NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+        "Label" text NOT NULL DEFAULT '',
+        "City" text NOT NULL DEFAULT '',
+        "AddressLine" text NOT NULL DEFAULT '',
+        "ContactPhone" text NOT NULL DEFAULT '',
+        "IsDefault" boolean NOT NULL DEFAULT false,
+        "CreatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+        "UpdatedAt" timestamp with time zone NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS "IX_RetailerAddresses_RetailerId_IsDefault" ON "RetailerAddresses" ("RetailerId", "IsDefault");
+      
+      CREATE TABLE IF NOT EXISTS "SupportTickets" (
+        "Id" uuid PRIMARY KEY,
+        "RetailerId" uuid NOT NULL REFERENCES "Users"("Id") ON DELETE CASCADE,
+        "OrderId" uuid NULL REFERENCES "Orders"("Id") ON DELETE SET NULL,
+        "OrderNumber" text NULL,
+        "Subject" text NOT NULL DEFAULT '',
+        "Category" text NOT NULL DEFAULT '',
+        "Source" text NOT NULL DEFAULT 'HelpCenter',
+        "Priority" integer NOT NULL DEFAULT 1,
+        "Status" integer NOT NULL DEFAULT 0,
+        "AssignedToAdminId" uuid NULL REFERENCES "Users"("Id") ON DELETE SET NULL,
+        "CreatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+        "UpdatedAt" timestamp with time zone NOT NULL DEFAULT now()
+      );
+      ALTER TABLE "SupportTickets" ADD COLUMN IF NOT EXISTS "OrderId" uuid NULL;
+      ALTER TABLE "SupportTickets" ADD COLUMN IF NOT EXISTS "OrderNumber" text NULL;
+      ALTER TABLE "SupportTickets" ADD COLUMN IF NOT EXISTS "Source" text NOT NULL DEFAULT 'HelpCenter';
+      ALTER TABLE "SupportTickets" ADD COLUMN IF NOT EXISTS "Priority" integer NOT NULL DEFAULT 1;
+      ALTER TABLE "SupportTickets" ADD COLUMN IF NOT EXISTS "AssignedToAdminId" uuid NULL;
+      DO $$ BEGIN
+        ALTER TABLE "SupportTickets" ADD CONSTRAINT "FK_SupportTickets_Orders_OrderId" FOREIGN KEY ("OrderId") REFERENCES "Orders"("Id") ON DELETE SET NULL;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+      DO $$ BEGIN
+        ALTER TABLE "SupportTickets" ADD CONSTRAINT "FK_SupportTickets_Users_AssignedToAdminId" FOREIGN KEY ("AssignedToAdminId") REFERENCES "Users"("Id") ON DELETE SET NULL;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+      CREATE INDEX IF NOT EXISTS "IX_SupportTickets_Status_AssignedToAdminId_UpdatedAt" ON "SupportTickets" ("Status", "AssignedToAdminId", "UpdatedAt");
+      
+      CREATE TABLE IF NOT EXISTS "SupportTicketMessages" (
+        "Id" uuid PRIMARY KEY,
+        "TicketId" uuid NOT NULL REFERENCES "SupportTickets"("Id") ON DELETE CASCADE,
+        "SenderUserId" uuid NOT NULL REFERENCES "Users"("Id") ON DELETE RESTRICT,
+        "IsFromSupportAgent" boolean NOT NULL DEFAULT false,
+        "IsInternalNote" boolean NOT NULL DEFAULT false,
+        "Message" text NOT NULL DEFAULT '',
+        "CreatedAt" timestamp with time zone NOT NULL DEFAULT now()
+      );
+      ALTER TABLE "SupportTicketMessages" ADD COLUMN IF NOT EXISTS "IsInternalNote" boolean NOT NULL DEFAULT false;
+      CREATE UNIQUE INDEX IF NOT EXISTS "UX_Orders_OrderNumber_NotEmpty"
+      ON "Orders" ("OrderNumber")
+      WHERE "OrderNumber" IS NOT NULL AND "OrderNumber" <> '';
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      
+      ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "CatalogSlug" text NOT NULL DEFAULT '';
+      ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "CatalogMode" integer NOT NULL DEFAULT 0;
+      ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "IsCatalogActive" boolean NOT NULL DEFAULT true;
+      CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_CatalogSlug_NotEmpty"
+      ON "Users" ("CatalogSlug")
+      WHERE "Role" = 1 AND "CatalogSlug" IS NOT NULL AND "CatalogSlug" <> '';
+      
+      ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "Source" integer NOT NULL DEFAULT 0;
+      ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "GuestRetailerName" text NOT NULL DEFAULT '';
+      ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "GuestRetailerPhone" text NOT NULL DEFAULT '';
+      ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "GuestShopName" text NOT NULL DEFAULT '';
+      ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "GuestArea" text NOT NULL DEFAULT '';
+      CREATE INDEX IF NOT EXISTS "IX_Orders_MerchantId_Source_CreatedAt"
+      ON "Orders" ("MerchantId", "Source", "CreatedAt");
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      
+      CREATE TABLE IF NOT EXISTS "SupportMacros" (
+        "Id" uuid PRIMARY KEY,
+        "Title" text NOT NULL DEFAULT '',
+        "Body" text NOT NULL DEFAULT '',
+        "Category" text NOT NULL DEFAULT 'General',
+        "IsActive" boolean NOT NULL DEFAULT true,
+        "SortOrder" integer NOT NULL DEFAULT 0,
+        "CreatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+        "UpdatedAt" timestamp with time zone NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS "IX_SupportMacros_IsActive_SortOrder" ON "SupportMacros" ("IsActive", "SortOrder");
+      CREATE TABLE IF NOT EXISTS "SupportActionLogs" (
+        "Id" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        "Timestamp" timestamp with time zone NOT NULL DEFAULT now(),
+        "Action" text NOT NULL DEFAULT '',
+        "EntityType" text NOT NULL DEFAULT '',
+        "EntityId" text NOT NULL DEFAULT '',
+        "Metadata" text NULL,
+        "ActorUserId" text NULL,
+        "ActorName" text NULL
+      );
+      CREATE INDEX IF NOT EXISTS "IX_SupportActionLogs_Timestamp_Action" ON "SupportActionLogs" ("Timestamp", "Action");
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      
+      UPDATE "Users"
+      SET "VerificationStatus" = 2,
+          "IsVerified" = TRUE
+      WHERE "Role" = 2;
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (12ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT d."CityName", d."NeighborhoodName"
+      FROM "DeliveryZones" AS d
+info: Karum.Api.Services.CreditMonitoringService[0]
+      Credit Monitoring Service is starting.
+info: Karum.Api.Services.CreditMonitoringService[0]
+      Credit Monitoring Service executing daily check at: 05/27/2026 21:39:53 +03:00
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://0.0.0.0:5092
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: C:\Users\Administrator\Projects\karum_the_app-1\Karum.Api
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (14ms) [Parameters=[@now='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."AmountIQD", r."DueDate", r."OrderId", r."PaidAt", r."RetailerId", r."Status", u0."Id", u0."CreatedAt", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt", u0."Address", u0."City", u0."DisputeCount", u0."IsVerified", u0."NeighborhoodZoneId", u0."OnTimePaymentRate", u0."ReputationScore", u0."StoreName", u0."TotalOrdersCompleted", u0."VerificationStatus"
+      FROM "RepaymentSchedules" AS r
+      INNER JOIN (
+          SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."Address", u."City", u."DisputeCount", u."IsVerified", u."NeighborhoodZoneId", u."OnTimePaymentRate", u."ReputationScore", u."StoreName", u."TotalOrdersCompleted", u."VerificationStatus"
+          FROM "Users" AS u
+          WHERE u."Role" = 2
+      ) AS u0 ON r."RetailerId" = u0."Id"
+      WHERE r."Status" = 0 AND r."DueDate" < @now
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@now='?' (DbType = DateTime), @warningThreshold='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."AmountIQD", r."DueDate", r."OrderId", r."PaidAt", r."RetailerId", r."Status", u0."Id", u0."CreatedAt", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt", u0."Address", u0."City", u0."DisputeCount", u0."IsVerified", u0."NeighborhoodZoneId", u0."OnTimePaymentRate", u0."ReputationScore", u0."StoreName", u0."TotalOrdersCompleted", u0."VerificationStatus"
+      FROM "RepaymentSchedules" AS r
+      INNER JOIN (
+          SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."Address", u."City", u."DisputeCount", u."IsVerified", u."NeighborhoodZoneId", u."OnTimePaymentRate", u."ReputationScore", u."StoreName", u."TotalOrdersCompleted", u."VerificationStatus"
+          FROM "Users" AS u
+          WHERE u."Role" = 2
+      ) AS u0 ON r."RetailerId" = u0."Id"
+      WHERE r."Status" = 0 AND r."DueDate" > @now AND r."DueDate" <= @warningThreshold
+warn: Microsoft.AspNetCore.HttpsPolicy.HttpsRedirectionMiddleware[3]
+      Failed to determine the https port for redirect.
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (3ms) [Parameters=[@userId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @userId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."Address", u."City", u."DisputeCount", u."IsVerified", u."NeighborhoodZoneId", u."OnTimePaymentRate", u."ReputationScore", u."StoreName", u."TotalOrdersCompleted", u."VerificationStatus", d."Id", d."CityName", d."IsActive", d."NeighborhoodName"
+      FROM "Users" AS u
+      LEFT JOIN "DeliveryZones" AS d ON u."NeighborhoodZoneId" = d."Id"
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@userId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Notifications" AS n
+      WHERE n."UserId" = @userId AND NOT (n."IsRead")
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT p."Category" AS "nameAr", count(*)::int AS count
+      FROM "Products" AS p
+      WHERE p."IsActive" AND p."Category" <> ''
+      GROUP BY p."Category"
+      ORDER BY p."Category"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT e."USDtoIQD"
+      FROM "ExchangeRates" AS e
+      ORDER BY e."CreatedAt" DESC
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (5ms) [Parameters=[@now='?' (DbType = DateTime), @retailerZoneId_Value='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."CreatedAt", p."DiscountType", p."DiscountValue", p."EndsAt", p."IsActive", p."MaxRedemptions", p."MerchantId", p."ProductId", p."RedeemedCount", p."StartsAt", p0."Id", p0."AverageDailySales", p0."BasePriceIQD", p0."BasePriceUSD", p0."Category", p0."CreatedAt", p0."Description", p0."ImageUrl", p0."IsActive", p0."IsFeatured", p0."MerchantId", p0."MinOrderQuantity", p0."NameAr", p0."NameEn", p0."ReorderPoint", p0."StockQuantity", p0."SubCategory", p0."Unit", p0."UpdatedAt", u0."Id", u0."CreatedAt", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt", u0."BannerUrl", u0."CatalogMode", u0."CatalogSlug", u0."Merchant_City", u0."DeliveryZones", u0."IsCatalogActive", u0."LogoUrl", u0."MinimumOrderValueIQD", u0."Merchant_StoreName", u0."VerificationDocUrl", u0."Merchant_VerificationStatus", u0."VerifiedAt", u0."WhatsAppNumber"
+      FROM "Promotions" AS p
+      INNER JOIN "Products" AS p0 ON p."ProductId" = p0."Id"
+      INNER JOIN (
+          SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON p0."MerchantId" = u0."Id"
+      WHERE p."IsActive" AND p."StartsAt" <= @now AND p."EndsAt" >= @now AND p0."IsActive" AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones") AND (p."MaxRedemptions" IS NULL OR p."RedeemedCount" < p."MaxRedemptions")
+      ORDER BY p."EndsAt"
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (3ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."Balance", r."LastUpdatedAt", r."NextRewardThreshold", r."RetailerId"
+      FROM "RetailerPoints" AS r
+      WHERE r."RetailerId" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (39ms) [Parameters=[@retailerId='?' (DbType = Guid), @p2='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT o0."Id", o0."OrderNumber", o0."OrderDate", o0."TotalAmountIQD", o0."FinalTotalIQD", CASE o0."Status"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Accepted'
+          WHEN 2 THEN 'Preparing'
+          WHEN 3 THEN 'OutForDelivery'
+          WHEN 4 THEN 'Delivered'
+          WHEN 5 THEN 'Cancelled'
+          WHEN 6 THEN 'Disputed'
+          ELSE o0."Status"::text
+      END, o0."StatusUpdatedAt", CASE o0."PaymentMethod"
+          WHEN 0 THEN 'COD'
+          WHEN 1 THEN 'Credit'
+          WHEN 2 THEN 'Wallet'
+          ELSE o0."PaymentMethod"::text
+      END, CASE o0."PaymentStatus"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Paid'
+          WHEN 2 THEN 'Overdue'
+          ELSE o0."PaymentStatus"::text
+      END, u0."Merchant_StoreName", u0."LogoUrl", (
+          SELECT count(*)::int
+          FROM "OrderItems" AS o1
+          WHERE o0."Id" = o1."OrderId"), u0."Id", s."ProductId", s."ProductName", s."Unit", s."Quantity", s."UnitPriceIQD", s."SubtotalIQD", s."ImageUrl", s."Id", s."Id0"
+      FROM (
+          SELECT o."Id", o."FinalTotalIQD", o."MerchantId", o."OrderDate", o."OrderNumber", o."PaymentMethod", o."PaymentStatus", o."Status", o."StatusUpdatedAt", o."TotalAmountIQD"
+          FROM "Orders" AS o
+          WHERE o."RetailerId" = @retailerId
+          ORDER BY o."OrderDate" DESC
+          LIMIT @p2 OFFSET @p
+      ) AS o0
+      INNER JOIN (
+          SELECT u."Id", u."LogoUrl", u."Merchant_StoreName"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON o0."MerchantId" = u0."Id"
+      LEFT JOIN (
+          SELECT o2."ProductId", o2."ProductName", CASE o2."Unit"
+              WHEN 0 THEN 'Piece'
+              WHEN 1 THEN 'Carton'
+              WHEN 2 THEN 'Kilogram'
+              WHEN 3 THEN 'Dozen'
+              WHEN 4 THEN 'Box'
+              ELSE o2."Unit"::text
+          END AS "Unit", o2."Quantity", o2."UnitPriceIQD", o2."SubtotalIQD", p."ImageUrl", o2."Id", p."Id" AS "Id0", o2."OrderId"
+          FROM "OrderItems" AS o2
+          INNER JOIN "Products" AS p ON o2."ProductId" = p."Id"
+      ) AS s ON o0."Id" = s."OrderId"
+      ORDER BY o0."OrderDate" DESC, o0."Id", u0."Id", s."Id"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerZoneId_Value='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."Merchant_StoreName" AS "storeName", u."LogoUrl" AS "logoUrl", u."Merchant_City" AS "City", u."Merchant_VerificationStatus" = 3 AND u."Merchant_VerificationStatus" IS NOT NULL AS "isPremier", u."Merchant_VerificationStatus" IN (2, 3) AND u."Merchant_VerificationStatus" IS NOT NULL AS "isVerified", u."MinimumOrderValueIQD"
+      FROM "Users" AS u
+      WHERE u."Role" = 1 AND u."IsActive" AND @retailerZoneId_Value = ANY (u."DeliveryZones") AND u."Merchant_VerificationStatus" = 3
+      ORDER BY u."VerifiedAt" DESC
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (3ms) [Parameters=[@weekAgo='?' (DbType = DateTime), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT o."ProductId"
+      FROM "OrderItems" AS o
+      INNER JOIN "Orders" AS o0 ON o."OrderId" = o0."Id"
+      WHERE o0."OrderDate" >= @weekAgo
+      GROUP BY o."ProductId"
+      ORDER BY COALESCE(sum(o."Quantity"), 0)::int DESC
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (13ms) [Parameters=[@hotProductIds='?' (DbType = Object), @retailerZoneId_Value='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit", p."UpdatedAt", u0."Id", u0."CreatedAt", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt", u0."BannerUrl", u0."CatalogMode", u0."CatalogSlug", u0."Merchant_City", u0."DeliveryZones", u0."IsCatalogActive", u0."LogoUrl", u0."MinimumOrderValueIQD", u0."Merchant_StoreName", u0."VerificationDocUrl", u0."Merchant_VerificationStatus", u0."VerifiedAt", u0."WhatsAppNumber", p0."Id", p0."MinQuantity", p0."PriceIQD", p0."ProductId"
+      FROM "Products" AS p
+      INNER JOIN (
+          SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON p."MerchantId" = u0."Id"
+      LEFT JOIN "ProductPriceTiers" AS p0 ON p."Id" = p0."ProductId"
+      WHERE p."IsActive" AND p."Id" = ANY (@hotProductIds) AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones")
+      ORDER BY p."Id", u0."Id"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (3ms) [Parameters=[@thirtyDaysAgo='?' (DbType = DateTime), @retailerZoneId_Value='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT s."Id", s."AverageDailySales", s."BasePriceIQD", s."BasePriceUSD", s."Category", s."CreatedAt", s."Description", s."ImageUrl", s."IsActive", s."IsFeatured", s."MerchantId", s."MinOrderQuantity", s."NameAr", s."NameEn", s."ReorderPoint", s."StockQuantity", s."SubCategory", s."Unit", s."UpdatedAt", s."Id0", s."CreatedAt0", s."DeviceFcmToken", s."Email", s."FullName", s."IsActive0", s."PasswordHash", s."PhoneNumber", s."PhotoUrl", s."ReferralCode", s."ReferredByUserId", s."Role", s."UpdatedAt0", s."BannerUrl", s."CatalogMode", s."CatalogSlug", s."Merchant_City", s."DeliveryZones", s."IsCatalogActive", s."LogoUrl", s."MinimumOrderValueIQD", s."Merchant_StoreName", s."VerificationDocUrl", s."Merchant_VerificationStatus", s."VerifiedAt", s."WhatsAppNumber", p0."Id", p0."MinQuantity", p0."PriceIQD", p0."ProductId"
+      FROM (
+          SELECT p."Id", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit", p."UpdatedAt", u0."Id" AS "Id0", u0."CreatedAt" AS "CreatedAt0", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive" AS "IsActive0", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt" AS "UpdatedAt0", u0."BannerUrl", u0."CatalogMode", u0."CatalogSlug", u0."Merchant_City", u0."DeliveryZones", u0."IsCatalogActive", u0."LogoUrl", u0."MinimumOrderValueIQD", u0."Merchant_StoreName", u0."VerificationDocUrl", u0."Merchant_VerificationStatus", u0."VerifiedAt", u0."WhatsAppNumber"
+          FROM "Products" AS p
+          INNER JOIN (
+              SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+              FROM "Users" AS u
+              WHERE u."Role" = 1
+          ) AS u0 ON p."MerchantId" = u0."Id"
+          WHERE p."IsActive" AND p."CreatedAt" >= @thirtyDaysAgo AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones")
+          ORDER BY p."CreatedAt" DESC
+          LIMIT @p
+      ) AS s
+      LEFT JOIN "ProductPriceTiers" AS p0 ON s."Id" = p0."ProductId"
+      ORDER BY s."CreatedAt" DESC, s."Id", s."Id0"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (21ms) [Parameters=[@userId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT o1."Id", o1."ActualDeliveryDate", o1."CancellationReason", o1."CreatedAt", o1."DeliveryAddress", o1."DeliveryZoneId", o1."ExchangeRateAtCheckout", o1."FinalTotalIQD", o1."GuestArea", o1."GuestRetailerName", o1."GuestRetailerPhone", o1."GuestShopName", o1."MerchantId", o1."Notes", o1."OrderDate", o1."OrderNumber", o1."PaymentMethod", o1."PaymentStatus", o1."RetailerId", o1."ScheduledDeliveryDate", o1."Source", o1."Status", o1."StatusUpdatedAt", o1."TotalAmountIQD", s."Id", s."FulfilledQuantity", s."LockedPriceUSD", s."OrderId", s."ProductId", s."ProductName", s."Quantity", s."RequestedQuantity", s."SubtotalIQD", s."Unit", s."UnitPriceIQD", s."Id0", s."AverageDailySales", s."BasePriceIQD", s."BasePriceUSD", s."Category", s."CreatedAt", s."Description", s."ImageUrl", s."IsActive", s."IsFeatured", s."MerchantId", s."MinOrderQuantity", s."NameAr", s."NameEn", s."ReorderPoint", s."StockQuantity", s."SubCategory", s."Unit0", s."UpdatedAt", s."Id1", s."CreatedAt0", s."DeviceFcmToken", s."Email", s."FullName", s."IsActive0", s."PasswordHash", s."PhoneNumber", s."PhotoUrl", s."ReferralCode", s."ReferredByUserId", s."Role", s."UpdatedAt0", s."BannerUrl", s."CatalogMode", s."CatalogSlug", s."Merchant_City", s."DeliveryZones", s."IsCatalogActive", s."LogoUrl", s."MinimumOrderValueIQD", s."Merchant_StoreName", s."VerificationDocUrl", s."Merchant_VerificationStatus", s."VerifiedAt", s."WhatsAppNumber"
+      FROM (
+          SELECT o."Id", o."ActualDeliveryDate", o."CancellationReason", o."CreatedAt", o."DeliveryAddress", o."DeliveryZoneId", o."ExchangeRateAtCheckout", o."FinalTotalIQD", o."GuestArea", o."GuestRetailerName", o."GuestRetailerPhone", o."GuestShopName", o."MerchantId", o."Notes", o."OrderDate", o."OrderNumber", o."PaymentMethod", o."PaymentStatus", o."RetailerId", o."ScheduledDeliveryDate", o."Source", o."Status", o."StatusUpdatedAt", o."TotalAmountIQD"
+          FROM "Orders" AS o
+          WHERE o."RetailerId" = @userId AND o."Status" = 4
+          ORDER BY o."OrderDate" DESC
+          LIMIT 1
+      ) AS o1
+      LEFT JOIN (
+          SELECT o0."Id", o0."FulfilledQuantity", o0."LockedPriceUSD", o0."OrderId", o0."ProductId", o0."ProductName", o0."Quantity", o0."RequestedQuantity", o0."SubtotalIQD", o0."Unit", o0."UnitPriceIQD", p."Id" AS "Id0", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit" AS "Unit0", p."UpdatedAt", u0."Id" AS "Id1", u0."CreatedAt" AS "CreatedAt0", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive" AS "IsActive0", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt" AS "UpdatedAt0", u0."BannerUrl", u0."CatalogMode", u0."CatalogSlug", u0."Merchant_City", u0."DeliveryZones", u0."IsCatalogActive", u0."LogoUrl", u0."MinimumOrderValueIQD", u0."Merchant_StoreName", u0."VerificationDocUrl", u0."Merchant_VerificationStatus", u0."VerifiedAt", u0."WhatsAppNumber"
+          FROM "OrderItems" AS o0
+          INNER JOIN "Products" AS p ON o0."ProductId" = p."Id"
+          INNER JOIN (
+              SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+              FROM "Users" AS u
+              WHERE u."Role" = 1
+          ) AS u0 ON p."MerchantId" = u0."Id"
+      ) AS s ON o1."Id" = s."OrderId"
+      ORDER BY o1."OrderDate" DESC, o1."Id", s."Id", s."Id0"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT e."USDtoIQD"
+      FROM "ExchangeRates" AS e
+      ORDER BY e."CreatedAt" DESC
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerZoneId_Value='?' (DbType = Int32), @_8__locals1_category='?'], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Products" AS p
+      INNER JOIN (
+          SELECT u."Id", u."IsActive", u."DeliveryZones"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON p."MerchantId" = u0."Id"
+      WHERE p."IsActive" AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones") AND p."Category" = @_8__locals1_category
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerZoneId_Value='?' (DbType = Int32), @_8__locals1_category='?', @p3='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT s."Id", s."AverageDailySales", s."BasePriceIQD", s."BasePriceUSD", s."Category", s."CreatedAt", s."Description", s."ImageUrl", s."IsActive", s."IsFeatured", s."MerchantId", s."MinOrderQuantity", s."NameAr", s."NameEn", s."ReorderPoint", s."StockQuantity", s."SubCategory", s."Unit", s."UpdatedAt", s."Id0", s."CreatedAt0", s."DeviceFcmToken", s."Email", s."FullName", s."IsActive0", s."PasswordHash", s."PhoneNumber", s."PhotoUrl", s."ReferralCode", s."ReferredByUserId", s."Role", s."UpdatedAt0", s."BannerUrl", s."CatalogMode", s."CatalogSlug", s."Merchant_City", s."DeliveryZones", s."IsCatalogActive", s."LogoUrl", s."MinimumOrderValueIQD", s."Merchant_StoreName", s."VerificationDocUrl", s."Merchant_VerificationStatus", s."VerifiedAt", s."WhatsAppNumber", p0."Id", p0."MinQuantity", p0."PriceIQD", p0."ProductId"
+      FROM (
+          SELECT p."Id", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit", p."UpdatedAt", u0."Id" AS "Id0", u0."CreatedAt" AS "CreatedAt0", u0."DeviceFcmToken", u0."Email", u0."FullName", u0."IsActive" AS "IsActive0", u0."PasswordHash", u0."PhoneNumber", u0."PhotoUrl", u0."ReferralCode", u0."ReferredByUserId", u0."Role", u0."UpdatedAt" AS "UpdatedAt0", u0."BannerUrl", u0."CatalogMode", u0."CatalogSlug", u0."Merchant_City", u0."DeliveryZones", u0."IsCatalogActive", u0."LogoUrl", u0."MinimumOrderValueIQD", u0."Merchant_StoreName", u0."VerificationDocUrl", u0."Merchant_VerificationStatus", u0."VerifiedAt", u0."WhatsAppNumber"
+          FROM "Products" AS p
+          INNER JOIN (
+              SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+              FROM "Users" AS u
+              WHERE u."Role" = 1
+          ) AS u0 ON p."MerchantId" = u0."Id"
+          WHERE p."IsActive" AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones") AND p."Category" = @_8__locals1_category
+          ORDER BY p."IsFeatured" DESC, p."CreatedAt" DESC
+          LIMIT @p3 OFFSET @p
+      ) AS s
+      LEFT JOIN "ProductPriceTiers" AS p0 ON s."Id" = p0."ProductId"
+      ORDER BY s."IsFeatured" DESC, s."CreatedAt" DESC, s."Id", s."Id0"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@productIdList='?' (DbType = Object), @now='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT p3."Id", p3."CreatedAt", p3."DiscountType", p3."DiscountValue", p3."EndsAt", p3."IsActive", p3."MaxRedemptions", p3."MerchantId", p3."ProductId", p3."RedeemedCount", p3."StartsAt"
+      FROM (
+          SELECT p."ProductId"
+          FROM "Promotions" AS p
+          WHERE p."ProductId" = ANY (@productIdList) AND p."IsActive" AND p."StartsAt" <= @now AND p."EndsAt" >= @now AND (p."MaxRedemptions" IS NULL OR p."RedeemedCount" < p."MaxRedemptions")
+          GROUP BY p."ProductId"
+      ) AS p1
+      LEFT JOIN (
+          SELECT p2."Id", p2."CreatedAt", p2."DiscountType", p2."DiscountValue", p2."EndsAt", p2."IsActive", p2."MaxRedemptions", p2."MerchantId", p2."ProductId", p2."RedeemedCount", p2."StartsAt"
+          FROM (
+              SELECT p0."Id", p0."CreatedAt", p0."DiscountType", p0."DiscountValue", p0."EndsAt", p0."IsActive", p0."MaxRedemptions", p0."MerchantId", p0."ProductId", p0."RedeemedCount", p0."StartsAt", ROW_NUMBER() OVER(PARTITION BY p0."ProductId" ORDER BY CASE
+                  WHEN p0."DiscountType" = 0 THEN p0."DiscountValue"
+                  ELSE 0.0
+              END DESC, p0."EndsAt") AS row
+              FROM "Promotions" AS p0
+              WHERE p0."ProductId" = ANY (@productIdList) AND p0."IsActive" AND p0."StartsAt" <= @now AND p0."EndsAt" >= @now AND (p0."MaxRedemptions" IS NULL OR p0."RedeemedCount" < p0."MaxRedemptions")
+          ) AS p2
+          WHERE p2.row <= 1
+      ) AS p3 ON p1."ProductId" = p3."ProductId"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@productIdList='?' (DbType = Object), @weekAgo='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT o."ProductId", COALESCE(sum(o."Quantity"), 0)::int AS "Count"
+      FROM "OrderItems" AS o
+      INNER JOIN "Orders" AS o0 ON o."OrderId" = o0."Id"
+      WHERE o."ProductId" = ANY (@productIdList) AND o0."OrderDate" >= @weekAgo
+      GROUP BY o."ProductId"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid), @monthStart='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId AND o."OrderDate" >= @monthStart
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid), @lastMonthStart='?' (DbType = DateTime), @monthStart='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId AND o."OrderDate" >= @lastMonthStart AND o."OrderDate" < @monthStart
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."Balance", r."LastUpdatedAt", r."NextRewardThreshold", r."RetailerId"
+      FROM "RetailerPoints" AS r
+      WHERE r."RetailerId" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT COALESCE(sum(o."TotalAmountIQD" - o."FinalTotalIQD"), 0.0)
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId AND o."Status" = 4
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT COALESCE(sum(o."FinalTotalIQD"), 0.0)
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId AND o."Status" = 4
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid), @monthStart='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM (
+          SELECT DISTINCT o."MerchantId"
+          FROM "Orders" AS o
+          WHERE o."RetailerId" = @retailerId AND o."OrderDate" >= @monthStart
+      ) AS o0
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid), @monthStart='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM (
+          SELECT DISTINCT o."ProductId"
+          FROM "OrderItems" AS o
+          INNER JOIN "Orders" AS o0 ON o."OrderId" = o0."Id"
+          WHERE o0."RetailerId" = @retailerId AND o0."OrderDate" >= @monthStart
+      ) AS s
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."Label", r."City", r."AddressLine", r."ContactPhone", r."IsDefault"
+      FROM "RetailerAddresses" AS r
+      WHERE r."RetailerId" = @retailerId
+      ORDER BY r."IsDefault" DESC, r."UpdatedAt" DESC
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT d."Id", d."CityName" AS city, d."NeighborhoodName" AS district
+      FROM "DeliveryZones" AS d
+      WHERE d."IsActive"
+      ORDER BY d."CityName", d."NeighborhoodName"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT s."Id", s."Subject", s."Category", CASE s."Priority"
+          WHEN 0 THEN 'Low'
+          WHEN 1 THEN 'Normal'
+          WHEN 2 THEN 'High'
+          WHEN 3 THEN 'Urgent'
+          ELSE s."Priority"::text
+      END AS priority, CASE s."Status"
+          WHEN 0 THEN 'Open'
+          WHEN 1 THEN 'InProgress'
+          WHEN 2 THEN 'WaitingCustomer'
+          WHEN 3 THEN 'Resolved'
+          WHEN 4 THEN 'Closed'
+          ELSE s."Status"::text
+      END AS status, s."OrderId", s."OrderNumber", s."Source", s."AssignedToAdminId", s."CreatedAt", s."UpdatedAt", (
+          SELECT s0."Message"
+          FROM "SupportTicketMessages" AS s0
+          WHERE s."Id" = s0."TicketId" AND NOT (s0."IsInternalNote")
+          ORDER BY s0."CreatedAt" DESC
+          LIMIT 1) AS "lastMessage"
+      FROM "SupportTickets" AS s
+      WHERE s."RetailerId" = @retailerId
+      ORDER BY s."UpdatedAt" DESC
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."Address", u."City", u."DisputeCount", u."IsVerified", u."NeighborhoodZoneId", u."OnTimePaymentRate", u."ReputationScore", u."StoreName", u."TotalOrdersCompleted", u."VerificationStatus"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@p='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber"
+      FROM "Users" AS u
+      WHERE u."Role" = 1 AND u."Id" = @p
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT e."USDtoIQD"
+      FROM "ExchangeRates" AS e
+      ORDER BY e."CreatedAt" DESC
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@productIds='?' (DbType = Object)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit", p."UpdatedAt", p0."Id", p0."MinQuantity", p0."PriceIQD", p0."ProductId"
+      FROM "Products" AS p
+      LEFT JOIN "ProductPriceTiers" AS p0 ON p."Id" = p0."ProductId"
+      WHERE p."Id" = ANY (@productIds) AND p."IsActive"
+      ORDER BY p."Id"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@productIds='?' (DbType = Object), @now='?' (DbType = DateTime)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."CreatedAt", p."DiscountType", p."DiscountValue", p."EndsAt", p."IsActive", p."MaxRedemptions", p."MerchantId", p."ProductId", p."RedeemedCount", p."StartsAt"
+      FROM "Promotions" AS p
+      WHERE p."ProductId" = ANY (@productIds) AND p."IsActive" AND p."StartsAt" <= @now AND p."EndsAt" >= @now AND (p."MaxRedemptions" IS NULL OR p."RedeemedCount" < p."MaxRedemptions")
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@_8__locals1_retailerId='?' (DbType = Guid), @item_ProductId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."AverageOrderIntervalDays", r."AverageQuantity", r."LastOrderedDate", r."ProductId", r."RetailerId", r."TotalOrderCount"
+      FROM "RetailerProductHistories" AS r
+      WHERE r."RetailerId" = @_8__locals1_retailerId AND r."ProductId" = @item_ProductId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (7ms) [Parameters=[@p0='?', @p1='?' (DbType = DateTime), @p2='?' (DbType = Boolean), @p3='?', @p4='?', @p5='?', @p6='?' (DbType = Int32), @p7='?' (DbType = Guid), @p8='?' (DbType = Guid), @p9='?' (DbType = DateTime), @p10='?', @p11='?' (DbType = DateTime), @p12='?', @p13='?' (DbType = Int32), @p14='?' (DbType = Decimal), @p15='?' (DbType = Decimal), @p16='?', @p17='?', @p18='?', @p19='?', @p20='?' (DbType = Guid), @p21='?', @p22='?' (DbType = DateTime), @p23='?', @p24='?' (DbType = Int32), @p25='?' (DbType = Int32), @p26='?' (DbType = Guid), @p27='?' (DbType = DateTime), @p28='?' (DbType = Int32), @p29='?' (DbType = Int32), @p30='?' (DbType = DateTime), @p31='?' (DbType = Decimal), @p33='?' (DbType = Guid), @p32='?' (DbType = Int32), @p35='?' (DbType = Int32), @p34='?' (DbType = Int32), @p36='?' (DbType = Decimal), @p37='?' (DbType = Decimal), @p38='?' (DbType = DateTime), @p39='?' (DbType = Guid), @p40='?' (DbType = Guid), @p41='?' (DbType = Int32), @p42='?' (DbType = Guid), @p43='?' (DbType = Int32), @p44='?' (DbType = Decimal), @p45='?' (DbType = Guid), @p46='?' (DbType = Guid), @p47='?', @p48='?' (DbType = Int32), @p49='?' (DbType = Int32), @p50='?' (DbType = Decimal), @p51='?' (DbType = Int32), @p52='?' (DbType = Decimal)], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "Notifications" ("Body", "CreatedAt", "IsRead", "RelatedEntityId", "RelatedEntityType", "Title", "Type", "UserId")
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7)
+      RETURNING "Id";
+      INSERT INTO "Orders" ("Id", "ActualDeliveryDate", "CancellationReason", "CreatedAt", "DeliveryAddress", "DeliveryZoneId", "ExchangeRateAtCheckout", "FinalTotalIQD", "GuestArea", "GuestRetailerName", "GuestRetailerPhone", "GuestShopName", "MerchantId", "Notes", "OrderDate", "OrderNumber", "PaymentMethod", "PaymentStatus", "RetailerId", "ScheduledDeliveryDate", "Source", "Status", "StatusUpdatedAt", "TotalAmountIQD")
+      VALUES (@p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31);
+      UPDATE "Products" SET "StockQuantity" = @p32
+      WHERE "Id" = @p33;
+      UPDATE "Promotions" SET "RedeemedCount" = @p34
+      WHERE "Id" = @p35;
+      INSERT INTO "RetailerProductHistories" ("AverageOrderIntervalDays", "AverageQuantity", "LastOrderedDate", "ProductId", "RetailerId", "TotalOrderCount")
+      VALUES (@p36, @p37, @p38, @p39, @p40, @p41)
+      RETURNING "Id";
+      INSERT INTO "OrderItems" ("Id", "FulfilledQuantity", "LockedPriceUSD", "OrderId", "ProductId", "ProductName", "Quantity", "RequestedQuantity", "SubtotalIQD", "Unit", "UnitPriceIQD")
+      VALUES (@p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49, @p50, @p51, @p52);
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@p0='?', @p1='?' (DbType = DateTime), @p2='?' (DbType = Boolean), @p3='?', @p4='?', @p5='?', @p6='?' (DbType = Int32), @p7='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "Notifications" ("Body", "CreatedAt", "IsRead", "RelatedEntityId", "RelatedEntityType", "Title", "Type", "UserId")
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7)
+      RETURNING "Id";
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@userId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."CreatedAt", u."DeviceFcmToken", u."Email", u."FullName", u."IsActive", u."PasswordHash", u."PhoneNumber", u."PhotoUrl", u."ReferralCode", u."ReferredByUserId", u."Role", u."UpdatedAt", u."BannerUrl", u."CatalogMode", u."CatalogSlug", u."Merchant_City", u."DeliveryZones", u."IsCatalogActive", u."LogoUrl", u."MinimumOrderValueIQD", u."Merchant_StoreName", u."VerificationDocUrl", u."Merchant_VerificationStatus", u."VerifiedAt", u."WhatsAppNumber", u."Address", u."City", u."DisputeCount", u."IsVerified", u."NeighborhoodZoneId", u."OnTimePaymentRate", u."ReputationScore", u."StoreName", u."TotalOrdersCompleted", u."VerificationStatus", u."Name"
+      FROM "Users" AS u
+      WHERE u."Id" = @userId
+      LIMIT 1
+info: Karum.Api.Services.NotificationDeliveryService[0]
+      User a1000000-0000-0000-0000-000000000001 has no FCM token. Notification saved to DB only.
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT r."Id", r."Balance", r."LastUpdatedAt", r."NextRewardThreshold", r."RetailerId"
+      FROM "RetailerPoints" AS r
+      WHERE r."RetailerId" = @retailerId
+      LIMIT 1
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerId='?' (DbType = Guid), @p2='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT o0."Id", o0."OrderNumber", o0."OrderDate", o0."TotalAmountIQD", o0."FinalTotalIQD", CASE o0."Status"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Accepted'
+          WHEN 2 THEN 'Preparing'
+          WHEN 3 THEN 'OutForDelivery'
+          WHEN 4 THEN 'Delivered'
+          WHEN 5 THEN 'Cancelled'
+          WHEN 6 THEN 'Disputed'
+          ELSE o0."Status"::text
+      END, o0."StatusUpdatedAt", CASE o0."PaymentMethod"
+          WHEN 0 THEN 'COD'
+          WHEN 1 THEN 'Credit'
+          WHEN 2 THEN 'Wallet'
+          ELSE o0."PaymentMethod"::text
+      END, CASE o0."PaymentStatus"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Paid'
+          WHEN 2 THEN 'Overdue'
+          ELSE o0."PaymentStatus"::text
+      END, u0."Merchant_StoreName", u0."LogoUrl", (
+          SELECT count(*)::int
+          FROM "OrderItems" AS o1
+          WHERE o0."Id" = o1."OrderId"), u0."Id", s."ProductId", s."ProductName", s."Unit", s."Quantity", s."UnitPriceIQD", s."SubtotalIQD", s."ImageUrl", s."Id", s."Id0"
+      FROM (
+          SELECT o."Id", o."FinalTotalIQD", o."MerchantId", o."OrderDate", o."OrderNumber", o."PaymentMethod", o."PaymentStatus", o."Status", o."StatusUpdatedAt", o."TotalAmountIQD"
+          FROM "Orders" AS o
+          WHERE o."RetailerId" = @retailerId
+          ORDER BY o."OrderDate" DESC
+          LIMIT @p2 OFFSET @p
+      ) AS o0
+      INNER JOIN (
+          SELECT u."Id", u."LogoUrl", u."Merchant_StoreName"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON o0."MerchantId" = u0."Id"
+      LEFT JOIN (
+          SELECT o2."ProductId", o2."ProductName", CASE o2."Unit"
+              WHEN 0 THEN 'Piece'
+              WHEN 1 THEN 'Carton'
+              WHEN 2 THEN 'Kilogram'
+              WHEN 3 THEN 'Dozen'
+              WHEN 4 THEN 'Box'
+              ELSE o2."Unit"::text
+          END AS "Unit", o2."Quantity", o2."UnitPriceIQD", o2."SubtotalIQD", p."ImageUrl", o2."Id", p."Id" AS "Id0", o2."OrderId"
+          FROM "OrderItems" AS o2
+          INNER JOIN "Products" AS p ON o2."ProductId" = p."Id"
+      ) AS s ON o0."Id" = s."OrderId"
+      ORDER BY o0."OrderDate" DESC, o0."Id", u0."Id", s."Id"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@p0='?' (DbType = Guid), @p1='?' (DbType = DateTime), @p2='?', @p3='?' (DbType = Guid), @p4='?' (DbType = Int32), @p5='?' (DbType = Guid), @p6='?' (DbType = Int32), @p7='?' (DbType = Guid), @p8='?' (DbType = Int32), @p9='?' (DbType = DateTime), @p10='?' (DbType = Int32), @p11='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "PointsTransactions" ("Id", "CreatedAt", "Description", "OrderId", "Points", "RetailerId", "Type")
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6);
+      INSERT INTO "RetailerPoints" ("Id", "Balance", "LastUpdatedAt", "NextRewardThreshold", "RetailerId")
+      VALUES (@p7, @p8, @p9, @p10, @p11);
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+warn: Karum.Api.Services.NotificationDeliveryService[0]
+      FirebaseAdmin could not be initialized using default credentials: One or more errors occurred. (Your default credentials were not found. To set up Application Default Credentials, see https://cloud.google.com/docs/authentication/external/set-up-adc.)
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT count(*)::int
+      FROM "Orders" AS o
+      WHERE o."RetailerId" = @retailerId
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@retailerId='?' (DbType = Guid), @p2='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT o0."Id", o0."OrderNumber", o0."OrderDate", o0."TotalAmountIQD", o0."FinalTotalIQD", CASE o0."Status"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Accepted'
+          WHEN 2 THEN 'Preparing'
+          WHEN 3 THEN 'OutForDelivery'
+          WHEN 4 THEN 'Delivered'
+          WHEN 5 THEN 'Cancelled'
+          WHEN 6 THEN 'Disputed'
+          ELSE o0."Status"::text
+      END, o0."StatusUpdatedAt", CASE o0."PaymentMethod"
+          WHEN 0 THEN 'COD'
+          WHEN 1 THEN 'Credit'
+          WHEN 2 THEN 'Wallet'
+          ELSE o0."PaymentMethod"::text
+      END, CASE o0."PaymentStatus"
+          WHEN 0 THEN 'Pending'
+          WHEN 1 THEN 'Paid'
+          WHEN 2 THEN 'Overdue'
+          ELSE o0."PaymentStatus"::text
+      END, u0."Merchant_StoreName", u0."LogoUrl", (
+          SELECT count(*)::int
+          FROM "OrderItems" AS o1
+          WHERE o0."Id" = o1."OrderId"), u0."Id", s."ProductId", s."ProductName", s."Unit", s."Quantity", s."UnitPriceIQD", s."SubtotalIQD", s."ImageUrl", s."Id", s."Id0"
+      FROM (
+          SELECT o."Id", o."FinalTotalIQD", o."MerchantId", o."OrderDate", o."OrderNumber", o."PaymentMethod", o."PaymentStatus", o."Status", o."StatusUpdatedAt", o."TotalAmountIQD"
+          FROM "Orders" AS o
+          WHERE o."RetailerId" = @retailerId
+          ORDER BY o."OrderDate" DESC
+          LIMIT @p2 OFFSET @p
+      ) AS o0
+      INNER JOIN (
+          SELECT u."Id", u."LogoUrl", u."Merchant_StoreName"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON o0."MerchantId" = u0."Id"
+      LEFT JOIN (
+          SELECT o2."ProductId", o2."ProductName", CASE o2."Unit"
+              WHEN 0 THEN 'Piece'
+              WHEN 1 THEN 'Carton'
+              WHEN 2 THEN 'Kilogram'
+              WHEN 3 THEN 'Dozen'
+              WHEN 4 THEN 'Box'
+              ELSE o2."Unit"::text
+          END AS "Unit", o2."Quantity", o2."UnitPriceIQD", o2."SubtotalIQD", p."ImageUrl", o2."Id", p."Id" AS "Id0", o2."OrderId"
+          FROM "OrderItems" AS o2
+          INNER JOIN "Products" AS p ON o2."ProductId" = p."Id"
+      ) AS s ON o0."Id" = s."OrderId"
+      ORDER BY o0."OrderDate" DESC, o0."Id", u0."Id", s."Id"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerZoneId_Value='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."Merchant_StoreName" AS "StoreName", u."Email", u."MinimumOrderValueIQD", u."PhotoUrl", u."LogoUrl", u."BannerUrl", u."PhoneNumber", u."Merchant_City" AS "City", CASE u."Merchant_VerificationStatus"
+          WHEN 0 THEN 'Unverified'
+          WHEN 1 THEN 'Pending'
+          WHEN 2 THEN 'Verified'
+          WHEN 3 THEN 'Premium'
+          WHEN 4 THEN 'Rejected'
+          ELSE COALESCE(u."Merchant_VerificationStatus"::text, '')
+      END AS "VerificationStatus"
+      FROM "Users" AS u
+      WHERE u."Role" = 1 AND u."IsActive" AND @retailerZoneId_Value = ANY (u."DeliveryZones")
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (3ms) [Parameters=[@since='?' (DbType = DateTime), @retailerZoneId_Value='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."NameAr" AS term, COALESCE(sum(o."Quantity"), 0)::int AS qty
+      FROM "OrderItems" AS o
+      INNER JOIN "Orders" AS o0 ON o."OrderId" = o0."Id"
+      INNER JOIN "Products" AS p ON o."ProductId" = p."Id"
+      INNER JOIN (
+          SELECT u."Id", u."IsActive", u."DeliveryZones"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON p."MerchantId" = u0."Id"
+      WHERE o0."OrderDate" >= @since AND o0."Status" <> 5 AND p."IsActive" AND p."StockQuantity" > 0 AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones")
+      GROUP BY p."NameAr"
+      ORDER BY COALESCE(sum(o."Quantity"), 0)::int DESC
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerZoneId_Value='?' (DbType = Int32), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."NameAr"
+      FROM "Products" AS p
+      INNER JOIN (
+          SELECT u."Id", u."IsActive", u."DeliveryZones"
+          FROM "Users" AS u
+          WHERE u."Role" = 1
+      ) AS u0 ON p."MerchantId" = u0."Id"
+      WHERE p."IsActive" AND p."StockQuantity" > 0 AND u0."IsActive" AND @retailerZoneId_Value = ANY (u0."DeliveryZones") AND btrim(p."NameAr", E' \t\n\r') <> ''
+      ORDER BY p."IsFeatured" DESC, p."StockQuantity" DESC
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@retailerId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT u."NeighborhoodZoneId"
+      FROM "Users" AS u
+      WHERE u."Role" = 2 AND u."Id" = @retailerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@_8__locals1_id='?' (DbType = Guid), @retailerZoneId_Value='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Id", u."Merchant_StoreName" AS "StoreName", u."LogoUrl", u."BannerUrl", u."PhoneNumber", u."WhatsAppNumber", u."Merchant_City" AS "City", u."MinimumOrderValueIQD", CASE u."Merchant_VerificationStatus"
+          WHEN 0 THEN 'Unverified'
+          WHEN 1 THEN 'Pending'
+          WHEN 2 THEN 'Verified'
+          WHEN 3 THEN 'Premium'
+          WHEN 4 THEN 'Rejected'
+          ELSE COALESCE(u."Merchant_VerificationStatus"::text, '')
+      END AS "VerificationStatus", u."VerifiedAt"
+      FROM "Users" AS u
+      WHERE u."Role" = 1 AND u."Id" = @_8__locals1_id AND u."IsActive" AND @retailerZoneId_Value = ANY (u."DeliveryZones")
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[@_8__locals1_merchantId='?' (DbType = Guid), @retailerZoneId_Value='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT u."Merchant_StoreName" AS "StoreName"
+      FROM "Users" AS u
+      WHERE u."Role" = 1 AND u."Id" = @_8__locals1_merchantId AND u."IsActive" AND @retailerZoneId_Value = ANY (u."DeliveryZones")
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@_8__locals1_id='?' (DbType = Guid), @p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."NameAr", p."NameEn", p."Category", p."SubCategory", p."BasePriceIQD", p."BasePriceUSD", p."ImageUrl", CASE p."Unit"
+          WHEN 0 THEN 'Piece'
+          WHEN 1 THEN 'Carton'
+          WHEN 2 THEN 'Kilogram'
+          WHEN 3 THEN 'Dozen'
+          WHEN 4 THEN 'Box'
+          ELSE p."Unit"::text
+      END AS "Unit", p."StockQuantity", p."MinOrderQuantity", p."IsFeatured"
+      FROM "Products" AS p
+      WHERE p."MerchantId" = @_8__locals1_id AND p."IsActive"
+      ORDER BY p."IsFeatured" DESC, p."CreatedAt" DESC
+      LIMIT @p
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@_8__locals1_merchantId='?' (DbType = Guid)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."AverageDailySales", p."BasePriceIQD", p."BasePriceUSD", p."Category", p."CreatedAt", p."Description", p."ImageUrl", p."IsActive", p."IsFeatured", p."MerchantId", p."MinOrderQuantity", p."NameAr", p."NameEn", p."ReorderPoint", p."StockQuantity", p."SubCategory", p."Unit", p."UpdatedAt", p0."Id", p0."MinQuantity", p0."PriceIQD", p0."ProductId"
+      FROM "Products" AS p
+      LEFT JOIN "ProductPriceTiers" AS p0 ON p."Id" = p0."ProductId"
+      WHERE p."MerchantId" = @_8__locals1_merchantId AND p."IsActive"
+      ORDER BY p."IsFeatured" DESC, p."CreatedAt" DESC, p."Id"

@@ -22,7 +22,7 @@ dependencies:
 
   # Local storage
   shared_preferences: ^2.2.3
-  flutter_secure_storage: ^9.0.0
+  flutter_secure_storage: ^10.3.0
   hive_flutter: ^1.1.0
 
   # Navigation
@@ -40,8 +40,7 @@ dependencies:
   signalr_netcore: ^1.4.4
 
 dependency_overrides:
-  # 3.1.2 has an FFI compile bug on non-Windows platforms; 3.1.1 is clean
-  flutter_secure_storage_windows: 3.1.1
+  flutter_secure_storage_windows: ^4.2.2
 
 dev_dependencies:
   flutter_test:

@@ -27,16 +27,16 @@ class _CompactCard extends StatelessWidget {
     return Pressable(
       onTap: () => context.push('/merchant/${merchant.id}'),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppTheme.spaceMd),
         decoration: BoxDecoration(
           color: AppTheme.surface,
           border: Border.all(color: AppTheme.line),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         ),
         child: Row(
           children: [
             MerchantLogo(merchant: merchant, size: 46),
-            const SizedBox(width: 11),
+            const SizedBox(width: AppTheme.spaceMd),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,41 +46,64 @@ class _CompactCard extends StatelessWidget {
                       Text(
                         merchant.short,
                         style: AppTheme.cairo(
-                          fontSize: 13, fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       if (merchant.verified) ...[
                         const SizedBox(width: 6),
-                        const Icon(Icons.verified, size: 12, color: AppTheme.blue),
+                        const Icon(
+                          Icons.verified,
+                          size: 12,
+                          color: AppTheme.blue,
+                        ),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: AppTheme.spaceXs),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 10, color: AppTheme.ink3),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 10,
+                        color: AppTheme.ink3,
+                      ),
                       const SizedBox(width: 2),
                       Flexible(
                         child: Text(
                           merchant.city,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3),
+                          style: AppTheme.cairo(
+                            fontSize: 10.5,
+                            color: AppTheme.ink3,
+                          ),
                         ),
                       ),
                       Container(
-                        width: 2, height: 2,
-                        margin: const EdgeInsets.symmetric(horizontal: 5),
+                        width: 2,
+                        height: 2,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: AppTheme.spaceXs,
+                        ),
                         decoration: const BoxDecoration(
-                          color: AppTheme.ink4, shape: BoxShape.circle,
+                          color: AppTheme.ink4,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                      const Icon(Icons.schedule, size: 10, color: AppTheme.ink3),
+                      const Icon(
+                        Icons.schedule,
+                        size: 10,
+                        color: AppTheme.ink3,
+                      ),
                       const SizedBox(width: 2),
                       Flexible(
                         child: Text(
                           merchant.delivery,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3),
+                          style: AppTheme.cairo(
+                            fontSize: 10.5,
+                            color: AppTheme.ink3,
+                          ),
                         ),
                       ),
                     ],
@@ -95,7 +118,8 @@ class _CompactCard extends StatelessWidget {
                 Text(
                   arnFormat(merchant.rating),
                   style: AppTheme.mono(
-                    fontSize: 12, fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
@@ -116,11 +140,11 @@ class _FullCard extends StatelessWidget {
     return Pressable(
       onTap: () => context.push('/merchant/${merchant.id}'),
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppTheme.spaceLg),
         decoration: BoxDecoration(
           color: AppTheme.surface,
           border: Border.all(color: AppTheme.line),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         ),
         child: Stack(
           children: [
@@ -131,7 +155,7 @@ class _FullCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     MerchantLogo(merchant: merchant, size: 56),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppTheme.spaceMd),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(
@@ -145,50 +169,71 @@ class _FullCard extends StatelessWidget {
                                 Text(
                                   merchant.short,
                                   style: AppTheme.cairo(
-                                    fontSize: 14, fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
                                     height: 1.25,
                                   ),
                                 ),
                                 if (merchant.verified) ...[
                                   const SizedBox(width: 6),
-                                  const Icon(Icons.verified, size: 13, color: AppTheme.blue),
+                                  const Icon(
+                                    Icons.verified,
+                                    size: 13,
+                                    color: AppTheme.blue,
+                                  ),
                                 ],
                               ],
                             ),
                             const SizedBox(height: 3),
                             Row(
                               children: [
-                                const Icon(Icons.location_on_outlined, size: 10, color: AppTheme.ink3),
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 10,
+                                  color: AppTheme.ink3,
+                                ),
                                 const SizedBox(width: 2),
                                 Flexible(
                                   child: Text(
                                     merchant.city,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTheme.cairo(fontSize: 11, color: AppTheme.ink3),
+                                    style: AppTheme.cairo(
+                                      fontSize: 11,
+                                      color: AppTheme.ink3,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: AppTheme.spaceSm),
                             Wrap(
                               spacing: 6,
                               runSpacing: 4,
-                              children: merchant.tags.take(3).map((tag) =>
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.surface3,
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: Text(
-                                    tag,
-                                    style: AppTheme.cairo(
-                                      fontSize: 10, color: AppTheme.ink2,
-                                      fontWeight: FontWeight.w600,
+                              children: merchant.tags
+                                  .take(3)
+                                  .map(
+                                    (tag) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.surface3,
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.radiusSm,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        tag,
+                                        style: AppTheme.cairo(
+                                          fontSize: 10,
+                                          color: AppTheme.ink2,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ).toList(),
+                                  )
+                                  .toList(),
                             ),
                           ],
                         ),
@@ -196,20 +241,27 @@ class _FullCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppTheme.spaceMd),
                 // Stats strip
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.surface2,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   ),
                   child: Row(
                     children: [
                       _Stat(
                         label: 'التقييم',
                         value: arnFormat(merchant.rating),
-                        icon: const Icon(Icons.star_rounded, size: 11, color: AppTheme.gold),
+                        icon: const Icon(
+                          Icons.star_rounded,
+                          size: 11,
+                          color: AppTheme.gold,
+                        ),
                         showBorder: true,
                       ),
                       _Stat(
@@ -229,21 +281,24 @@ class _FullCard extends StatelessWidget {
             ),
             if (merchant.premier)
               Positioned(
-                top: 0, right: 0,
+                top: 0,
+                right: 0,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
                   decoration: const BoxDecoration(
                     color: AppTheme.ink,
                     borderRadius: BorderRadius.only(
-                      topRight: Radius.circular(16),
-                      bottomLeft: Radius.circular(8),
+                      topRight: Radius.circular(AppTheme.radiusLg),
+                      bottomLeft: Radius.circular(AppTheme.radiusSm),
                     ),
                   ),
                   child: Text(
                     'PREMIER ★',
                     style: AppTheme.mono(
-                      fontSize: 9, fontWeight: FontWeight.w700,
-                      color: Colors.white, letterSpacing: 0.5,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
@@ -283,7 +338,11 @@ class _Stat extends StatelessWidget {
           children: [
             Text(
               label,
-              style: AppTheme.cairo(fontSize: 9.5, color: AppTheme.ink3, fontWeight: FontWeight.w600),
+              style: AppTheme.cairo(
+                fontSize: 9.5,
+                color: AppTheme.ink3,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 2),
             Row(
@@ -296,7 +355,8 @@ class _Stat extends StatelessWidget {
                     value,
                     textAlign: TextAlign.center,
                     style: AppTheme.cairo(
-                      fontSize: 11.5, fontWeight: FontWeight.w800,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

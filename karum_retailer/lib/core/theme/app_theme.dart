@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,15 +11,15 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: const ColorScheme.light(
-        primary:          AppColors.brand,
-        onPrimary:        Colors.white,
-        secondary:        AppColors.brand2,
-        onSecondary:      Colors.white,
-        surface:          AppColors.surface,
-        onSurface:        AppColors.ink,
-        error:            AppColors.red,
-        onError:          Colors.white,
-        outline:          AppColors.line,
+        primary: AppColors.primary,
+        onPrimary: Colors.white,
+        secondary: AppColors.secondary,
+        onSecondary: Colors.white,
+        surface: AppColors.surface,
+        onSurface: AppColors.ink,
+        error: AppColors.red,
+        onError: Colors.white,
+        outline: AppColors.line,
         surfaceContainerHighest: AppColors.surface3,
       ),
       scaffoldBackgroundColor: AppColors.bg,
@@ -26,10 +27,9 @@ abstract final class AppTheme {
     );
 
     return base.copyWith(
-      textTheme: GoogleFonts.cairoTextTheme(base.textTheme).apply(
-        bodyColor: AppColors.ink,
-        displayColor: AppColors.ink,
-      ),
+      textTheme: GoogleFonts.cairoTextTheme(
+        base.textTheme,
+      ).apply(bodyColor: AppColors.ink, displayColor: AppColors.ink),
 
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.bg,
@@ -62,22 +62,28 @@ abstract final class AppTheme {
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.brand,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: GoogleFonts.cairo(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.ink,
+          foregroundColor: AppColors.primary,
           side: const BorderSide(color: AppColors.line),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.cairo(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
 
@@ -94,15 +100,18 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.allInput,
-          borderSide: const BorderSide(color: AppColors.ink, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.secondary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         hintStyle: GoogleFonts.cairo(fontSize: 13, color: AppColors.ink3),
       ),
 
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.brand,
+        selectedItemColor: AppColors.secondary,
         unselectedItemColor: AppColors.ink3,
         elevation: 0,
         type: BottomNavigationBarType.fixed,
@@ -112,16 +121,23 @@ abstract final class AppTheme {
 
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surface,
-        selectedColor: AppColors.ink,
+        selectedColor: AppColors.secondary,
         side: const BorderSide(color: AppColors.line),
-        labelStyle: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.w600),
+        labelStyle: GoogleFonts.cairo(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
         shape: const StadiumBorder(),
       ),
 
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.ink,
-        contentTextStyle: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+        contentTextStyle: GoogleFonts.cairo(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
         shape: const StadiumBorder(),
         behavior: SnackBarBehavior.floating,
       ),
@@ -137,7 +153,7 @@ abstract final class AppTheme {
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS:     CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         },
       ),
     );

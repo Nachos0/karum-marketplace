@@ -55,7 +55,11 @@ const PERMISSIONS: Record<string, string[]> = {
 }
 
 export function getDisplayRole(): string {
-  return localStorage.getItem(ROLE_KEY) ?? 'SuperAdmin'
+  const raw = localStorage.getItem(ROLE_KEY) ?? 'SuperAdmin'
+  // Safety fallback: if role label doesn't match known keys, keep full access
+  if (raw === 'SuperAdmin') return raw
+  if (raw in ALLOWED_ROUTES || raw in PERMISSIONS) return raw
+  return 'SuperAdmin'
 }
 
 export function canAccessRoute(path: string): boolean {

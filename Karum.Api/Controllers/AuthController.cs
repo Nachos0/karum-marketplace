@@ -11,6 +11,7 @@ using Karum.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Karum.Api.Controllers
 {
@@ -30,6 +31,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpPost("send-otp")]
+        [EnableRateLimiting("auth-send-otp")]
         public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request)
         {
             var sw = Stopwatch.StartNew();
@@ -75,6 +77,7 @@ namespace Karum.Api.Controllers
         }
 
         [HttpPost("verify-otp")]
+        [EnableRateLimiting("auth-verify-otp")]
         public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request)
         {
             var sw = Stopwatch.StartNew();

@@ -1,42 +1,44 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  // Canvas / background
-  static const bg         = Color(0xFFF4F1EC);
+  // Brand
+  static const primary = Color(0xFF1B294B);
+  static const secondary = Color(0xFFC68346);
 
-  // Surfaces
-  static const surface    = Color(0xFFFFFFFF);
-  static const surface2   = Color(0xFFF4F1EC);
-  static const surface3   = Color(0xFFEFEBE3);
+  // Canvas / surfaces
+  static const bg = Color(0xFFF8FAFC);
+  static const surface = Color(0xFFFFFFFF);
+  static const surface2 = Color(0xFFF1F5F9);
+  static const surface3 = Color(0xFFE2E8F0);
 
   // Ink (text hierarchy)
-  static const ink        = Color(0xFF14120F);
-  static const ink2       = Color(0xFF3A352C);
-  static const ink3       = Color(0xFF7A7264);
-  static const ink4       = Color(0xFFA89E8E);
+  static const ink = Color(0xFF111827);
+  static const ink2 = Color(0xFF334155);
+  static const ink3 = Color(0xFF64748B);
+  static const ink4 = Color(0xFF94A3B8);
 
   // Lines / dividers
-  static const line       = Color(0xFFE8E2D4);
-  static const line2      = Color(0xFFF0EBDF);
+  static const line = Color(0xFFE5E7EB);
+  static const line2 = Color(0xFFF1F5F9);
 
-  // Brand (copper)
-  static const brand      = Color(0xFFB85A2C);
-  static const brand2     = Color(0xFF9A4A21);
-  static const brand3     = Color(0xFF7A3818);
-  static const brandTint  = Color(0xFFFBEFE3);
-  static const brandSoft  = Color(0xFFF3E0D2);
+  // Brand aliases for compatibility
+  static const brand = secondary;
+  static const brand2 = Color(0xFFAD6D34);
+  static const brand3 = Color(0xFF8E5726);
+  static const brandTint = Color(0xFFF8EFE5);
+  static const brandSoft = Color(0xFFEDD9C4);
 
   // Semantic
-  static const green      = Color(0xFF177348);
-  static const greenSoft  = Color(0xFFDCEDE2);
-  static const amber      = Color(0xFFA6691A);
-  static const amberSoft  = Color(0xFFF4E4C8);
-  static const red        = Color(0xFFA4221E);
-  static const redSoft    = Color(0xFFF1D6D3);
-  static const blue       = Color(0xFF1F5FCF);
-  static const blueSoft   = Color(0xFFDDE7FA);
-  static const gold       = Color(0xFFC28B2D);
+  static const green = Color(0xFF16A34A);
+  static const greenSoft = Color(0xFFDCFCE7);
+  static const amber = Color(0xFFF59E0B);
+  static const amberSoft = Color(0xFFFEF3C7);
+  static const red = Color(0xFFDC2626);
+  static const redSoft = Color(0xFFFEE2E2);
+  static const blue = Color(0xFF1F5FCF);
+  static const blueSoft = Color(0xFFDDE7FA);
+  static const gold = Color(0xFFC28B2D);
 
   // Countdown coral (≤5s on confirm order screen)
-  static const coral      = Color(0xFFFF7A5C);
+  static const coral = Color(0xFFFF7A5C);
 }

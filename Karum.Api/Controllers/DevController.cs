@@ -1,11 +1,13 @@
 using Karum.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Karum.Api.Controllers
 {
     [ApiController]
     [Route("dev")]
+    [Authorize(Roles = "SuperAdmin")]
     public class DevController : ControllerBase
     {
         private readonly IErrorLogService _errorLogService;

@@ -28,7 +28,12 @@ class ItemCard extends ConsumerWidget {
     final qty = ref.watch(cartProvider.select((s) => s.getQty(product.id)));
 
     if (variant == ItemCardVariant.list) {
-      return _ListCard(product: product, qty: qty, merchant: merchant, merchantTag: merchantTag);
+      return _ListCard(
+        product: product,
+        qty: qty,
+        merchant: merchant,
+        merchantTag: merchantTag,
+      );
     }
     return _GridCard(product: product, qty: qty, merchant: merchant);
   }
@@ -41,20 +46,28 @@ class _GridCard extends ConsumerStatefulWidget {
   final int qty;
   final Merchant? merchant;
   const _GridCard({required this.product, required this.qty, this.merchant});
-  @override ConsumerState<_GridCard> createState() => _GridCardState();
+  @override
+  ConsumerState<_GridCard> createState() => _GridCardState();
 }
 
-class _GridCardState extends ConsumerState<_GridCard> with SingleTickerProviderStateMixin {
+class _GridCardState extends ConsumerState<_GridCard>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _addCtrl;
 
   @override
   void initState() {
     super.initState();
-    _addCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+    _addCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+    );
   }
 
   @override
-  void dispose() { _addCtrl.dispose(); super.dispose(); }
+  void dispose() {
+    _addCtrl.dispose();
+    super.dispose();
+  }
 
   void _onAdd() {
     final m = widget.merchant ?? _minimalMerchant(widget.product);
@@ -73,7 +86,7 @@ class _GridCardState extends ConsumerState<_GridCard> with SingleTickerProviderS
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(color: AppTheme.line),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -86,39 +99,59 @@ class _GridCardState extends ConsumerState<_GridCard> with SingleTickerProviderS
                 children: [
                   Positioned.fill(
                     child: Center(
-                      child: Text(p.emoji, style: const TextStyle(fontSize: 62)),
+                      child: Text(
+                        p.emoji,
+                        style: const TextStyle(fontSize: 62),
+                      ),
                     ),
                   ),
                   Positioned(
-                    top: 8, left: 8,
+                    top: AppTheme.spaceSm,
+                    left: AppTheme.spaceSm,
                     child: qty > 0
                         ? Transform.scale(
                             scale: 0.80,
                             alignment: Alignment.topLeft,
                             child: QtyStepper(
                               qty: qty,
-                              onChange: (v) => ref.read(cartProvider.notifier).setQty(p.id, v),
+                              onChange: (v) => ref
+                                  .read(cartProvider.notifier)
+                                  .setQty(p.id, v),
                             ),
                           )
                         : AnimatedBuilder(
                             animation: _addCtrl,
                             builder: (_, __) {
-                              final bounce = 1.0 + 0.22 * (0.5 - (_addCtrl.value - 0.5).abs()) * 2;
+                              final bounce =
+                                  1.0 +
+                                  0.22 *
+                                      (0.5 - (_addCtrl.value - 0.5).abs()) *
+                                      2;
                               return GestureDetector(
                                 onTap: _onAdd,
                                 child: Transform.scale(
                                   scale: bounce.clamp(1.0, 1.22),
                                   child: Container(
-                                    width: 30, height: 30,
+                                    width: 30,
+                                    height: 30,
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       shape: BoxShape.circle,
-                                      boxShadow: [BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.14),
-                                        blurRadius: 6, offset: const Offset(0, 2),
-                                      )],
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
                                     ),
-                                    child: const Icon(Icons.add, color: AppTheme.ink, size: 16),
+                                    child: const Icon(
+                                      Icons.add,
+                                      color: AppTheme.ink,
+                                      size: 16,
+                                    ),
                                   ),
                                 ),
                               );
@@ -130,7 +163,12 @@ class _GridCardState extends ConsumerState<_GridCard> with SingleTickerProviderS
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 7, 10, 10),
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.spaceSm,
+                  AppTheme.spaceSm,
+                  AppTheme.spaceSm,
+                  AppTheme.spaceSm,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,39 +179,70 @@ class _GridCardState extends ConsumerState<_GridCard> with SingleTickerProviderS
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Flexible(
-                          child: Text(fmtIQD(p.price),
-                              style: AppTheme.mono(fontSize: 14, fontWeight: FontWeight.w900)),
+                          child: Text(
+                            fmtIQD(p.price),
+                            style: AppTheme.mono(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 3),
-                        Text('د.ع', style: AppTheme.cairo(fontSize: 9, color: AppTheme.ink3)),
+                        Text(
+                          'د.ع',
+                          style: AppTheme.cairo(
+                            fontSize: 9,
+                            color: AppTheme.ink3,
+                          ),
+                        ),
                         if (p.was != null) ...[
                           const SizedBox(width: 5),
                           Flexible(
-                            child: Text(fmtIQD(p.was!),
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.mono(fontSize: 9.5, color: AppTheme.ink4)
-                                    .copyWith(decoration: TextDecoration.lineThrough)),
+                            child: Text(
+                              fmtIQD(p.was!),
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  AppTheme.mono(
+                                    fontSize: 9.5,
+                                    color: AppTheme.ink4,
+                                  ).copyWith(
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                            ),
                           ),
                         ],
                       ],
                     ),
                     if (p.discount != null) ...[
                       const SizedBox(height: 1),
-                      Text('خصم ${arnFormat(p.discount!)}٪',
-                          style: AppTheme.cairo(fontSize: 10, fontWeight: FontWeight.w700,
-                              color: AppTheme.green)),
+                      Text(
+                        'خصم ${arnFormat(p.discount!)}٪',
+                        style: AppTheme.cairo(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.green,
+                        ),
+                      ),
                     ],
                     const SizedBox(height: 4),
                     Expanded(
-                      child: Text(p.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.cairo(fontSize: 11.5, fontWeight: FontWeight.w700,
-                              color: AppTheme.ink, height: 1.25)),
+                      child: Text(
+                        p.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.cairo(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.ink,
+                          height: 1.25,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 2),
-                    Text(p.unit,
-                        style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3)),
+                    Text(
+                      p.unit,
+                      style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3),
+                    ),
                   ],
                 ),
               ),
@@ -193,7 +262,12 @@ class _ListCard extends ConsumerWidget {
   final Merchant? merchant;
   final bool merchantTag;
 
-  const _ListCard({required this.product, required this.qty, this.merchant, this.merchantTag = false});
+  const _ListCard({
+    required this.product,
+    required this.qty,
+    this.merchant,
+    this.merchantTag = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -207,39 +281,68 @@ class _ListCard extends ConsumerWidget {
         decoration: BoxDecoration(
           color: AppTheme.surface,
           border: Border.all(color: AppTheme.line),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         ),
         child: Row(
           children: [
             Container(
-              width: 64, height: 64,
+              width: 64,
+              height: 64,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                   colors: [mc.withValues(alpha: 0.1), Colors.white],
                 ),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
-              child: Center(child: Text(p.emoji, style: const TextStyle(fontSize: 30))),
+              child: Center(
+                child: Text(p.emoji, style: const TextStyle(fontSize: 30)),
+              ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppTheme.spaceSm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: AppTheme.cairo(fontSize: 12.5, fontWeight: FontWeight.w700,
-                          color: AppTheme.ink, height: 1.3)),
+                  Text(
+                    p.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.cairo(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.ink,
+                      height: 1.3,
+                    ),
+                  ),
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text(p.unit, style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
+                      Text(
+                        p.unit,
+                        style: AppTheme.cairo(
+                          fontSize: 10.5,
+                          color: AppTheme.ink3,
+                        ),
+                      ),
                       if (merchantTag && merchant != null) ...[
-                        Container(width: 2, height: 2,
-                            margin: const EdgeInsets.symmetric(horizontal: 5),
-                            decoration: const BoxDecoration(color: AppTheme.ink4, shape: BoxShape.circle)),
-                        Text(merchant!.short,
-                            style: AppTheme.cairo(fontSize: 10.5, color: AppTheme.ink3)),
+                        Container(
+                          width: 2,
+                          height: 2,
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: const BoxDecoration(
+                            color: AppTheme.ink4,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Text(
+                          merchant!.short,
+                          style: AppTheme.cairo(
+                            fontSize: 10.5,
+                            color: AppTheme.ink3,
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -248,21 +351,41 @@ class _ListCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(fmtIQD(p.price),
-                          style: AppTheme.mono(fontSize: 14, fontWeight: FontWeight.w800)),
+                      Text(
+                        fmtIQD(p.price),
+                        style: AppTheme.mono(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       const SizedBox(width: 3),
-                      Text('د.ع', style: AppTheme.cairo(fontSize: 10, color: AppTheme.ink3)),
+                      Text(
+                        'د.ع',
+                        style: AppTheme.cairo(
+                          fontSize: 10,
+                          color: AppTheme.ink3,
+                        ),
+                      ),
                       if (p.was != null) ...[
                         const SizedBox(width: 6),
-                        Text(fmtIQD(p.was!),
-                            style: AppTheme.mono(fontSize: 10.5, color: AppTheme.ink4)
-                                .copyWith(decoration: TextDecoration.lineThrough)),
+                        Text(
+                          fmtIQD(p.was!),
+                          style: AppTheme.mono(
+                            fontSize: 10.5,
+                            color: AppTheme.ink4,
+                          ).copyWith(decoration: TextDecoration.lineThrough),
+                        ),
                       ],
                       if (p.discount != null) ...[
                         const SizedBox(width: 6),
-                        Text('خصم ${arnFormat(p.discount!)}٪',
-                            style: AppTheme.cairo(fontSize: 10, fontWeight: FontWeight.w700,
-                                color: AppTheme.green)),
+                        Text(
+                          'خصم ${arnFormat(p.discount!)}٪',
+                          style: AppTheme.cairo(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.green,
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -271,16 +394,28 @@ class _ListCard extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             qty > 0
-                ? QtyStepper(qty: qty, onChange: (v) => ref.read(cartProvider.notifier).setQty(p.id, v))
+                ? QtyStepper(
+                    qty: qty,
+                    onChange: (v) =>
+                        ref.read(cartProvider.notifier).setQty(p.id, v),
+                  )
                 : GestureDetector(
                     onTap: () {
                       final m = merchant ?? _minimalMerchant(p);
                       ref.read(cartProvider.notifier).addProduct(p, m);
                     },
                     child: Container(
-                      width: 30, height: 30,
-                      decoration: const BoxDecoration(color: AppTheme.brand, shape: BoxShape.circle),
-                      child: const Icon(Icons.add, color: Colors.white, size: 15),
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.add,
+                        color: Colors.white,
+                        size: 15,
+                      ),
                     ),
                   ),
           ],
@@ -292,9 +427,19 @@ class _ListCard extends ConsumerWidget {
 
 // Builds a minimal Merchant when we only have product data (no full merchant object).
 Merchant _minimalMerchant(Product p) => Merchant(
-  id: p.merchant, name: p.brand, short: p.brand,
+  id: p.merchant,
+  name: p.brand,
+  short: p.brand,
   initial: p.brand.isNotEmpty ? p.brand.substring(0, 1) : '؟',
-  city: '', rating: 0, reviews: 0, delivery: '',
-  minOrder: 0, tags: [], verified: false, premier: false,
-  deliveryFee: 0, freeDeliveryAt: 0, color: AppTheme.brand,
+  city: '',
+  rating: 0,
+  reviews: 0,
+  delivery: '',
+  minOrder: 0,
+  tags: [],
+  verified: false,
+  premier: false,
+  deliveryFee: 0,
+  freeDeliveryAt: 0,
+  color: AppTheme.brand,
 );
