@@ -1,9 +1,13 @@
 import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useSendOtp, useVerifyOtp } from '../hooks/useAuth'
 import { useAuthStore } from '../store/authStore'
 import { ROUTES } from '../constants/routes'
 import { AR } from '../constants/arabic'
+
+function latinDigits(value: string) {
+  return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15))
+}
 
 export default function Login() {
   const navigate = useNavigate()
@@ -16,13 +20,11 @@ export default function Login() {
   const [devCode, setDevCode] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  if (isAuthenticated) {
-    navigate(ROUTES.OVERVIEW, { replace: true })
-    return null
-  }
 
   const sendOtp = useSendOtp()
   const verifyOtp = useVerifyOtp()
+
+  if (isAuthenticated) return <Navigate to={ROUTES.OVERVIEW} replace />
 
   function normalizeIraqiPhone(input: string): string {
     const digits = input.replace(/\D/g, '')
@@ -67,7 +69,7 @@ export default function Login() {
 
   return (
     <div style={{
-      minHeight: '100vh', display: 'grid', placeItems: 'center',
+      width: '100%', minHeight: '100dvh', display: 'grid', placeItems: 'center',
       background: 'var(--bg)', padding: 20,
     }}>
       <div style={{ width: '100%', maxWidth: 380 }}>
@@ -90,13 +92,13 @@ export default function Login() {
           {step === 'phone' ? (
             <form onSubmit={handleSend}>
               <div style={{ marginBottom: 16 }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', display: 'block', marginBottom: 6 }}>
+                <label htmlFor="phone" style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-2)', display: 'block', marginBottom: 6 }}>
                   {AR.phone}
                 </label>
                 <input
-                  type="tel"
+                  id="phone" type="tel" autoComplete="tel-national"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(latinDigits(e.target.value))}
                   placeholder="07xxxxxxxxx"
                   dir="ltr"
                   required
@@ -128,15 +130,15 @@ export default function Login() {
                 {AR.otpSentTo} <span className="num" style={{ fontWeight: 700 }}>{phone}</span>
               </p>
               <div style={{ marginBottom: 16 }}>
-                <label style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', display: 'block', marginBottom: 6 }}>
+                <label htmlFor="otp" style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-2)', display: 'block', marginBottom: 6 }}>
                   {AR.otpCode}
                 </label>
                 <input
                   ref={inputRef}
-                  type="text"
+                  id="otp" type="text" autoComplete="one-time-code"
                   inputMode="numeric"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => setCode(latinDigits(e.target.value))}
                   placeholder="123456"
                   dir="ltr"
                   maxLength={6}
@@ -171,10 +173,10 @@ export default function Login() {
               </button>
               <button
                 type="button"
-                onClick={() => { setStep('phone'); setCode(''); setError('') }}
+                onClick={() => { setStep('phone'); setDevCode(''); setCode(''); setError('') }}
                 style={{
                   width: '100%', height: 32, background: 'transparent', color: 'var(--ink-3)',
-                  border: 'none', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit',
+                  border: 'none', borderRadius: 8, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit',
                 }}
               >
                 {AR.changePhone}

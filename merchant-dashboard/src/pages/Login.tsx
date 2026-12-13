@@ -6,6 +6,10 @@ import { useAuthStore } from '../store/authStore'
 import { AR } from '../constants/arabic'
 import { ROUTES } from '../constants/routes'
 
+function latinDigits(value: string) {
+  return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15))
+}
+
 export function Login() {
   const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
@@ -60,7 +64,7 @@ export function Login() {
 
   return (
     <div style={{
-      minHeight: '100dvh',
+      width: '100%', minHeight: '100dvh',
       display: 'grid',
       placeItems: 'center',
       background: 'var(--bg)',
@@ -105,13 +109,13 @@ export function Login() {
               <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{AR.loginTitle}</h1>
               <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginBottom: 24 }}>{AR.loginSubtitle}</p>
 
-              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
+              <label htmlFor="phone" style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
                 {AR.phone}
               </label>
               <input
-                type="tel"
+                id="phone" type="tel" autoComplete="tel-national"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(latinDigits(e.target.value))}
                 placeholder={AR.phonePlaceholder}
                 dir="ltr"
                 autoFocus
@@ -165,14 +169,14 @@ export function Login() {
                   <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: 6, fontFamily: 'IBM Plex Mono, monospace', color: 'var(--ink)' }}>{devCode}</span>
                 </div>
               )}
-              <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
+              <label htmlFor="otp" style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>
                 رمز التحقق
               </label>
               <input
-                type="text"
+                id="otp" type="text" autoComplete="one-time-code"
                 inputMode="numeric"
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(e) => setOtp(latinDigits(e.target.value).replace(/\D/g, '').slice(0, 6))}
                 placeholder={AR.otpPlaceholder}
                 dir="ltr"
                 autoFocus
@@ -221,14 +225,14 @@ export function Login() {
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
                 <button
                   type="button"
-                  onClick={() => { setStep('phone'); setOtp('') }}
+                  onClick={() => { setStep('phone'); setDevCode(''); setOtp('') }}
                   style={{ fontSize: 13, color: 'var(--ink-3)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}
                 >
                   {AR.back}
                 </button>
                 <button
                   type="button"
-                  onClick={() => sendOtp(phone.trim(), { onSuccess: () => toast.success('تم إعادة الإرسال') })}
+                  onClick={() => sendOtp(normalizeIraqiPhone(phone), { onSuccess: () => toast.success('تم إعادة الإرسال') })}
                   style={{ fontSize: 13, color: 'var(--brand)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0, fontWeight: 600 }}
                 >
                   {AR.resendOtp}

@@ -31,3 +31,7 @@ Thumbs.db
 .idea/
 *.suo
 *.user
+
+# Runtime logs and local database files
+.runlogs/
+Karum.Api/*.db
