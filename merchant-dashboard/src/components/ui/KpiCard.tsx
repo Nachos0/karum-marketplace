@@ -38,11 +38,11 @@ interface KpiCardProps {
 
 export function KpiCard({ label, value, trend, trendLabel, trendSuffix, accent }: KpiCardProps) {
   return (
-    <div style={{ background: 'var(--surface)', padding: '18px 20px' }}>
+    <div style={{ background: 'var(--surface)', padding: 'clamp(10px, 1.35vw, 18px)', minWidth: 0 }}>
       <div style={{ fontSize: 12.5, color: 'var(--ink-3)', fontWeight: 500 }}>{label}</div>
       <div
         style={{
-          fontSize: 26,
+          fontSize: 'clamp(17px, 1.8vw, 26px)', overflowWrap: 'anywhere',
           fontWeight: 700,
           letterSpacing: '-0.5px',
           marginTop: 6,
@@ -53,7 +53,7 @@ export function KpiCard({ label, value, trend, trendLabel, trendSuffix, accent }
         {value}
       </div>
       {(trend !== undefined || trendLabel) && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>
           {trend !== undefined && <Delta value={trend} suffix={trendSuffix} />}
           {trendLabel && <span>{trendLabel}</span>}
         </div>
@@ -71,7 +71,7 @@ export function KpiStrip({ children }: KpiStripProps) {
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
+        gridTemplateColumns: 'var(--metric-columns, repeat(4, minmax(0, 1fr)))',
         gap: 1,
         background: 'var(--line)',
         border: '1px solid var(--line)',

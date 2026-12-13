@@ -24,27 +24,27 @@ const periods = [
 
 export function Overview() {
   const [period, setPeriod] = useState('30d')
-  const { data, isLoading } = useOverview(period)
+  const { data, isLoading, isError, refetch } = useOverview(period)
   const navigate = useNavigate()
 
-  const greeting = data ? `${AR.greeting} ${data.storeName.split(' ')[0]} 👋` : `${AR.greeting} 👋`
+  const periodLabel = periods.find(p => p.value === period)?.label ?? ''
 
   return (
     <div>
       {/* Page header */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 22, gap: 20, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.4px' }}>{greeting}</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-.4px' }}>{data?.storeName || AR.overview}</h1>
           {data && (
             <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginTop: 4 }}>
-              {AR.overviewSub('٣٠ يوماً')}
+              {period === "1y" ? "ملخّص نشاط متجرك خلال سنة." : AR.overviewSub(periodLabel)}
             </p>
           )}
         </div>
         <div style={{ display: 'inline-flex', background: 'var(--surface-2)', borderRadius: 8, padding: 3, gap: 2 }}>
           {periods.map((p) => (
             <button
-              key={p.value}
+              key={p.value} aria-pressed={period === p.value}
               onClick={() => setPeriod(p.value)}
               style={{
                 fontSize: 12, fontWeight: 600, padding: '5px 11px', borderRadius: 6, cursor: 'pointer',
@@ -60,6 +60,7 @@ export function Overview() {
         </div>
       </div>
 
+      {isError && <p role="alert">تعذر تحميل ملخص المتجر. <button onClick={() => refetch()}>إعادة المحاولة</button></p>}
       {/* KPIs */}
       {isLoading ? (
         <KpiStripSkeleton />
@@ -88,26 +89,26 @@ export function Overview() {
             value={data.kpis.activeCustomers.toLocaleString('ar-IQ')}
             trend={data.kpis.customersTrend}
             trendSuffix=""
-            trendLabel={AR.thisWeek}
+            trendLabel={AR.vsLastPeriod}
           />
         </KpiStrip>
       ) : null}
 
       {/* Charts + Todo */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 18, marginBottom: 18 }}>
+      <div className="overview-row">
         <Card>
-          <CardHeader>
-            <CardTitle sub={`${AR.completedOnly} · ٣٠ يوماً`}>
+          <CardHeader style={{flexWrap:"wrap", gap:8}}>
+            <CardTitle sub={`${AR.completedOnly} · ${periodLabel}`}>
               {AR.salesByDay}
             </CardTitle>
             <div style={{ display: 'flex', gap: 14, fontSize: 12, color: 'var(--ink-3)' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--ink)', display: 'inline-block' }} />
-                {AR.thisMonth}
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--sales)', display: 'inline-block' }} />
+                {"الفترة الحالية"}
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--brand)', display: 'inline-block' }} />
-                {AR.lastMonth}
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--comparison)', display: 'inline-block' }} />
+                {"الفترة السابقة"}
               </span>
             </div>
           </CardHeader>
@@ -210,8 +211,8 @@ export function Overview() {
                     <Badge variant="green">{AR.confirmed}</Badge>
                   </div>
                 )}
-                {data.todoItems.pendingOrdersCount === 0 && data.todoItems.lowStockCount === 0 && (
-                  <EmptyState message="كل شيء على ما يرام ✅" />
+                {data.todoItems.pendingOrdersCount === 0 && data.todoItems.lowStockCount === 0 && data.todoItems.newReviewsCount === 0 && data.todoItems.scheduledPaymentIQD === 0 && (
+                  <EmptyState message="لا توجد مهام معلقة" />
                 )}
               </>
             ) : null}
@@ -220,7 +221,7 @@ export function Overview() {
       </div>
 
       {/* Recent orders + Top products */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 18 }}>
+      <div className="overview-row">
         <Card>
           <CardHeader>
             <CardTitle>{AR.recentOrders}</CardTitle>
@@ -243,7 +244,7 @@ export function Overview() {
                 ))}
               </div>
             ) : data?.recentOrders?.length ? (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <div style={{overflowX:"auto"}}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr>
                     {[AR.orderNumber, AR.customer, AR.productsCount, AR.status, AR.total].map((h, i) => (
@@ -255,7 +256,7 @@ export function Overview() {
                 </thead>
                 <tbody>
                   {data.recentOrders.map((order) => (
-                    <tr key={order.orderNumber} style={{ cursor: 'pointer' }}>
+                    <tr key={order.orderNumber}>
                       <td style={{ padding: '13px 16px', borderBottom: '1px solid var(--line-2)', fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, color: 'var(--ink-3)' }}>
                         #{order.orderNumber}
                       </td>
@@ -282,7 +283,7 @@ export function Overview() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             ) : (
               <EmptyState message={AR.noOrders} />
             )}
@@ -292,9 +293,7 @@ export function Overview() {
         <Card>
           <CardHeader>
             <CardTitle>{AR.topProducts}</CardTitle>
-            <button style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 28, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: 'var(--ink-2)', border: '1px solid var(--line)', background: 'var(--surface)', cursor: 'pointer', fontFamily: 'inherit' }}>
-              ٣٠ يوماً
-            </button>
+            <span style={{ color: "var(--ink-3)", fontSize: 13 }}>{periodLabel}</span>
           </CardHeader>
           <CardBody tight>
             {isLoading ? (
@@ -311,7 +310,7 @@ export function Overview() {
               data.topProducts.map((p, i) => (
                 <div key={i} style={{ padding: '13px 18px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: i < data.topProducts.length - 1 ? '1px solid var(--line-2)' : 'none' }}>
                   <div style={{ width: 34, height: 34, borderRadius: 7, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', fontSize: 14, color: 'var(--ink-3)', flexShrink: 0, border: '1px solid var(--line-2)' }}>
-                    📦
+                    {(i + 1).toLocaleString('ar-IQ')}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

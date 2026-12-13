@@ -180,10 +180,10 @@ export function Sidebar() {
             fontWeight: 700, fontSize: 13, letterSpacing: '-.5px',
           }}
         >
-          k
+          ك
         </div>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: '-.2px' }}>kārum</div>
+          <div style={{ fontWeight: 700, fontSize: 15, letterSpacing: '-.2px' }}>كارم</div>
           <div style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 500, marginTop: -2 }}>{AR.storeDashboard}</div>
         </div>
       </div>
@@ -251,7 +251,7 @@ export function Sidebar() {
             {storeName}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
-            {AR.verified} · {AR.iraq}
+            {AR.iraq}
           </div>
         </div>
         <button
