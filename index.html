@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>كارم — عرض لوحة التاجر</title>
+    <style>
+      @font-face {
+        font-family: Plex;
+        src: url('./assets/regular-CyU-ddYS.woff2') format('woff2');
+        font-display: swap;
+      }
+      @font-face {
+        font-family: Plex;
+        src: url('./assets/bold-DrtBj6UE.woff2') format('woff2');
+        font-weight: 600 900;
+        font-display: swap;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        color: #1a2821;
+        background: #fcfcf9;
+        font:
+          16px/1.5 Plex,
+          Arial,
+          sans-serif;
+        margin: auto;
+        width: min(92%, 1120px);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border-bottom: 1px solid #adbcb3;
+        padding: 16px 0;
+        margin-bottom: 24px;
+      }
+      header strong {
+        font-size: 27px;
+        color: #195844;
+      }
+      a {
+        margin-inline-start: auto;
+        color: inherit;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+      }
+      footer {
+        border-top: 1px solid #adbcb3;
+        padding: 16px 0 36px;
+      }
+      @media (max-width: 560px) {
+        header,
+        footer {
+          font-size: 13px;
+        }
+        header {
+          gap: 9px;
+        }
+        header strong {
+          font-size: 22px;
+        }
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/index-uX4QFe4A.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CQJF7pZK.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
