@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { initFontSize } from './hooks/useFontSize'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,15 +7,24 @@ import { useAuthStore } from './store/authStore'
 import { Layout } from './components/layout/Layout'
 import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
-import { Orders } from './pages/Orders'
-import { Products } from './pages/Products'
-import { Inventory } from './pages/Inventory'
-import { Customers } from './pages/Customers'
-import { Promotions } from './pages/Promotions'
-import { Finances } from './pages/Finances'
-import { Analytics } from './pages/Analytics'
-import { Settings } from './pages/Settings'
 import { ROUTES } from './constants/routes'
+
+const Orders = lazy(() => import('./pages/Orders').then((module) => ({ default: module.Orders })))
+const Products = lazy(() => import('./pages/Products').then((module) => ({ default: module.Products })))
+const Inventory = lazy(() =>
+  import('./pages/Inventory').then((module) => ({ default: module.Inventory })),
+)
+const Customers = lazy(() =>
+  import('./pages/Customers').then((module) => ({ default: module.Customers })),
+)
+const Promotions = lazy(() =>
+  import('./pages/Promotions').then((module) => ({ default: module.Promotions })),
+)
+const Finances = lazy(() => import('./pages/Finances').then((module) => ({ default: module.Finances })))
+const Analytics = lazy(() =>
+  import('./pages/Analytics').then((module) => ({ default: module.Analytics })),
+)
+const Settings = lazy(() => import('./pages/Settings').then((module) => ({ default: module.Settings })))
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -33,7 +42,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  useEffect(() => { initFontSize() }, [])
+  useEffect(() => {
+    initFontSize()
+  }, [])
   return (
     <QueryClientProvider client={qc}>
       <BrowserRouter>
@@ -44,18 +55,20 @@ export default function App() {
             element={
               <AuthGuard>
                 <Layout>
-                  <Routes>
-                    <Route path={ROUTES.OVERVIEW} element={<Overview />} />
-                    <Route path={ROUTES.ORDERS} element={<Orders />} />
-                    <Route path={ROUTES.PRODUCTS} element={<Products />} />
-                    <Route path={ROUTES.INVENTORY} element={<Inventory />} />
-                    <Route path={ROUTES.CUSTOMERS} element={<Customers />} />
-                    <Route path={ROUTES.PROMOTIONS} element={<Promotions />} />
-                    <Route path={ROUTES.PAYMENTS} element={<Finances />} />
-                    <Route path={ROUTES.ANALYTICS} element={<Analytics />} />
-                    <Route path={ROUTES.SETTINGS} element={<Settings />} />
-                    <Route path="*" element={<Navigate to={ROUTES.OVERVIEW} replace />} />
-                  </Routes>
+                  <Suspense fallback={<p role="status">جارٍ التحميل…</p>}>
+                    <Routes>
+                      <Route path={ROUTES.OVERVIEW} element={<Overview />} />
+                      <Route path={ROUTES.ORDERS} element={<Orders />} />
+                      <Route path={ROUTES.PRODUCTS} element={<Products />} />
+                      <Route path={ROUTES.INVENTORY} element={<Inventory />} />
+                      <Route path={ROUTES.CUSTOMERS} element={<Customers />} />
+                      <Route path={ROUTES.PROMOTIONS} element={<Promotions />} />
+                      <Route path={ROUTES.PAYMENTS} element={<Finances />} />
+                      <Route path={ROUTES.ANALYTICS} element={<Analytics />} />
+                      <Route path={ROUTES.SETTINGS} element={<Settings />} />
+                      <Route path="*" element={<Navigate to={ROUTES.OVERVIEW} replace />} />
+                    </Routes>
+                  </Suspense>
                 </Layout>
               </AuthGuard>
             }

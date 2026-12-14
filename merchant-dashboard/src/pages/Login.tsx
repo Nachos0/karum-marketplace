@@ -40,7 +40,7 @@ export function Login() {
     if (!phone.trim()) return
     sendOtp(normalizeIraqiPhone(phone), {
       onSuccess: (res: any) => {
-        if (res?.devCode) setDevCode(res.devCode)
+        if (import.meta.env.DEV) setDevCode(res?.devCode ?? '')
         setStep('otp')
       },
       onError: (err: any) => toast.error(err?.response?.data?.message ?? 'تعذّر إرسال رمز التحقق'),
@@ -82,7 +82,7 @@ export function Login() {
             <div style={{
               width: 40,
               height: 40,
-              borderRadius: 10,
+              borderRadius: 4,
               background: 'var(--ink)',
               color: '#fff',
               display: 'grid',
@@ -102,7 +102,7 @@ export function Login() {
           border: '1px solid var(--line)',
           borderRadius: 'var(--radius-lg)',
           padding: '32px 28px',
-          boxShadow: 'var(--shadow-2)',
+          borderTop: '3px solid #195844',
         }}>
           {step === 'phone' ? (
             <form onSubmit={handleSendOtp}>
@@ -149,7 +149,7 @@ export function Login() {
                   fontWeight: 600,
                   color: '#fff',
                   border: 'none',
-                  background: sendingOtp || !phone.trim() ? 'var(--ink-4)' : 'var(--ink)',
+                  background: sendingOtp || !phone.trim() ? 'var(--ink-4)' : '#195844',
                   cursor: sendingOtp || !phone.trim() ? 'not-allowed' : 'pointer',
                   fontFamily: 'inherit',
                   transition: 'background .15s',
@@ -163,7 +163,7 @@ export function Login() {
               <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>{AR.otpTitle}</h1>
               <p style={{ color: 'var(--ink-3)', fontSize: 13.5, marginBottom: 24 }}>{AR.otpSubtitle(phone)}</p>
 
-              {devCode && (
+              {import.meta.env.DEV && devCode && (
                 <div style={{ marginBottom: 14, padding: '8px 12px', background: 'rgba(245,166,35,.12)', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 8, border: '1px solid rgba(245,166,35,.3)' }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#b07d10', letterSpacing: '.5px' }}>DEV</span>
                   <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: 6, fontFamily: 'IBM Plex Mono, monospace', color: 'var(--ink)' }}>{devCode}</span>
@@ -213,7 +213,7 @@ export function Login() {
                   fontWeight: 600,
                   color: '#fff',
                   border: 'none',
-                  background: verifyingOtp || otp.length < 4 ? 'var(--ink-4)' : 'var(--ink)',
+                  background: verifyingOtp || otp.length < 4 ? 'var(--ink-4)' : '#195844',
                   cursor: verifyingOtp || otp.length < 4 ? 'not-allowed' : 'pointer',
                   fontFamily: 'inherit',
                   transition: 'background .15s',
@@ -232,7 +232,7 @@ export function Login() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => sendOtp(normalizeIraqiPhone(phone), { onSuccess: () => toast.success('تم إعادة الإرسال') })}
+                  onClick={() => sendOtp(normalizeIraqiPhone(phone), { onSuccess: (res) => { if (import.meta.env.DEV) setDevCode(res?.devCode ?? ''); toast.success('تم إعادة الإرسال') } })}
                   style={{ fontSize: 13, color: 'var(--brand)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0, fontWeight: 600 }}
                 >
                   {AR.resendOtp}

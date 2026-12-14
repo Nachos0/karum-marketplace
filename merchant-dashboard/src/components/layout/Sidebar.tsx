@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import React from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { AR } from '../../constants/arabic'
@@ -92,6 +93,7 @@ export function Sidebar() {
   const location = useLocation()
   const storeName = useAuthStore((s) => s.storeName) ?? ''
   const avatarInitials = useAuthStore((s) => s.avatarInitials) ?? 'م'
+  const queries = useQueryClient()
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const { data: counts } = useCounts()
 
@@ -256,7 +258,7 @@ export function Sidebar() {
         </div>
         <button
           title={AR.logout}
-          onClick={() => { clearAuth(); navigate('/login') }}
+          onClick={() => { clearAuth(); queries.clear(); navigate('/login', { replace: true }) }}
           style={{
             width: 28, height: 28, borderRadius: 6,
             color: 'var(--ink-3)', display: 'grid', placeItems: 'center',

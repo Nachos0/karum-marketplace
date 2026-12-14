@@ -6,10 +6,11 @@ import type { ApiResponse, OverviewData } from '../types'
 export function useOverview(period = '30d') {
   return useQuery({
     queryKey: ['overview', period],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       client
-        .get<ApiResponse<OverviewData>>(EP.OVERVIEW, { params: { period } })
+        .get<ApiResponse<OverviewData>>(EP.OVERVIEW, { params: { period }, signal })
         .then((r) => r.data.data),
     staleTime: 60_000,
+    refetchInterval: 120_000,
   })
 }

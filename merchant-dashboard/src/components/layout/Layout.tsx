@@ -30,21 +30,21 @@ export function Layout({ children }: LayoutProps) {
   ]
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', width: '100%' }}>
+    <div style={{ display: 'flex', height: '100dvh', overflow: 'hidden', width: '100%' }}>
       {!mobile && <Sidebar />}
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden' }}>
         <TopBar />
         <div
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: mobile ? '16px 12px 90px' : '28px 28px 60px',
+            padding: mobile ? '16px 14px 30px' : '28px 28px 60px',
           }}
         >
           {children}
         </div>
         {mobile && (
-          <nav style={{ height: 66, borderTop: '1px solid var(--line)', background: 'var(--surface)', display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+          <nav style={{ minHeight: 60, paddingBottom: 'env(safe-area-inset-bottom)', flexShrink: 0, borderTop: '1px solid var(--line)', background: 'var(--surface)', display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
             {mobileRoutes.map((item) => {
               const active = location.pathname.startsWith(item.path)
               return (

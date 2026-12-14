@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '../../store/authStore'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { AR } from '../../constants/arabic'
@@ -16,6 +18,8 @@ const routeLabels: Record<string, string> = {
 }
 
 export function TopBar() {
+  const queries = useQueryClient()
+  const clearAuth = useAuthStore(s => s.clearAuth)
   const location = useLocation()
   const navigate = useNavigate()
   const label = routeLabels[location.pathname] ?? 'kārum'
@@ -48,6 +52,7 @@ export function TopBar() {
 
       <div style={{ flex: 1 }} />
 
+      {mobile && <button onClick={() => { clearAuth(); queries.clear(); navigate(ROUTES.LOGIN, {replace:true}) }}>{AR.logout}</button>}
       {!mobile && <button
         onClick={() => navigate(ROUTES.PRODUCTS)}
         style={{

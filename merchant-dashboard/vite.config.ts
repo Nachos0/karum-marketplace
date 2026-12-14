@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      '/hubs/realtime': { target: apiTarget, changeOrigin: true, ws: true },
       '/api': {
         target: apiTarget,
         changeOrigin: true,

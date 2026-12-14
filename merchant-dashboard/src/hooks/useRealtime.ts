@@ -28,6 +28,7 @@ export function useRealtime() {
       .build()
 
     const refreshCore = () => {
+      qc.invalidateQueries({ queryKey: ['overview'] })
       qc.invalidateQueries({ queryKey: ['orders'] })
       qc.invalidateQueries({ queryKey: ['counts'] })
       qc.invalidateQueries({ queryKey: ['notifications'] })

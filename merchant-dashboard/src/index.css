@@ -97,13 +97,6 @@ input, select, textarea {
 /* Toaster positioning for RTL */
 .toast-container { direction: rtl; }
 
-.overview-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(285px, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
-}
 @media (max-width: 1100px) {
-  .overview-row { grid-template-columns: minmax(0, 1fr) }
   :root { --metric-columns: repeat(2, minmax(0, 1fr)) }
 }

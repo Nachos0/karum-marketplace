@@ -1,3 +1,4 @@
+import { useAuthStore } from '../store/authStore'
 import axios from 'axios'
 import toast from 'react-hot-toast'
 import { AR } from '../constants/arabic'
@@ -17,8 +18,9 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (res) => res,
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
     if (error.response?.status === 401) {
-      localStorage.removeItem('karum_token')
+      useAuthStore.getState().clearAuth()
       toast.error(AR.authError)
       window.location.href = '/login'
       return Promise.reject(error)
